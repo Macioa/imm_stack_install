@@ -7,6 +7,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/cmd/deleterepos"
+	"github.com/Macioa/imm_stack_install/internal/cmd/genfile"
+	"github.com/Macioa/imm_stack_install/internal/cmd/gentemplate"
+	"github.com/Macioa/imm_stack_install/internal/cmd/links"
+	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
 	"github.com/Macioa/imm_stack_install/internal/initproj"
 	"github.com/Macioa/imm_stack_install/internal/install"
 )
@@ -29,6 +34,11 @@ func Register(flag, usage string, run func([]string) error) {
 func init() {
 	Register("-install", "-install [-force] [-url <bundle base url>]   Download and unpack the toolchain bundle", runInstall)
 	Register("-init", "-init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
+	Register("-genfile", "-genfile <name>   Create or update a generator file", genfile.Run)
+	Register("-gentemplate", "-gentemplate <name> <filepath>   Create a string literal template from existing code", gentemplate.Run)
+	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
+	Register("-links", "-links   Quick links to common files and directories", links.Run)
+	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)
 	Register("-version", "-version   Print version and ported ImmutableStack commit", runVersion)
 }
 
