@@ -1,0 +1,202 @@
+// Package install streams the prebuilt bundle into the tool home with a progress bar.
+//
+// The bundle is one tar.gz per OS/arch: toolchain (Erlang, Elixir, Node, pnpm, agentsync),
+// hex/mix homes, mix deps, prebuilt dep beams, the pnpm store and the init snapshot.
+// It is extracted while it downloads, so nothing is written to disk twice.
+package install
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/Macioa/imm_stack_install/internal/home"
+	"github.com/Macioa/imm_stack_install/internal/progress"
+	"github.com/Macioa/imm_stack_install/internal/settings"
+)
+
+// DefaultBaseURL is set at release time with -ldflags; empty means a local bundle dir.
+var DefaultBaseURL = ""
+
+func BundleName() string {
+	return fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+}
+
+// BaseURL resolves where bundles live: IMM_STACK_BUNDLE_URL, the bundle_url setting, the
+// release default, then file:// of ./dist next to the binary.
+func BaseURL() string {
+	for _, v := range []string{os.Getenv("IMM_STACK_BUNDLE_URL"), settings.Get("bundle_url"), DefaultBaseURL} {
+		if v != "" {
+			return strings.TrimRight(v, "/")
+		}
+	}
+	exe, _ := os.Executable()
+	return "file://" + filepath.ToSlash(filepath.Join(filepath.Dir(exe), "dist"))
+}
+
+type Opts struct {
+	BaseURL string
+	Force   bool
+}
+
+// Run downloads and extracts the bundle for this platform.
+func Run(o Opts) error {
+	base := o.BaseURL
+	if base == "" {
+		base = BaseURL()
+	}
+	if !o.Force && Installed() {
+		fmt.Println("Already installed at " + home.Root() + " (use -force to reinstall)")
+		return nil
+	}
+	src := base + "/" + BundleName()
+	fmt.Println("Installing Immutable Stack bundle")
+	fmt.Println("  from " + src)
+	fmt.Println("  to   " + home.Root())
+	body, size, err := open(src)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	want, _ := checksum(base)
+	staging := home.Root() + ".partial"
+	_ = os.RemoveAll(staging)
+	bar := progress.New("  downloading", size)
+	hash := sha256.New()
+	if err := extract(io.TeeReader(bar.Reader(body), hash), staging); err != nil {
+		return err
+	}
+	bar.Finish()
+	if got := hex.EncodeToString(hash.Sum(nil)); want != "" && got != want {
+		_ = os.RemoveAll(staging)
+		return fmt.Errorf("checksum mismatch for %s: got %s want %s", BundleName(), got, want)
+	}
+	return swap(staging)
+}
+
+func Installed() bool {
+	_, err := os.Stat(home.Manifest())
+	return err == nil
+}
+
+// swap keeps settings across reinstalls and replaces the rest atomically.
+func swap(staging string) error {
+	if raw, err := os.ReadFile(home.Settings()); err == nil {
+		_ = os.WriteFile(filepath.Join(staging, "settings.json"), raw, 0o600)
+	}
+	old := home.Root() + ".old"
+	_ = os.RemoveAll(old)
+	if _, err := os.Stat(home.Root()); err == nil {
+		if err := os.Rename(home.Root(), old); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(staging, home.Root()); err != nil {
+		return err
+	}
+	go os.RemoveAll(old)
+	if err := Relocate(); err != nil {
+		return err
+	}
+	fmt.Println("Installed.")
+	return nil
+}
+
+func open(src string) (io.ReadCloser, int64, error) {
+	u, err := url.Parse(src)
+	if err != nil {
+		return nil, 0, err
+	}
+	switch u.Scheme {
+	case "file":
+		path := strings.TrimPrefix(src, "file://")
+		if runtime.GOOS == "windows" {
+			path = strings.TrimPrefix(path, "/")
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, 0, err
+		}
+		info, _ := f.Stat()
+		return f, info.Size(), nil
+	default:
+		resp, err := http.Get(src)
+		if err != nil {
+			return nil, 0, err
+		}
+		if resp.StatusCode != 200 {
+			resp.Body.Close()
+			return nil, 0, fmt.Errorf("GET %s: %s", src, resp.Status)
+		}
+		return resp.Body, resp.ContentLength, nil
+	}
+}
+
+// checksum reads <bundle>.sha256 next to the bundle when present.
+func checksum(base string) (string, error) {
+	body, _, err := open(base + "/" + BundleName() + ".sha256")
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	raw, _ := io.ReadAll(body)
+	fields := strings.Fields(string(raw))
+	if len(fields) == 0 {
+		return "", nil
+	}
+	return fields[0], nil
+}
+
+func extract(r io.Reader, dest string) error {
+	gz, err := gzip.NewReader(r)
+	if err != nil {
+		return err
+	}
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		switch {
+		case err == io.EOF:
+			_, _ = io.Copy(io.Discard, r) // finish the hash
+			return nil
+		case err != nil:
+			return err
+		}
+		if err := writeEntry(tr, h, dest); err != nil {
+			return err
+		}
+	}
+}
+
+func writeEntry(tr *tar.Reader, h *tar.Header, dest string) error {
+	target := filepath.Join(dest, filepath.FromSlash(h.Name))
+	if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) {
+		return fmt.Errorf("unsafe path in bundle: %s", h.Name)
+	}
+	switch h.Typeflag {
+	case tar.TypeDir:
+		return os.MkdirAll(target, 0o755)
+	case tar.TypeSymlink:
+		_ = os.MkdirAll(filepath.Dir(target), 0o755)
+		return os.Symlink(h.Linkname, target)
+	case tar.TypeReg:
+		_ = os.MkdirAll(filepath.Dir(target), 0o755)
+		f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode)|0o600)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(f, tr)
+		f.Close()
+		return err
+	}
+	return nil
+}

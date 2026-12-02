@@ -1,0 +1,155 @@
+// Command bundler builds the install bundle for the host OS/arch:
+//
+//	go run ./tools/bundler [-src <ImmutableStack checkout>] [-out dist] [-keep]
+//
+// Steps (each logs; see UPDATING.md):
+//  1. check out ImmutableStack at PORT_SOURCE's commit and build its TS tool
+//  2. install the pinned toolchain from versions.sh with mise into staging/toolchain
+//  3. run the real TS init twice with the sentinel name: postgres (base) and -sqlite (overlay)
+//  4. snapshot the base tree, diff the sqlite overlay, collect mix deps, dep beams, pnpm store
+//  5. pack staging into dist/imm_stack_bundle_<os>_<arch>.tar.gz with a .sha256
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+func main() {
+	src := flag.String("src", "", "ImmutableStack checkout to use (default: fresh clone of PORT_SOURCE)")
+	out := flag.String("out", "dist", "output dir for the bundle")
+	work := flag.String("work", filepath.Join(os.TempDir(), "imm_stack_bundle"), "scratch dir")
+	keep := flag.Bool("keep", false, "keep the scratch dir")
+	flag.Parse()
+	if err := build(*src, *out, *work, *keep); err != nil {
+		fmt.Fprintln(os.Stderr, "bundler:", err)
+		os.Exit(1)
+	}
+}
+
+func build(src, out, work string, keep bool) error {
+	source, err := readPortSource("PORT_SOURCE")
+	if err != nil {
+		return err
+	}
+	_ = os.RemoveAll(work)
+	staging := filepath.Join(work, "staging")
+	dirs := layout(staging)
+	if src == "" {
+		if src, err = checkout(source, filepath.Join(work, "src")); err != nil {
+			return err
+		}
+	}
+	versions, err := readVersions(filepath.Join(src, "scripts", "versions.sh"))
+	if err != nil {
+		return err
+	}
+	step("building ImmutableStack TS tool")
+	if err := sh(src, nil, "npm ci", "npm run build"); err != nil {
+		return err
+	}
+	step("installing toolchain")
+	if err := toolchain(versions, dirs); err != nil {
+		return err
+	}
+	env := toolEnv(dirs)
+	step("running TS init (postgres, sqlite)")
+	runs := filepath.Join(work, "runs")
+	for _, variant := range []string{"postgres", "sqlite"} {
+		if err := tsInit(src, filepath.Join(runs, variant), variant, env); err != nil {
+			return err
+		}
+	}
+	step("snapshotting")
+	key, err := snapshot(runs, dirs, env, source)
+	if err != nil {
+		return err
+	}
+	if err := writeBundleManifest(dirs.root, source, versions, key); err != nil {
+		return err
+	}
+	step("packing")
+	if err := pack(staging, out); err != nil {
+		return err
+	}
+	if !keep {
+		_ = os.RemoveAll(work)
+	}
+	return nil
+}
+
+type dirsT struct{ root, toolchain, snapshot, mixDeps, mixBuild, hex, mix, pnpm string }
+
+func layout(root string) dirsT {
+	j := func(p string) string { return filepath.Join(root, p) }
+	d := dirsT{root, j("toolchain"), j("snapshot"), j("mix_deps"), j("mix_build"), j("hex"), j("mix"), j("pnpm_store")}
+	for _, p := range []string{d.toolchain, d.snapshot, d.mixDeps, d.mixBuild, d.hex, d.mix, d.pnpm} {
+		_ = os.MkdirAll(p, 0o755)
+	}
+	return d
+}
+
+func toolEnv(d dirsT) []string {
+	node := filepath.Join(d.toolchain, "node", "bin")
+	if runtime.GOOS == "windows" {
+		node = filepath.Join(d.toolchain, "node")
+	}
+	path := strings.Join([]string{
+		filepath.Join(d.toolchain, "erlang", "bin"),
+		filepath.Join(d.toolchain, "elixir", "bin"),
+		node,
+		filepath.Join(d.toolchain, "pnpm"),
+		filepath.Join(d.toolchain, "agentsync", "node_modules", ".bin"),
+		os.Getenv("PATH"),
+	}, string(os.PathListSeparator))
+	return []string{
+		"PATH=" + path,
+		"HEX_HOME=" + d.hex,
+		"MIX_HOME=" + d.mix,
+		"npm_config_store_dir=" + d.pnpm,
+		// The TS tool pins versions through mise shims; the toolchain dirs above already are those versions
+		"MISE_ERLANG_VERSION=", "MISE_ELIXIR_VERSION=", "MISE_NODE_VERSION=",
+	}
+}
+
+func step(msg string) { fmt.Println("\n==> " + msg) }
+
+// sh runs commands through bash (Git Bash on Windows), like the TS tool.
+func sh(dir string, env []string, cmds ...string) error {
+	for _, c := range cmds {
+		fmt.Println("$ " + c)
+		cmd := exec.Command(bash(), "-c", c)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), env...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s: %w", c, err)
+		}
+	}
+	return nil
+}
+
+func shOut(dir string, env []string, c string) (string, error) {
+	cmd := exec.Command(bash(), "-c", c)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+func bash() string {
+	if runtime.GOOS != "windows" {
+		return "bash"
+	}
+	for _, p := range []string{os.Getenv("ProgramW6432") + `\Git\bin\bash.exe`, os.Getenv("ProgramFiles") + `\Git\bin\bash.exe`} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return "bash"
+}

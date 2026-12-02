@@ -1,0 +1,78 @@
+// Package names ports utils/string.ts and the app name helpers in readers/get_app_data.ts.
+package names
+
+import (
+	"regexp"
+	"strings"
+
+	pluralize "github.com/gertd/go-pluralize"
+)
+
+var plural = pluralize.NewClient()
+
+type Names struct {
+	SingleSnake      string
+	PluralSnake      string
+	SingleLowerCamel string
+	SingleUpperCamel string
+	SingleCAPS       string
+	PluralLowerCamel string
+	PluralUpperCamel string
+	SingleChar       string
+}
+
+func FromSingularSnake(s string) Names {
+	pluralSnake := PluralizeSnake(s)
+	upper := ToUpperCamel(s)
+	pluralUpper := ToUpperCamel(pluralSnake)
+	return Names{
+		SingleSnake:      s,
+		PluralSnake:      pluralSnake,
+		SingleLowerCamel: ToLowerCamel(upper),
+		SingleUpperCamel: upper,
+		SingleCAPS:       strings.ToUpper(s),
+		PluralLowerCamel: ToLowerCamel(pluralUpper),
+		PluralUpperCamel: pluralUpper,
+		SingleChar:       s[:min(1, len(s))],
+	}
+}
+
+func PluralizeSnake(s string) string {
+	parts := strings.Split(s, "_")
+	last := len(parts) - 1
+	parts[last] = plural.Plural(parts[last])
+	return strings.Join(parts, "_")
+}
+
+func ToUpperCamel(snake string) string {
+	parts := strings.Split(snake, "_")
+	for i, w := range parts {
+		if w != "" {
+			parts[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(parts, "")
+}
+
+func ToLowerCamel(upper string) string {
+	if upper == "" {
+		return upper
+	}
+	return strings.ToLower(upper[:1]) + upper[1:]
+}
+
+var upperRe = regexp.MustCompile(`([A-Z])`)
+
+// CamelToSnake mirrors getNames: "MyApp" -> "my_app".
+func CamelToSnake(camel string) string {
+	s := strings.ToLower(upperRe.ReplaceAllString(camel, "_$1"))
+	return strings.TrimPrefix(s, "_")
+}
+
+var projectStrip = regexp.MustCompile(`[^a-z0-9_]`)
+var projectSep = regexp.MustCompile(`[\s-]`)
+
+// ProjectName mirrors immutable_init's argument cleanup.
+func ProjectName(arg string) string {
+	return projectStrip.ReplaceAllString(projectSep.ReplaceAllString(strings.ToLower(arg), "_"), "")
+}

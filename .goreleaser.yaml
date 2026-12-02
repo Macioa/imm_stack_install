@@ -1,0 +1,24 @@
+version: 2
+project_name: imm_stack_install
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [windows, darwin, linux]
+    goarch: [amd64, arm64]
+    ignore:
+      - { goos: windows, goarch: arm64 }
+    ldflags:
+      - -s -w
+      - -X github.com/Macioa/imm_stack_install/internal/commands.Version={{.Version}}
+      - -X github.com/Macioa/imm_stack_install/internal/commands.PortCommit={{.Env.PORT_COMMIT}}
+      # Set when bundle hosting is chosen (RELEASING.md)
+      - -X github.com/Macioa/imm_stack_install/internal/install.DefaultBaseURL={{.Env.BUNDLE_URL}}
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - { goos: windows, formats: [zip] }
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+release:
+  draft: false

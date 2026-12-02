@@ -1,0 +1,8 @@
+# The ImmutableStack branch and commit this port matches. Update with each re-port (see UPDATING.md).
+repo=https://github.com/Macioa/ImmutableStack.git
+branch=beta
+commit=6b3974efa4b4454b8155d9b0fd4a719e7f6b7cda
+subject=Merge pull request #40 from Macioa/infisical_config_provider
+ported_at=2026-12-02
+# Extra pin not in versions.sh: the pnpm the bundle ships
+pnpm_version=12.23.0

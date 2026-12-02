@@ -1,0 +1,78 @@
+// Package commands is the command registry. Each entry ports one commands/immutable_*.ts.
+// A new TS command gets a row here and a package under internal/ (see UPDATING.md).
+package commands
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Macioa/imm_stack_install/internal/initproj"
+	"github.com/Macioa/imm_stack_install/internal/install"
+)
+
+// Version is set at release time with -ldflags.
+var Version = "dev"
+
+type command struct {
+	usage string
+	run   func(args []string) error
+}
+
+var registry = map[string]command{}
+
+// Register is called from each command package's init via register.go.
+func Register(flag, usage string, run func([]string) error) {
+	registry[flag] = command{usage, run}
+}
+
+func init() {
+	Register("-install", "-install [-force] [-url <bundle base url>]   Download and unpack the toolchain bundle", runInstall)
+	Register("-init", "-init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
+	Register("-version", "-version   Print version and ported ImmutableStack commit", runVersion)
+}
+
+func Dispatch(flag string, args []string) error {
+	c, ok := registry[flag]
+	if !ok {
+		return fmt.Errorf("unknown command %s\n\n%s", flag, Usage())
+	}
+	return c.run(args)
+}
+
+func Usage() string {
+	keys := make([]string, 0, len(registry))
+	for k := range registry {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	b := strings.Builder{}
+	b.WriteString("Usage:\n")
+	for _, k := range keys {
+		b.WriteString("  imm_stack_install " + registry[k].usage + "\n")
+	}
+	return b.String()
+}
+
+func runInstall(args []string) error {
+	o := install.Opts{}
+	for i, a := range args {
+		switch a {
+		case "-force":
+			o.Force = true
+		case "-url":
+			if i+1 < len(args) {
+				o.BaseURL = args[i+1]
+			}
+		}
+	}
+	return install.Run(o)
+}
+
+// PortCommit is set at release time from PORT_SOURCE with -ldflags.
+var PortCommit = "see PORT_SOURCE"
+
+func runVersion([]string) error {
+	fmt.Printf("imm_stack_install %s (ImmutableStack beta %s)\n", Version, PortCommit)
+	return nil
+}

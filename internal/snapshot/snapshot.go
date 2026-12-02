@@ -1,0 +1,172 @@
+// Package snapshot holds the cached output of `immutable -init` and rewrites it for a new project.
+//
+// The bundler runs the real TS init with the sentinel name below, so every case form of
+// the project name is a distinct token, and records the staging path it ran in.
+package snapshot
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+
+	"github.com/Macioa/imm_stack_install/internal/home"
+	"github.com/Macioa/imm_stack_install/internal/names"
+)
+
+const Sentinel = "zqx_sentinel"
+
+// Manifest is snapshot/manifest.json, written by the bundler.
+type Manifest struct {
+	Sentinel   string            `json:"sentinel"`
+	StagingDir string            `json:"staging_dir"` // parent dir the TS init ran in
+	Source     map[string]string `json:"source"`      // repo, branch, commit
+	Overlays   []string          `json:"overlays"`    // e.g. "sqlite"
+	Toolchain  string            `json:"toolchain"`   // mix_build key, e.g. elixir-1.20.5-otp29
+}
+
+func ReadManifest() (Manifest, error) {
+	var m Manifest
+	raw, err := os.ReadFile(filepath.Join(home.Snapshot(), "manifest.json"))
+	if err != nil {
+		return m, err
+	}
+	return m, json.Unmarshal(raw, &m)
+}
+
+// Forms lists every case form of a snake name, sentinel forms map 1:1 onto project forms.
+func Forms(snake string) []string {
+	camel := names.ToUpperCamel(snake)
+	return []string{
+		camel,                                // ZqxSentinel
+		names.ToLowerCamel(camel),            // zqxSentinel
+		strings.ToUpper(snake),               // ZQX_SENTINEL
+		snake,                                // zqx_sentinel
+		strings.ReplaceAll(snake, "_", "-"),  // zqx-sentinel
+		strings.ReplaceAll(snake, "_", ""),   // zqxsentinel
+	}
+}
+
+// Replacer maps sentinel name forms and the staging umbrella path onto the new project.
+func Replacer(m Manifest, project, umbrella string) *strings.Replacer {
+	from, to := Forms(m.Sentinel), Forms(project)
+	stagingUmbrella := filepath.Join(m.StagingDir, m.Sentinel+"_umbrella")
+	pairs := []string{
+		filepath.ToSlash(stagingUmbrella), filepath.ToSlash(umbrella),
+		stagingUmbrella, umbrella,
+		strings.ReplaceAll(stagingUmbrella, `\`, `\\`), strings.ReplaceAll(umbrella, `\`, `\\`),
+	}
+	for i := range from {
+		pairs = append(pairs, from[i], to[i])
+	}
+	return strings.NewReplacer(pairs...)
+}
+
+// Copy writes src into dest, renaming paths and contents with r. Binary files copy as-is.
+func Copy(src, dest string, r *strings.Replacer) error {
+	jobs := make(chan [2]string, 256)
+	errs := make(chan error, 1)
+	var wg sync.WaitGroup
+	for range runtime.NumCPU() * 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				if err := copyFile(j[0], j[1], r); err != nil {
+					select {
+					case errs <- err:
+					default:
+					}
+				}
+			}
+		}()
+	}
+	walkErr := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		target := filepath.Join(dest, r.Replace(rel))
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		jobs <- [2]string{path, target}
+		return nil
+	})
+	close(jobs)
+	wg.Wait()
+	select {
+	case err := <-errs:
+		return err
+	default:
+		return walkErr
+	}
+}
+
+func copyFile(src, dest string, r *strings.Replacer) error {
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	info, _ := os.Stat(src)
+	out := raw
+	if !isBinary(raw) {
+		out = []byte(r.Replace(string(raw)))
+	}
+	return os.WriteFile(dest, out, info.Mode().Perm()|0o200)
+}
+
+func isBinary(b []byte) bool { return bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 }
+
+// ApplyOverlay copies overlay/files over dest and removes overlay/deleted.txt entries.
+func ApplyOverlay(name, dest string, r *strings.Replacer) error {
+	dir := filepath.Join(home.Snapshot(), "overlays", name)
+	if err := Copy(filepath.Join(dir, "files"), dest, r); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "deleted.txt"))
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			_ = os.RemoveAll(filepath.Join(dest, r.Replace(filepath.FromSlash(line))))
+		}
+	}
+	return nil
+}
+
+// LinkTree hardlinks every file under src into dest, copying when links are not possible.
+func LinkTree(src, dest string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		target := filepath.Join(dest, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if os.Link(path, target) == nil {
+			return nil
+		}
+		return plainCopy(path, target)
+	})
+}
+
+func plainCopy(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = io.Copy(out, in)
+	return err
+}
