@@ -37,9 +37,14 @@ func build(src, out, work string, keep bool) error {
 	if err != nil {
 		return err
 	}
-	_ = os.RemoveAll(work)
+	// Keep the clone and mise downloads between runs; start staging and init runs fresh
+	_ = os.RemoveAll(filepath.Join(work, "staging"))
+	_ = os.RemoveAll(filepath.Join(work, "runs"))
 	staging := filepath.Join(work, "staging")
 	dirs := layout(staging)
+	if _, statErr := os.Stat(filepath.Join(work, "src", ".git")); src == "" && statErr == nil {
+		src = filepath.Join(work, "src")
+	}
 	if src == "" {
 		if src, err = checkout(source, filepath.Join(work, "src")); err != nil {
 			return err
@@ -104,7 +109,7 @@ func toolEnv(d dirsT) []string {
 		filepath.Join(d.toolchain, "erlang", "bin"),
 		filepath.Join(d.toolchain, "elixir", "bin"),
 		node,
-		filepath.Join(d.toolchain, "pnpm"),
+		filepath.Join(d.toolchain, "pnpm_pkg", "node_modules", ".bin"),
 		filepath.Join(d.toolchain, "agentsync", "node_modules", ".bin"),
 		os.Getenv("PATH"),
 	}, string(os.PathListSeparator))

@@ -97,16 +97,8 @@ func toolchain(v map[string]string, d dirsT) error {
 	return sh(d.toolchain, tenv,
 		fmt.Sprintf(`npm install --prefix "%s" pnpm@%s`, filepath.ToSlash(filepath.Join(d.toolchain, "pnpm_pkg")), pnpm),
 		fmt.Sprintf(`npm install --prefix "%s" @dallay/agentsync@%s`, filepath.ToSlash(filepath.Join(d.toolchain, "agentsync")), v["AGENTSYNC_VERSION"]),
-		linkPnpm(d),
 		`mix local.hex --force`, `mix local.rebar --force`,
 	)
-}
-
-// linkPnpm exposes the npm-installed pnpm shims as toolchain/pnpm on PATH.
-func linkPnpm(d dirsT) string {
-	bin := filepath.ToSlash(filepath.Join(d.toolchain, "pnpm_pkg", "node_modules", ".bin"))
-	dest := filepath.ToSlash(filepath.Join(d.toolchain, "pnpm"))
-	return fmt.Sprintf(`mkdir -p "%s" && cp -r "%s"/* "%s"/`, dest, bin, dest)
 }
 
 // tsInit runs the real init with the sentinel name, answering the git prompt with nothing.
@@ -222,11 +214,11 @@ func copyFiltered(src, dest string) error {
 		if err != nil {
 			return err
 		}
-		if e.IsDir() && excluded[e.Name()] {
-			return filepath.SkipDir
+		if excluded[e.Name()] {
+			return skip(e)
 		}
-		if e.Type()&fs.ModeSymlink != 0 {
-			return nil // agentsync links are re-made at init time
+		if !e.IsDir() && !e.Type().IsRegular() {
+			return nil // links and junctions (agentsync, node_modules) are re-made at init time
 		}
 		rel, _ := filepath.Rel(src, path)
 		target := filepath.Join(dest, rel)
@@ -245,10 +237,10 @@ func overlay(base, variant, dest string) error {
 		if err != nil {
 			return err
 		}
-		if e.IsDir() && excluded[e.Name()] {
-			return filepath.SkipDir
+		if excluded[e.Name()] {
+			return skip(e)
 		}
-		if e.IsDir() || e.Type()&fs.ModeSymlink != 0 {
+		if e.IsDir() || !e.Type().IsRegular() {
 			return nil
 		}
 		rel, _ := filepath.Rel(variant, path)
@@ -263,11 +255,11 @@ func overlay(base, variant, dest string) error {
 	}
 	deleted := []string{}
 	_ = filepath.WalkDir(base, func(path string, e fs.DirEntry, err error) error {
-		if e.IsDir() && excluded[e.Name()] {
-			return filepath.SkipDir
+		if excluded[e.Name()] {
+			return skip(e)
 		}
 		rel, _ := filepath.Rel(base, path)
-		if !e.IsDir() && e.Type()&fs.ModeSymlink == 0 && !seen[filepath.ToSlash(rel)] {
+		if e.Type().IsRegular() && !seen[filepath.ToSlash(rel)] {
 			deleted = append(deleted, filepath.ToSlash(rel))
 		}
 		return nil
@@ -392,7 +384,7 @@ func findSecrets(root string) ([]string, error) {
 	seen := map[string]bool{}
 	out := []string{}
 	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
+		if err != nil || !e.Type().IsRegular() {
 			return err
 		}
 		raw, err := os.ReadFile(path)
@@ -468,10 +460,10 @@ func listFiles(root string) (map[string]bool, error) {
 		if err != nil {
 			return err
 		}
-		if e.IsDir() && excluded[e.Name()] {
-			return filepath.SkipDir
+		if excluded[e.Name()] {
+			return skip(e)
 		}
-		if !e.IsDir() && e.Type()&fs.ModeSymlink == 0 && !strings.HasPrefix(e.Name(), ".immutable_history") {
+		if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".immutable_history") {
 			rel, _ := filepath.Rel(root, path)
 			out[rel] = true
 		}
@@ -482,3 +474,12 @@ func listFiles(root string) (map[string]bool, error) {
 
 // srcDir is the ImmutableStack checkout the bundle is built from (set by build).
 var srcDir string
+
+// skip leaves out an excluded entry: a whole dir, or a single link/junction entry
+// (SkipDir on a file entry would skip the rest of its parent dir).
+func skip(e fs.DirEntry) error {
+	if e.IsDir() {
+		return filepath.SkipDir
+	}
+	return nil
+}
