@@ -1,0 +1,71 @@
+name: Build bundle
+
+# Manual only: builds one toolchain bundle per run with tools/bundler and uploads it as a
+# workflow artifact (bundles are never GitHub Release assets; see RELEASING.md).
+# Download a finished bundle with:
+#   gh run download <run id> -n imm_stack_bundle_<os>_<arch>
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Bundle to build
+        type: choice
+        required: true
+        options:
+          - windows_amd64
+          - linux_amd64
+          - linux_arm64
+          - darwin_arm64
+          - darwin_amd64
+
+jobs:
+  bundle:
+    runs-on: >-
+      ${{ fromJSON('{
+        "windows_amd64": "windows-latest",
+        "linux_amd64": "ubuntu-latest",
+        "linux_arm64": "ubuntu-24.04-arm",
+        "darwin_arm64": "macos-latest",
+        "darwin_amd64": "macos-13"
+      }')[inputs.platform] }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+
+      # Node builds the ImmutableStack TS tool that produces the cached init output
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+
+      # mise installs the pinned Erlang, Elixir and Node from versions.sh into the bundle
+      - uses: jdx/mise-action@v2
+        with: { install: false }
+
+      # Erlang builds from source on macOS and Linux when no precompiled one is available
+      - name: Erlang build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential autoconf m4 libncurses-dev libssl-dev unzip
+
+      - name: Erlang build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install autoconf openssl@3 wxwidgets || true
+
+      - name: Build bundle
+        run: go run ./tools/bundler -out dist -work "$RUNNER_TEMP/bundlework"
+
+      - name: Check platform
+        run: ls -la dist && test -f "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imm_stack_bundle_${{ inputs.platform }}
+          path: |
+            dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz
+            dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz.sha256
+          compression-level: 0
+          retention-days: 30

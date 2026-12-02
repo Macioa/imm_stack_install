@@ -39,7 +39,7 @@ func Bins() []string {
 		filepath.Join(tc, "elixir", "bin"),
 		node,
 		filepath.Join(tc, "bin"),
-		filepath.Join(tc, "pnpm_pkg", "node_modules", ".bin"),
+		filepath.Join(tc, "pnpm"),
 		filepath.Join(tc, "agentsync", "node_modules", ".bin"),
 	}
 }

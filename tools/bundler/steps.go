@@ -89,13 +89,14 @@ func toolchain(v map[string]string, d dirsT) error {
 			return err
 		}
 	}
+	if err := pruneErlang(filepath.Join(d.toolchain, "erlang")); err != nil {
+		return err
+	}
 	tenv := toolEnv(d)
-	pnpm := v["PNPM_VERSION"]
-	if pnpm == "" {
-		pnpm = "latest"
+	if err := installPnpm(v["PNPM_VERSION"], filepath.Join(d.toolchain, "pnpm")); err != nil {
+		return err
 	}
 	return sh(d.toolchain, tenv,
-		fmt.Sprintf(`npm install --prefix "%s" pnpm@%s`, filepath.ToSlash(filepath.Join(d.toolchain, "pnpm_pkg")), pnpm),
 		fmt.Sprintf(`npm install --prefix "%s" @dallay/agentsync@%s`, filepath.ToSlash(filepath.Join(d.toolchain, "agentsync")), v["AGENTSYNC_VERSION"]),
 		`mix local.hex --force`, `mix local.rebar --force`,
 	)
@@ -125,7 +126,7 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 	lite := filepath.Join(runs, "sqlite", sentinel+"_umbrella")
 	base := filepath.Join(d.snapshot, "base")
 	for _, u := range []string{pg, lite} {
-		if err := sh(u, env, "mix deps.get", "MIX_ENV=dev mix deps.compile"); err != nil {
+		if err := sh(u, env, "mix deps.get", "MIX_ENV=dev mix deps.compile", pnpmToStore(d)); err != nil {
 			return "", err
 		}
 		if err := copyTree(filepath.Join(u, "deps"), d.mixDeps); err != nil {
@@ -144,7 +145,7 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 	}
 	// Post-init commands' new files, captured after the snapshot so it stays the bare init
 	for variant, u := range map[string]string{"postgres": pg, "sqlite": lite} {
-		if err := genCaches(u, filepath.Join(d.snapshot, "gens", variant), env); err != nil {
+		if err := genCaches(u, filepath.Join(d.snapshot, "gens", variant), d, env); err != nil {
 			return "", err
 		}
 	}
@@ -411,7 +412,7 @@ const (
 // genCaches runs each post-init command that writes name-only files on the sentinel project
 // and keeps the files it created under snapshot/gens/<command>/files. Edits to existing
 // files are Go injectors, so only new files are cached.
-func genCaches(umbrella, gensDir string, env []string) error {
+func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 	build := filepath.ToSlash(filepath.Join(srcDir, ".build"))
 	lib := "apps/" + sentinel + "/lib/typescript/"
 	steps := []struct {
@@ -431,7 +432,7 @@ func genCaches(umbrella, gensDir string, env []string) error {
 		if err != nil {
 			return err
 		}
-		if err := sh(umbrella, env, st.cmd, "cd apps && pnpm install", "mix deps.get", "MIX_ENV=dev mix deps.compile"); err != nil {
+		if err := sh(umbrella, env, st.cmd, pnpmToStore(d), "mix deps.get", "MIX_ENV=dev mix deps.compile"); err != nil {
 			return err
 		}
 		after, err := listFiles(umbrella)
@@ -482,4 +483,10 @@ func skip(e fs.DirEntry) error {
 		return filepath.SkipDir
 	}
 	return nil
+}
+
+// pnpmToStore installs the project's UI packages into the bundle's store. The TS tool's own
+// pnpm install uses the default store, so the bundle's store is filled explicitly.
+func pnpmToStore(d dirsT) string {
+	return `cd apps && pnpm install --store-dir "` + filepath.ToSlash(d.pnpm) + `"`
 }

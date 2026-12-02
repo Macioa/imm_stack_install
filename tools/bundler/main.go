@@ -109,7 +109,7 @@ func toolEnv(d dirsT) []string {
 		filepath.Join(d.toolchain, "erlang", "bin"),
 		filepath.Join(d.toolchain, "elixir", "bin"),
 		node,
-		filepath.Join(d.toolchain, "pnpm_pkg", "node_modules", ".bin"),
+		filepath.Join(d.toolchain, "pnpm"),
 		filepath.Join(d.toolchain, "agentsync", "node_modules", ".bin"),
 		os.Getenv("PATH"),
 	}, string(os.PathListSeparator))
