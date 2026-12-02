@@ -36,7 +36,8 @@ jobs:
 
       - name: Install from GitHub Release (macOS, Linux)
         if: runner.os != 'Windows'
-        run: curl -fsSL -H "Authorization: token $GH_TOKEN" "$SCRIPTS/install.sh" | sh
+        run: |
+          curl -fsSL -H "Authorization: token $GH_TOKEN" "$SCRIPTS/install.sh" | sh
 
       # The installers put the binary and toolchain on the user PATH, which later steps don't read
       - name: Add imm_stack_install and its toolchain to PATH
