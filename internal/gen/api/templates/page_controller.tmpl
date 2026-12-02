@@ -1,0 +1,8 @@
+defmodule ${ApiNameCamel}.PageController do
+  use ${ApiNameCamel}, :controller
+  
+  # API apps have no UI, so the root reports the app and its status
+  def index(conn, _params) do
+    json(conn, %{name: "${apiAppName}", status: "ok"})
+  end
+end

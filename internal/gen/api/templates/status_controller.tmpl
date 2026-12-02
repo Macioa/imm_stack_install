@@ -1,0 +1,17 @@
+defmodule ${ApiNameCamel}.StatusController do
+  use ${ApiNameCamel}, :controller
+
+  def index(conn, _params) do
+    nodes = Node.list()
+    current_node = Node.self()
+    
+    status = %{
+      current_node: current_node,
+      connected_nodes: nodes,
+      total_nodes: length(nodes) + 1,
+      cluster_status: "active"
+    }
+    
+    json(conn, status)
+  end
+end
