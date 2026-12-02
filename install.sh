@@ -24,7 +24,7 @@ api() {
 release=$(api "https://api.github.com/repos/$REPO/releases/latest") || { echo "No release found for $REPO" >&2; exit 1; }
 tag=$(printf '%s' "$release" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)
 asset_url() {
-  printf '%s' "$release" | tr ',' '\n' | grep -B3 "\"name\": *\"$1\"" | sed -n 's/.*"url": *"\([^"]*\/assets\/[0-9]*\)".*/\1/p' | head -1
+  printf '%s' "$release" | tr ',' '\n' | grep -v '^[[:space:]]*$' | grep -B3 "\"name\": *\"$1\"" | sed -n 's/.*"url": *"\([^"]*\/assets\/[0-9]*\)".*/\1/p' | head -1
 }
 
 tmp=$(mktemp -d)
