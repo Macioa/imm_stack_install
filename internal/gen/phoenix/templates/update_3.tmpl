@@ -1,0 +1,51 @@
+
+def update_${genName}(${pluralNameSnake}) when is_list(${pluralNameSnake}) do
+  ${pluralNameSnake}
+  |> Chunk.apply(fn ${genName}_chunk ->
+    multi =
+      Multi.new()
+      |> Multi.run(:initial_query, fn repo, _ ->
+        requested_ids = Enum.map(${genName}_chunk, &MapUtil.get(&1, :id))
+
+        found_${pluralNameSnake} = from(b in ${genCamelName}, where: b.id in ^requested_ids) |> repo.all()
+        found_ids = Enum.map(found_${pluralNameSnake}, & &1.id)
+        unfound_ids = requested_ids -- found_ids
+
+        {matched_attrs, unmatched_attrs} =
+          Enum.split_with(${genName}_chunk, fn attrs -> MapUtil.get(attrs, :id) not in unfound_ids end)
+
+        changesets =
+          Enum.zip(found_${pluralNameSnake}, matched_attrs)
+          |> Enum.map(fn {${genName}, attrs} -> change_${genName}(${genName}, attrs) end)
+          |> Enum.filter(& &1.valid?)
+
+        {:ok, %{changesets: changesets, unmatched: unmatched_attrs}}
+      end)
+      |> Multi.run(:updates, fn repo, %{initial_query: query_res} ->
+        %{
+          changesets: changesets,
+          unmatched: unmatched_attrs
+        } = query_res
+
+        {succeeded, failed_updates} =
+          changesets
+          |> Enum.map(&repo.update/1)
+          |> Enum.reduce({[], []}, fn
+            {:ok, ${genName}}, {s, f} -> {[${genName} | s], f}
+            {_, changeset}, {s, f} -> [s, changeset | f]
+          end)
+
+        {:ok, %{succeeded: succeeded, failed: failed_updates ++ unmatched_attrs}}
+      end)
+
+    {:ok, %{updates: updates}} = Repo.transaction(multi)
+    %{succeeded: succeeded, failed: failed} = updates
+
+    case {succeeded, failed} do
+      {succeeded, []} -> {:ok, succeeded, []}
+      {[], failed} -> {:error, [], failed}
+      {succeeded, failed} -> {:partial_success, succeeded, failed}
+    end
+  end)
+  |> Chunk.flat_reduce()
+end

@@ -1,0 +1,5 @@
+
+  def create_${genName}(${genName}_params) when is_map(${genName}_params) do
+    changeset = change_${genName}(${genName}_params)
+    if changeset.valid?, do: Repo.insert(changeset), else: {:error, changeset}
+  end

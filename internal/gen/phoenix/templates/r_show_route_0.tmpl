@@ -1,0 +1,6 @@
+
+    def show(conn, ${genName}_list) when is_list(${genName}_list) do
+      ${pluralNameSnake} = ${context}.get_${genName}!(${genName}_list)
+      render(conn, :show, ${pluralNameSnake}: ${pluralNameSnake})
+    end
+  

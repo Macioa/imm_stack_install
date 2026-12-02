@@ -1,0 +1,8 @@
+
+    def delete_${genName}(id) when is_binary(id) do
+      case get_${genName}(id) do
+        nil -> {:error, :not_found}
+        ${genName} -> Repo.delete!(${genName})
+      end
+    end
+    

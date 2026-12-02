@@ -1,0 +1,9 @@
+
+    def delete(conn, %{"id" => id}) do
+      with %${camelUpperName}{} = ${genName} <- ${context}.delete_${genName}(id) do
+        conn
+        |> put_status(:ok)
+        |> render(:show, ${genName}: ${genName})
+      end
+    end 
+  

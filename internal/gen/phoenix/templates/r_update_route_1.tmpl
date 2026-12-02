@@ -1,0 +1,7 @@
+
+    def update(conn, ${genName}_params) when is_map(${genName}_params) do
+      with {:ok, %${camelName}{} = ${genName}} <- ${context}.update_${genName}(${genName}_params) do
+        render(conn, :show, ${genName}: ${genName})
+      end
+    end
+  

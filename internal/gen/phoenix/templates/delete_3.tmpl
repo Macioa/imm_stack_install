@@ -1,0 +1,27 @@
+
+  def delete_${genName}(${pluralNameSnake}) when is_list(${pluralNameSnake}) do
+    result =
+      ${pluralNameSnake}
+      |> Chunk.apply(fn ${genName}_chunk ->
+        ids =
+          Enum.map(${genName}_chunk, fn
+            id when is_binary(id) -> id
+            ${genName} when is_map(${genName}) -> MapUtil.get(${genName}, :id)
+          end)
+
+        {count, _} =
+          from(b in ${genCamelName}, where: b.id in ^ids)
+          |> Repo.delete_all()
+
+        case count do
+          0 -> {:error, 0, length(ids)}
+          count when count == length(ids) -> {:ok, count, 0}
+          _ -> {:partial_success, count, length(ids) - count}
+        end
+      end)
+      |> Chunk.flat_reduce()
+
+    if elem(result, 0) == :error,
+      do: {:error, :not_found},
+      else: result
+  end

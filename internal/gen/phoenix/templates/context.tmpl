@@ -1,0 +1,45 @@
+
+defmodule ${AppNameCamel}.${camelName} do
+  @moduledoc """
+  The ${camelName} context.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ecto.Multi
+  alias ${AppNameCamel}.Repo
+  alias ${AppNameCamel}.Utils.DynamicQuery
+  alias ${AppNameCamel}.Utils.Paginate
+  alias ${AppNameCamel}.Utils.Chunk
+  alias ${AppNameCamel}.Utils.MapUtil
+
+  alias ${AppNameCamel}.${genCamelName}
+
+  ${gen_apis(apiFunctions, dict)}
+
+  @doc """
+  change_${genName}(${genPluralSnake}) when is_list ${genPluralSnake} -> Returns a list of \`%Ecto.Changeset{}\` for tracking ${genName} changes
+
+  ## Examples
+      iex> change_${genName}([{${genName}1, attrs1}, {${genName}2, attrs2}])
+      %Ecto.Changeset{data: [%${genCamelName}{}, %${genCamelName}{}]}
+
+  change_${genName}(%${genCamelName}{} = ${genName}, attrs \\\\ %{}) -> Returns \`%Ecto.Changeset{}\` for tracking ${genName} changes.
+
+  ## Examples
+      iex> change_${genName}(${genName})
+      %Ecto.Changeset{data: %${genCamelName}{}}
+
+  """
+  def change_${genName}(attrs \\\\ %{})
+  def change_${genName}(attrs) when is_map(attrs), do: change_${genName}(%${genCamelName}{}, attrs)
+
+  def change_${genName}(${genPluralSnake}) when is_list(${genPluralSnake}),
+    do:
+      Enum.map(${genPluralSnake}, fn
+        {${genName}, attr} -> change_${genName}(${genName}, attr)
+        attr when is_map(attr) -> change_${genName}(attr)
+      end)
+
+  def change_${genName}(%${genCamelName}{} = ${genName}, attrs), do: ${genCamelName}.changeset(${genName}, attrs)
+end

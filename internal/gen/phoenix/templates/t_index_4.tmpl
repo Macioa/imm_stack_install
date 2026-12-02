@@ -1,0 +1,14 @@
+
+  defmodule ${AppNameCamel}.${camelName}Test do
+  use ${AppNameCamel}.DataCase
+
+  alias ${AppNameCamel}.${genCamelName}
+  alias ${AppNameCamel}.${camelName}
+
+${module_attrs(fields)}
+  @fake_id "601d74e4-a8d3-4b6e-8365-eddb4c893327"
+  @fake_attrs Map.put(@valid_attrs, :id, @fake_id)
+
+${gen_api_tests(apiFunctions, dict)}
+
+end

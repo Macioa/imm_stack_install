@@ -1,0 +1,8 @@
+
+update_${genName}(%${genCamelName}{} = ${genName}, attrs) -> Updates a ${genName}.
+
+## Examples
+    iex> update_${genName}(${genName}, %{field: new_value})
+    {:ok, %${genCamelName}{}}
+    iex> update_${genName}(${genName}, %{field: bad_value})
+    {:error, %Ecto.Changeset{}}

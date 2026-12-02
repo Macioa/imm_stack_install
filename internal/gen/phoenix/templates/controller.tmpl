@@ -1,0 +1,22 @@
+
+defmodule ${AppNameCamel}Web.${name} do
+use ${AppNameCamel}Web, :controller
+plug ${AppNameCamel}.Plugs.ListAsJSON
+plug ${AppNameCamel}.Plugs.ValidateBinaryId, fallback: ${AppNameCamel}Web.FallbackController
+
+alias ${AppNameCamel}.Utils.Paginate
+alias ${AppNameCamel}.Utils.MapUtil
+
+alias ${AppNameCamel}.${contextName}
+alias ${AppNameCamel}.${camelName}
+
+action_fallback ${AppNameCamel}Web.FallbackController
+
+def index(conn, params) do
+    {entity_queries, page_queries} = Paginate.split_page_opts(params)
+    routed_index(conn, entity_queries, page_queries)
+end
+
+${gen_routes(routes, route_data, dict)}
+
+end

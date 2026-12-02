@@ -1,0 +1,15 @@
+
+    def update(conn, ${genName}_list) when is_list(${genName}_list) do
+      with {:ok, ${pluralNameSnake}, []} <- ${context}.update_${genName}(${genName}_list) do
+        render(conn, :show, ${pluralNameSnake}: ${pluralNameSnake})
+      else
+        {:partial_success, updated_${pluralNameSnake}, failed_${pluralNameSnake}} ->
+          conn
+          |> put_status(:partial_content)
+          |> render(:show_partial, succeeded: updated_${pluralNameSnake}, failed: failed_${pluralNameSnake}, query_data: ${genName}_list)
+  
+        error ->
+          ${AppNameCamel}Web.FallbackController.call(conn, error)
+      end
+    end
+    

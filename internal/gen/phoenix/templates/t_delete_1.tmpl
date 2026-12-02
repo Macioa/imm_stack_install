@@ -1,0 +1,9 @@
+
+  test "delete_${genLowerSnake}/1 deletes a single ${genLowerSnake}" do
+    {:ok, ${genLowerSnake}} = ${camelName}.create_${genLowerSnake}(@valid_attrs)
+    ${camelName}.delete_${genLowerSnake}(${genLowerSnake})
+
+    assert_raise Ecto.NoResultsError, fn ->
+      ${camelName}.get_${genLowerSnake}!(${genLowerSnake}.id)
+    end
+  end

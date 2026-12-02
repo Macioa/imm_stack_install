@@ -1,0 +1,7 @@
+
+    def show(conn, %{"id" => id}) do
+        case ${context}.get_${genName}(id) do
+          nil -> {:error, :not_found}
+          ${genName} -> render(conn, :show, ${genName}: ${genName})
+        end
+    end

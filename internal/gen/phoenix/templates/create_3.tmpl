@@ -1,0 +1,23 @@
+
+  def create_${genName}(attrs) when is_list(attrs) do
+    attrs
+    |> Chunk.apply(fn attr_chunk ->
+      changesets = change_${genName}(attr_chunk)
+
+      case Enum.split_with(changesets, & &1.valid?) do
+        {valid, []} ->
+          created = Chunk.prep(valid)
+          {_, result} = Repo.insert_all(${genCamelName}, created, returning: true)
+          {:ok, result, []}
+
+        {[], invalid} ->
+          {:error, [], invalid}
+
+        {valid, invalid} ->
+          created = Chunk.prep(valid)
+          {_, result} = Repo.insert_all(${genCamelName}, created, returning: true)
+          {:partial_success, result, invalid}
+      end
+    end)
+    |> Chunk.flat_reduce()
+  end

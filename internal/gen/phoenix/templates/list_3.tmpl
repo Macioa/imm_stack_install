@@ -1,0 +1,7 @@
+
+def list_${pluralNameSnake}_by(entity_queries, page_queries \\\\ %{}) do
+  with {:ok, query, entity_queries} <- DynamicQuery.by_schema(entity_queries, ${genCamelName}),
+       {:ok, result, page_queries} <- Paginate.apply(query, Repo, page_queries) do
+    {:ok, result, Map.put(entity_queries, :page, page_queries)}
+  end
+end

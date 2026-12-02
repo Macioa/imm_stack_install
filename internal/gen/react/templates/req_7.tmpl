@@ -1,0 +1,8 @@
+const delete${singleUpperCamel} = (id: string, dispatch: Dispatch) => 
+    Request.API({
+      name: "delete${singleUpperCamel}",
+      route: \`${singleSnake}/\${id}\`,
+      options: {
+        method: "DELETE",
+      },
+    }, dispatch) as Promise<Count${singleUpperCamel}Response>;

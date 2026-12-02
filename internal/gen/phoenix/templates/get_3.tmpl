@@ -1,0 +1,11 @@
+
+  def get_${genName}!(${pluralNameSnake}) when is_list(${pluralNameSnake}) do
+    ids =
+      Enum.map(${pluralNameSnake}, fn
+        id when is_binary(id) -> id
+        ${genName} when is_map(${genName}) -> MapUtil.get(${genName}, :id)
+      end)
+
+    from(b in ${genCamelName}, where: b.id in ^ids)
+    |> Repo.all()
+  end

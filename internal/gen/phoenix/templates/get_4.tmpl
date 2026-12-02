@@ -1,0 +1,6 @@
+
+  def get_${genName}!(${genName}_params) when is_map(${genName}_params) do
+    id = MapUtil.get(${genName}_params, :id) 
+    Repo.get!(${genCamelName}, id)
+  end
+    

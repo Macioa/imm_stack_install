@@ -1,0 +1,10 @@
+
+  test "update_${genLowerSnake}/1 updates a single ${genLowerSnake}" do
+    {:ok, %{id: id}} = ${camelName}.create_${genLowerSnake}(@valid_attrs)
+    operation = ${camelName}.update_${genLowerSnake}(Map.merge(@update_attrs, %{id: id}))
+    assert {:ok, result_${genLowerSnake}} = operation
+    assert new_${genLowerSnake} = ${camelName}.get_${genLowerSnake}!(result_${genLowerSnake})
+
+    assert new_${genLowerSnake}.id == id
+${updateAssertions}
+  end

@@ -1,0 +1,10 @@
+
+  test "get_${genLowerSnake}!/1 returns the ${genLowerSnake} with given id" do
+    {:ok, ${genLowerSnake}} = ${camelName}.create_${genLowerSnake}(@valid_attrs)
+    valid_operation = ${camelName}.get_${genLowerSnake}!(${genLowerSnake}.id)
+    assert %${genUpperCamel}{} = valid_operation
+
+    assert_raise Ecto.NoResultsError, fn ->
+      ${camelName}.get_${genLowerSnake}!(@fake_id)
+    end
+  end  

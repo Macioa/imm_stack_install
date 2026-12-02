@@ -1,0 +1,6 @@
+
+update_${genName}(${pluralNameSnake}) when is_list ${pluralNameSnake} -> Updates ${pluralNameSnake} with an array of tuples [{${genName}, attrs}].
+
+## Examples
+    iex> update_${genName}([{%{field: new_value}}, {%{field: new_value}}])
+    {:ok, [%${genCamelName}{}, %${genCamelName}{}]}

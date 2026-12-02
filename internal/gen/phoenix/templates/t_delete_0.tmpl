@@ -1,0 +1,6 @@
+
+  test "delete_${genLowerSnake}/1 deletes multiple ${genLowerSnakePlural}" do
+    {:ok, ${genLowerSnakePlural}, []} = ${camelName}.create_${genLowerSnake}([@valid_attrs, @valid_attrs])
+    operation = ${camelName}.delete_${genLowerSnake}(${genLowerSnakePlural})
+    assert {:ok, 2, 0} = operation
+  end

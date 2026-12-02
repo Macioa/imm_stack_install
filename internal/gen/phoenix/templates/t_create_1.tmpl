@@ -1,0 +1,5 @@
+
+ test "create_${genLowerSnake}/1 creates a single ${genLowerSnake}" do
+    operation = ${camelName}.create_${genLowerSnake}(@valid_attrs)
+    assert {:ok, %${genUpperCamel}{}} = operation
+  end

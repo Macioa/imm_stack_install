@@ -1,0 +1,6 @@
+
+create_${genName}(attrs) when is_list attrs -> Creates ${pluralNameSnake} from an array of attrs.
+
+  ## Examples
+      iex> create_${genName}([%{field: value}, %{field: value}])
+      {:ok, [%${genCamelName}{}, %${genCamelName}{}]}

@@ -1,0 +1,9 @@
+
+  test "list_${genLowerSnakePlural}/0 returns all ${genLowerSnakePlural}" do
+    {:ok, _${genLowerSnakePlural}} = ${camelName}.create_${genLowerSnake}(@valid_attrs)
+    operation = ${camelName}.list_${genLowerSnakePlural}()
+
+    assert {:ok, [%${genUpperCamel}{}],
+            %{page_size: 100, page_number: 1, total_entries: 1, total_pages: 1}} = operation
+  end
+    

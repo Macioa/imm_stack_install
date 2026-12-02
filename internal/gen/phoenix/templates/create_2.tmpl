@@ -1,0 +1,8 @@
+
+ create_${genName}(attrs \\ %{}) -> Creates a ${genName}.
+
+  ## Examples
+      iex> create_${genName}(%{field: value})
+      {:ok, %${genCamelName}{}}
+      iex> create_${genName}(%{field: bad_value})
+      {:error, %Ecto.Changeset{}}

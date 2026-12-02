@@ -1,0 +1,4 @@
+
+  def get_${genName}!(id) when is_binary(id), do: Repo.get!(${genCamelName}, id)
+
+  def get_${genName}(id) when is_binary(id), do: Repo.get(${genCamelName}, id)

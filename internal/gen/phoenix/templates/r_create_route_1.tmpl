@@ -1,0 +1,10 @@
+
+    def create(conn, ${genName}_params) do
+      with {:ok, %${camelUpperName}{} = ${genName}} <- ${genName}_params |> ${context}.create_${genName}() do
+        conn
+        |> put_status(:created)
+        |> put_resp_header("location", ~p"/api/${genName}/#{${genName}.id}")
+        |> render(:show, ${genName}: ${genName})
+      end
+    end
+    

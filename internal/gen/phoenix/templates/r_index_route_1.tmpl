@@ -1,0 +1,7 @@
+
+    defp routed_index(conn, entity_queries, page_queries) when entity_queries != %{} do
+      with {:ok, ${pluralNameSnake}, query_data} <- ${context}.list_${pluralNameSnake}_by(entity_queries, page_queries) do
+        render(conn, :show, ${pluralNameSnake}: ${pluralNameSnake}, query_data: query_data)
+      end
+    end
+  

@@ -1,0 +1,6 @@
+const request${pluralUpperCamel} = (dispatch: Dispatch) => 
+    Request.API({
+      name: "fetch${pluralUpperCamel}",
+      route: \`${singleSnake}\`,
+      callback: (res: any) => dispatch(set${pluralUpperCamel}(res.data)),
+    }, dispatch) as Promise<${singleUpperCamel}Response>;

@@ -1,0 +1,303 @@
+// Package react ports generators/gen_react and injectors/gen_react.
+package react
+
+import (
+	"embed"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/genfile"
+	"github.com/Macioa/imm_stack_install/internal/mark"
+	"github.com/Macioa/imm_stack_install/internal/tmpl"
+)
+
+//go:embed templates/*.tmpl
+var templates embed.FS
+
+func render(name string, vars tmpl.Vars) string {
+	raw, err := templates.ReadFile("templates/" + name + ".tmpl")
+	if err != nil {
+		panic(err)
+	}
+	return tmpl.Must(string(raw), vars)
+}
+
+func nameVars(g genfile.Generator) tmpl.Vars {
+	return tmpl.Merge(tmpl.FromNames(g.Name), tmpl.Vars{"appstate": g.Generate.AppState, "AppNameCamel": g.App.AppNameCamel})
+}
+
+type headed struct{ header, definition string }
+
+var payloadArgRe = regexp.MustCompile(`,\s*(\w+)\s*:`)
+
+func customReducer(header string) string {
+	extra := ""
+	if m := payloadArgRe.FindStringSubmatch(header); m != nil {
+		extra = "\n      void " + m[1] + ";"
+	}
+	return header + " {\n      // TODO: implement custom reducer " + extra + "\n      return state;\n    }"
+}
+
+func pick(list []string, generated []headed, custom func(string) string) []string {
+	out := []string{}
+	for _, item := range list {
+		def := ""
+		for _, g := range generated {
+			if g.header == item {
+				def = g.definition
+				break
+			}
+		}
+		if def == "" {
+			def = custom(item)
+		}
+		out = append(out, def)
+	}
+	return out
+}
+
+func reducers(g genfile.Generator) []string {
+	v := nameVars(g)
+	return pick(g.Generate.StateSlice.Reducers, []headed{
+		{render("red_0", v), render("red_1", v)},
+		{render("red_2", v), render("red_3", v)},
+	}, customReducer)
+}
+
+// reducerTests keeps the TS pairing: setOneTest is keyed by the setMany header and vice versa.
+func reducerTests(g genfile.Generator) []string {
+	v := nameVars(g)
+	one := render("red_5", v)
+	many := render("red_7", v)
+	return pick(g.Generate.StateSlice.Reducers, []headed{
+		{one, render("red_6", tmpl.Merge(v, tmpl.Vars{"header": one}))},
+		{many, render("red_8", tmpl.Merge(v, tmpl.Vars{"header": many}))},
+	}, func(h string) string { return render("red_9", tmpl.Vars{"header": h}) })
+}
+
+func selectors(g genfile.Generator) []string {
+	v := nameVars(g)
+	n := g.Name
+	one := "const select" + n.SingleUpperCamel + " = (state: GenericAppState) => state." + n.SingleUpperCamel + "Store." + n.SingleLowerCamel + ";"
+	return pick(g.Generate.StateSlice.Selectors, []headed{
+		{render("sel_0", v), one},
+		{render("sel_2", v), render("sel_3", v)},
+	}, func(h string) string { return render("sel_4", tmpl.Vars{"header": h}) })
+}
+
+func selectorTests(g genfile.Generator) []string {
+	v := nameVars(g)
+	one, many := render("sel_5", v), render("sel_7", v)
+	return pick(g.Generate.StateSlice.Selectors, []headed{
+		{one, render("sel_6", tmpl.Merge(v, tmpl.Vars{"header": one}))},
+		{many, render("sel_8", tmpl.Merge(v, tmpl.Vars{"header": many}))},
+	}, func(h string) string { return render("sel_9", tmpl.Vars{"header": h}) })
+}
+
+var leadingWord = regexp.MustCompile(`^\w+`)
+
+// reducerExports: r.match(/^\w+/)?.[0], which is undefined (printed "") on a miss.
+func reducerExports(rs []string) []string {
+	out := []string{}
+	for _, r := range rs {
+		out = append(out, leadingWord.FindString(r))
+	}
+	return out
+}
+
+var constName = fsgen.MustRe(`(?<=\bconst\s)\w+`, "")
+
+func selectorExports(ss []string) []string {
+	out := []string{}
+	for _, s := range ss {
+		m, _ := constName.FindStringMatch(s)
+		if m != nil {
+			out = append(out, m.String())
+		} else {
+			out = append(out, "")
+		}
+	}
+	return out
+}
+
+var loremDict = map[string]string{
+	"number":  "Math.floor(Math.random() * 100)",
+	"string":  "Lorem.generateWords(3)",
+	"boolean": "Math.random() > 0.5",
+	"object":  "({ lorem: Lorem.generateWords(1), ipsum: Lorem.generateWords(2) })",
+	"array":   `Lorem.generateWords(3).split(" ")`,
+	"any":     "Lorem.generateSentences(1)",
+}
+
+func lorem(t string) string {
+	if v, ok := loremDict[t]; ok {
+		return v
+	}
+	return "undefined"
+}
+
+func typeTS(types genfile.Types, keys ...string) []genfile.Field {
+	for _, k := range keys {
+		if t := types[k]; t != nil {
+			return t.TS
+		}
+	}
+	return nil
+}
+
+func joinFields(fs []genfile.Field, sep string, value func(string) string) string {
+	parts := []string{}
+	for _, f := range fs {
+		parts = append(parts, f.Key+": "+value(f.Value))
+	}
+	return strings.Join(parts, sep)
+}
+
+func same(s string) string { return s }
+
+// GenEntityStore ports state/index.ts (and its test file).
+func GenEntityStore(g genfile.Generator, types genfile.Types) error {
+	n, gen := g.Name, g.Generate
+	sc := n.SingleUpperCamel
+	slice := ""
+	if gen.StateSlice != nil {
+		slice = gen.StateSlice.Name
+	}
+	typeSrc := typeTS(types, "TsType", "ImmutableGlobal")
+	stateSrc := typeTS(types, "AppState", "ImmutableGlobal")
+	initialSrc := typeTS(types, "InitialAppState")
+	rs := reducers(g)
+	ss := selectors(g)
+	rx, sx := reducerExports(rs), selectorExports(ss)
+
+	typeDef := mark.Mark("type "+gen.TsType+" = {id: number;\n"+joinFields(typeSrc, ";\n", same)+"}", sc, "TYPEDEF", "TS")
+	state := mark.Mark("interface "+gen.AppState+" {"+joinFields(stateSrc, ";\n", same)+"}", sc, "APPSTATE", "TS")
+	v := tmpl.Merge(nameVars(g), tmpl.Vars{
+		"tstype":           gen.TsType,
+		"factoryFunKeys":   joinFields(typeSrc, ",\n", lorem),
+		"initialStateKeys": joinFields(initialSrc, ",\n", same),
+	})
+	factoryFun := mark.Mark(render("factory", v), sc, "FACTORY", "TS")
+	initialState := mark.Mark(render("initial_state", v), sc, "INITIAL_APPSTATE", "TS")
+
+	markedReducers, markedSelectors := []string{}, []string{}
+	for _, r := range rs {
+		markedReducers = append(markedReducers, mark.Mark(r, sc, "REDUCER", "TS"))
+	}
+	for _, s := range ss {
+		markedSelectors = append(markedSelectors, mark.Mark(s, sc, "SELECTOR", "TS"))
+	}
+	sliceCode := "\nconst " + slice + " = createSlice({\n      name: \"" + sc + "\",\n      initialState: initial" + gen.AppState +
+		"State,\n      reducers: {\n        " + strings.Join(markedReducers, ",\n") + "\n      },\n    });\nconst " + sc +
+		"Reducer = " + slice + ".reducer;\n\n" + strings.Join(markedSelectors, "\n") + "\n"
+
+	exportVars := compact([]string{
+		when(gen.AppState != "", "initial"+gen.AppState+"State"),
+		when(gen.Factory, gen.TsType+"Factory"),
+		when(slice != "", sc+"Reducer"),
+	}, sx...)
+	exports := compact([]string{
+		when(slice != "", "const { "+strings.Join(rx, ", ")+" } = "+slice+".actions\nexport { "+strings.Join(rx, ", ")+" }"),
+		when(gen.TsType != "" || gen.AppState != "", "export type { "+gen.TsType+", "+gen.AppState+", GenericAppState }"),
+		"export { " + strings.Join(exportVars, ", ") + " }",
+		when(slice != "", "export default "+slice),
+	})
+	generic := mark.Mark(render("generic_app_state", v), sc, "GENERIC_APPSTATE", "TS")
+
+	content := "\nimport { createSlice } from \"@reduxjs/toolkit\";\nimport type { PayloadAction } from \"@reduxjs/toolkit\";\n" +
+		when(gen.Factory, `import Lorem from "../utils/lorem";`) + "\n\n" +
+		when(gen.TsType != "", "\n"+typeDef+"\n") + "\n" +
+		when(gen.AppState != "", "\n"+state+"\n") + "\n" +
+		when(gen.AppState != "", "\n"+initialState+"\n") + "\n" +
+		when(gen.Factory, "\n"+factoryFun+"\n") + "\n" +
+		when(slice != "", "\n"+sliceCode+"\n") + "\n\n" +
+		generic + "\n\n" + strings.Join(exports, "\n") + "\n"
+
+	dir := filepath.Join(g.App.LibDir, "lib/typescript/state/")
+	if _, err := fsgen.Generate(dir, sc+".tsx", content, "gen_entity_store"); err != nil {
+		return err
+	}
+	if !gen.Test {
+		return nil
+	}
+	return genStateTests(g, rx, sx, slice)
+}
+
+func genStateTests(g genfile.Generator, rx, sx []string, slice string) error {
+	sc := g.Name.SingleUpperCamel
+	head := "\n    import " + slice + ", {\n  " + strings.Join(rx, ", ") + ",\n  " + strings.Join(sx, ", ") + ",\n  " +
+		when(g.Generate.Factory, sc+"Factory") + ",\n  initial" + sc + "StoreStateState,\n} from \"./" + sc + "\";\n    "
+	rt, st := []string{}, []string{}
+	for _, t := range reducerTests(g) {
+		rt = append(rt, mark.Mark(t, sc, "REDUCER TEST", "TS"))
+	}
+	for _, t := range selectorTests(g) {
+		st = append(st, mark.Mark(t, sc, "SELECTOR TEST", "TS"))
+	}
+	content := head + "\n\n" + strings.Join(rt, "\n") + "\n\n" + strings.Join(st, "\n")
+	_, err := fsgen.Generate(filepath.Join(g.App.LibDir, "lib/typescript/state/"), sc+".test.tsx", content, "")
+	return err
+}
+
+func when(ok bool, s string) string {
+	if ok {
+		return s
+	}
+	return ""
+}
+
+// compact drops empty entries, like [...].filter((v) => !!v).
+func compact(list []string, more ...string) []string {
+	out := []string{}
+	for _, s := range append(list, more...) {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// GenEntityRequests ports gen_entitiy_requests.ts.
+func GenEntityRequests(g genfile.Generator) (string, error) {
+	if g.Generate.Requests == nil {
+		return "", nil
+	}
+	v := nameVars(g)
+	sc := g.Name.SingleUpperCamel
+	apis := []string{}
+	for _, t := range []string{"req_3", "req_4", "req_5", "req_6", "req_7"} {
+		apis = append(apis, mark.Mark(render(t, v), sc, "REQUEST_API", "TS"))
+	}
+	content := strings.Join([]string{render("req_0", v), strings.Join(apis, "\n"), render("req_1", v)}, "\n")
+	return fsgen.Generate(filepath.Join(g.App.LibDir, "lib/typescript/requests/"), sc+".tsx", content, "gen_entity_requests")
+}
+
+// GenEntityApiResponse ports gen_entity_api_response.ts.
+func GenEntityApiResponse(g genfile.Generator) (string, error) {
+	sc := g.Name.SingleUpperCamel
+	content := mark.Mark(render("api_response", nameVars(g)), sc, "API_RESPONSE", "TS")
+	return fsgen.Generate(filepath.Join(g.App.LibDir, "lib/typescript/requests"), sc+"Response.tsx", content, "gen_entity_api_response")
+}
+
+// AddReducerToGlobal ports add_reducer_to_global.ts: wires the reducer into the store once.
+func AddReducerToGlobal(g genfile.Generator) (string, error) {
+	sc, appstate := g.Name.SingleUpperCamel, g.Generate.AppState
+	additions := []struct{ pattern, add string }{
+		{`import\s.*`, "\nimport type { " + appstate + " } from '@state/" + sc + "';\nimport { " + sc + "Reducer } from '@state/" + sc + "';"},
+		{`reducer\:\scombineReducers\(\{`, "\n" + sc + "Store: " + sc + "Reducer,"},
+		{`type\s+[A-Za-z0-9_]+State\s+\=\s+\{`, "\n  " + sc + "Store: " + appstate + ";"},
+	}
+	wired := regexp.MustCompile(`\b` + regexp.QuoteMeta(sc) + `Store:`)
+	return fsgen.Inject(filepath.Join(g.UiPath, "src/store/index.tsx"), []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(content string) string {
+		if wired.MatchString(content) {
+			return content
+		}
+		for _, a := range additions {
+			re := fsgen.MustRe(a.pattern, "")
+			content, _ = re.Replace(content, "$0"+strings.ReplaceAll(a.add, "$", "$$"), -1, 1)
+		}
+		return content
+	}}}, fsgen.InjectOpts{Caller: "addReducerToGlobal"})
+}

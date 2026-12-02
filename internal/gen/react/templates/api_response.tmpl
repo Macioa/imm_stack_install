@@ -1,0 +1,30 @@
+import type { ${singleUpperCamel} } from "../state/${singleUpperCamel}";
+
+type BaseQuery = {
+  query?: Record<string, any>;
+};
+
+type ${singleUpperCamel}Response = BaseQuery & {
+  data: ${singleUpperCamel} | ${singleUpperCamel}[];
+  count?: number;
+};
+
+type Count${singleUpperCamel}Response = {
+  success_count: number;
+  fail_count: number;
+};
+
+type Partial${singleUpperCamel}Response = BaseQuery & {
+  success_count: number;
+  fail_count: number;
+  data: ${singleUpperCamel}[];
+  failed: any[];
+};
+
+type All${singleUpperCamel}Response =
+  | ${singleUpperCamel}Response
+  | Count${singleUpperCamel}Response
+  | Partial${singleUpperCamel}Response;
+
+  export type { ${singleUpperCamel}Response, Count${singleUpperCamel}Response, Partial${singleUpperCamel}Response, All${singleUpperCamel}Response };
+  

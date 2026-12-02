@@ -1,0 +1,9 @@
+
+  test "update_${genLowerSnake}/1 updates multiple ${genLowerSnakePlural}" do
+    {:ok, ${genLowerSnakePlural}, []} = ${camelName}.create_${genLowerSnake}([@valid_attrs, @valid_attrs])
+    ${genLowerSnakePlural} = ${genLowerSnakePlural} |> Enum.map(&Map.merge(@update_attrs, %{id: &1.id}))
+    operation = ${camelName}.update_${genLowerSnake}(${genLowerSnakePlural})
+    assert {:ok, [%${genUpperCamel}{}, %${genUpperCamel}{}], []} = operation
+    partial_operation = ${camelName}.update_${genLowerSnake}(${genLowerSnakePlural} ++ [@fake_attrs])
+    assert {:partial_success, [%${genUpperCamel}{}, %${genUpperCamel}{}], [_failed_attrs]} = partial_operation
+  end

@@ -1,0 +1,18 @@
+
+    def create(conn, ${genName}_list) when is_list(${genName}_list) do
+      with {:ok, ${pluralNameSnake}, []} <- ${context}.create_${genName}(${genName}_list) do
+        conn
+        |> put_status(:created)
+        |> put_resp_header("location", ~p"/api/${genName}")
+        |> render(:show, ${pluralNameSnake}: ${pluralNameSnake})
+      else
+        {:partial_success, created_${pluralNameSnake}, failed_${pluralNameSnake}} ->
+          conn
+          |> put_status(:partial_content)
+          |> render(:show_partial, succeeded: created_${pluralNameSnake}, failed: failed_${pluralNameSnake}, query_data: ${genName}_list)
+  
+        error ->
+          ${AppNameCamel}Web.FallbackController.call(conn, error)
+      end
+    end
+    
