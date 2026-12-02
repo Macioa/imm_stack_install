@@ -45,6 +45,7 @@ func build(src, out, work string, keep bool) error {
 			return err
 		}
 	}
+	srcDir = src
 	versions, err := readVersions(filepath.Join(src, "scripts", "versions.sh"))
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ package snapshot
 
 import (
 	"bytes"
+	crand "crypto/rand"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -28,6 +29,7 @@ type Manifest struct {
 	Source     map[string]string `json:"source"`      // repo, branch, commit
 	Overlays   []string          `json:"overlays"`    // e.g. "sqlite"
 	Toolchain  string            `json:"toolchain"`   // mix_build key, e.g. elixir-1.20.5-otp29
+	Secrets    []string          `json:"secrets"`     // per-project secrets phx.new wrote; replaced at init
 }
 
 func ReadManifest() (Manifest, error) {
@@ -54,6 +56,10 @@ func Forms(snake string) []string {
 
 // Replacer maps sentinel name forms and the staging umbrella path onto the new project.
 func Replacer(m Manifest, project, umbrella string) *strings.Replacer {
+	return strings.NewReplacer(replacerPairs(m, project, umbrella)...)
+}
+
+func replacerPairs(m Manifest, project, umbrella string) []string {
 	from, to := Forms(m.Sentinel), Forms(project)
 	stagingUmbrella := filepath.Join(m.StagingDir, m.Sentinel+"_umbrella")
 	pairs := []string{
@@ -64,7 +70,10 @@ func Replacer(m Manifest, project, umbrella string) *strings.Replacer {
 	for i := range from {
 		pairs = append(pairs, from[i], to[i])
 	}
-	return strings.NewReplacer(pairs...)
+	for _, secret := range m.Secrets {
+		pairs = append(pairs, secret, Fresh(secret))
+	}
+	return pairs
 }
 
 // Copy writes src into dest, renaming paths and contents with r. Binary files copy as-is.
@@ -169,4 +178,53 @@ func plainCopy(src, dest string) error {
 	defer out.Close()
 	_, err = io.Copy(out, in)
 	return err
+}
+
+const alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+const hexChars = "0123456789abcdef"
+
+// Fresh returns a random value shaped like secret: same length, hex stays hex, others base62
+// (plus + / for base64 secrets), so every project gets its own keys and salts.
+func Fresh(secret string) string {
+	charset := alnum
+	switch {
+	case strings.Trim(secret, hexChars) == "":
+		charset = hexChars
+	case strings.ContainsAny(secret, "+/"):
+		charset = alnum + "+/"
+	}
+	b := make([]byte, len(secret))
+	_, _ = crand.Read(b)
+	for i := range b {
+		b[i] = charset[int(b[i])%len(charset)]
+	}
+	return string(b)
+}
+
+// GenFiles lists a cached post-init command's new files (slash paths relative to the umbrella).
+func GenFiles(name string) (string, []string, error) {
+	root := filepath.Join(home.Snapshot(), "gens", name, "files")
+	out := []string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	return root, out, err
+}
+
+// CopyFile writes one cached file to dest with r applied (binary files copy as-is).
+func CopyFile(src, dest string, r *strings.Replacer) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	return copyFile(src, dest, r)
+}
+
+// WithPairs extends the snapshot replacer with extra old/new pairs (checked first).
+func WithPairs(m Manifest, project, umbrella string, extra ...string) *strings.Replacer {
+	return strings.NewReplacer(append(extra, replacerPairs(m, project, umbrella)...)...)
 }

@@ -304,3 +304,9 @@ func batches(files []string, fn func(string) error) error {
 }
 
 func quote(s string) string { return `"` + s + `"` }
+
+// Track records and queues a file written outside Generate (e.g. copied from the cache).
+func Track(file, caller string) {
+	history.File(file, caller)
+	queue(file)
+}

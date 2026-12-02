@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/cmd/addapi"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addui"
 	"github.com/Macioa/imm_stack_install/internal/cmd/deleterepos"
 	"github.com/Macioa/imm_stack_install/internal/cmd/gen"
 	"github.com/Macioa/imm_stack_install/internal/cmd/genchannel"
@@ -42,6 +43,7 @@ func init() {
 	Register("-gen", "-gen <genfile path> [-quick]   Run generator with generator file", gen.Run)
 	Register("-gen_channel", "-gen_channel <name> [-quick]   Create a channel", genchannel.Run)
 	Register("-add_api", "-add_api <api_name> [port] [-quick]   Add a Phoenix web API app", addapi.Run)
+	Register("-add_ui", "-add_ui <ui_name> [-quick]   Add a React UI app", addui.Run)
 	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)

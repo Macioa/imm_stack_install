@@ -150,16 +150,28 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 	if err := overlay(pg, lite, filepath.Join(d.snapshot, "overlays", "sqlite")); err != nil {
 		return "", err
 	}
+	// Post-init commands' new files, captured after the snapshot so it stays the bare init
+	if err := genCaches(pg, d, env); err != nil {
+		return "", err
+	}
 	key, err := toolchainKey(env)
 	if err != nil {
 		return "", err
 	}
 	for _, u := range []string{pg, lite} {
+		if err := copyTree(filepath.Join(u, "deps"), d.mixDeps); err != nil {
+			return "", err
+		}
 		if err := copyDepBeams(u, filepath.Join(d.mixBuild, key)); err != nil {
 			return "", err
 		}
 	}
+	secrets, err := findSecrets(d.snapshot)
+	if err != nil {
+		return "", err
+	}
 	return key, writeJSON(filepath.Join(d.snapshot, "manifest.json"), map[string]any{
+		"secrets":     secrets,
 		"sentinel":    sentinel,
 		"staging_dir": filepath.Join(runs, "postgres"),
 		"source":      source,
@@ -369,3 +381,89 @@ func pack(staging, out string) error {
 	fmt.Println("wrote " + file + "\nsha256 " + sum)
 	return os.WriteFile(file+".sha256", []byte(sum+"  "+name+"\n"), 0o644)
 }
+
+// secretRe finds per-project secrets in generated config and code (phx.new keys and salts,
+// ImmutableStack's random signing keys), so -init can give each project fresh ones.
+var secretRe = regexp.MustCompile(`(?:secret_key_base|signing_salt|secret_key|salt|signingKey|key)[:=]\s*"([A-Za-z0-9+/]{8,})"`)
+
+func findSecrets(root string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
+	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil || bytes.IndexByte(raw[:min(len(raw), 8000)], 0) >= 0 {
+			return nil
+		}
+		for _, m := range secretRe.FindAllSubmatch(raw, -1) {
+			if v := string(m[1]); !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Sentinels for the values a post-init command takes, so cached output can be renamed.
+const (
+	sentinelUI       = "zqxuiname"
+	sentinelAuthPort = "47913"
+)
+
+// genCaches runs each post-init command that writes name-only files on the sentinel project
+// and keeps the files it created under snapshot/gens/<command>/files. Edits to existing
+// files are Go injectors, so only new files are cached.
+func genCaches(umbrella string, d dirsT, env []string) error {
+	build := filepath.ToSlash(filepath.Join(srcDir, ".build"))
+	steps := []struct{ name, cmd string }{
+		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI},
+		{"add_auth", "node \"" + build + "/add_auth.js\" " + sentinelAuthPort},
+	}
+	for _, st := range steps {
+		before, err := listFiles(umbrella)
+		if err != nil {
+			return err
+		}
+		if err := sh(umbrella, env, st.cmd, "cd apps && pnpm install", "mix deps.get", "MIX_ENV=dev mix deps.compile"); err != nil {
+			return err
+		}
+		after, err := listFiles(umbrella)
+		if err != nil {
+			return err
+		}
+		dest := filepath.Join(d.snapshot, "gens", st.name, "files")
+		for rel := range after {
+			if !before[rel] {
+				if err := copyFile(filepath.Join(umbrella, rel), filepath.Join(dest, rel)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func listFiles(root string) (map[string]bool, error) {
+	out := map[string]bool{}
+	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() && excluded[e.Name()] {
+			return filepath.SkipDir
+		}
+		if !e.IsDir() && e.Type()&fs.ModeSymlink == 0 && !strings.HasPrefix(e.Name(), ".immutable_history") {
+			rel, _ := filepath.Rel(root, path)
+			out[rel] = true
+		}
+		return nil
+	})
+	return out, err
+}
+
+// srcDir is the ImmutableStack checkout the bundle is built from (set by build).
+var srcDir string
