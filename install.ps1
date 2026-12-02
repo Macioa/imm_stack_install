@@ -1,20 +1,30 @@
 # Installs imm_stack_install from the latest GitHub Release, then streams the toolchain bundle.
 #   irm https://raw.githubusercontent.com/Macioa/imm_stack_install/main/install.ps1 | iex
+# While the repo is private, set $env:GH_TOKEN (a token that can read it).
 $ErrorActionPreference = "Stop"
 
 $repo = if ($env:IMM_STACK_REPO) { $env:IMM_STACK_REPO } else { "Macioa/imm_stack_install" }
 $binDir = if ($env:IMM_STACK_BIN_DIR) { $env:IMM_STACK_BIN_DIR } else { Join-Path $env:LOCALAPPDATA "imm_stack_install\bin" }
+$token = if ($env:GH_TOKEN) { $env:GH_TOKEN } else { $env:GITHUB_TOKEN }
 $arch = if ([Environment]::Is64BitOperatingSystem) { if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" } } else { throw "32-bit Windows is not supported." }
+$headers = @{}
+if ($token) { $headers.Authorization = "Bearer $token" }
 
-$tag = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest").tag_name
+$release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers $headers
 $archive = "imm_stack_install_windows_$arch.zip"
-$base = "https://github.com/$repo/releases/download/$tag"
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
 New-Item -ItemType Directory -Force $tmp | Out-Null
 
-Write-Output "Downloading imm_stack_install $tag (windows/$arch)..."
-Invoke-WebRequest "$base/$archive" -OutFile (Join-Path $tmp $archive)
-Invoke-WebRequest "$base/checksums.txt" -OutFile (Join-Path $tmp "checksums.txt")
+# Release assets download through the API, which also works for private repos
+function Get-Asset($name) {
+    $asset = $release.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+    if (-not $asset) { throw "Release $($release.tag_name) has no asset $name" }
+    Invoke-WebRequest $asset.url -Headers ($headers + @{ Accept = "application/octet-stream" }) -OutFile (Join-Path $tmp $name)
+}
+
+Write-Output "Downloading imm_stack_install $($release.tag_name) (windows/$arch)..."
+Get-Asset $archive
+Get-Asset "checksums.txt"
 
 $expected = ((Get-Content (Join-Path $tmp "checksums.txt")) | Where-Object { $_ -match " $archive$" }) -split '\s+' | Select-Object -First 1
 $actual = (Get-FileHash (Join-Path $tmp $archive) -Algorithm SHA256).Hash.ToLower()
