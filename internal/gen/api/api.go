@@ -115,6 +115,15 @@ func AddApi(a ApiAppData) error {
 	if err := cmdutil.Parallel(steps...); err != nil {
 		return err
 	}
+	if err := Inject(a); err != nil {
+		return err
+	}
+	logx.Log(2, "GREEN", "\nWeb API "+a.Name()+" generated successfully!")
+	return nil
+}
+
+// Inject runs the add_api injectors on the live umbrella config (also used by -add_auth).
+func Inject(a ApiAppData) error {
 	logx.Log(2, "BLUE", "\nInjecting API into umbrella configuration...")
 	// Two injectors edit mix.exs, so they run in order; the rest touch their own files
 	if err := cmdutil.Parallel(
@@ -130,7 +139,6 @@ func AddApi(a ApiAppData) error {
 	); err != nil {
 		return err
 	}
-	logx.Log(2, "GREEN", "\nWeb API "+a.Name()+" generated successfully!")
 	return nil
 }
 
@@ -184,7 +192,9 @@ func injectConfig(a ApiAppData) (string, error) {
 	}, fsgen.InjectOpts{Caller: "inject_api_to_config"})
 }
 
-func devConfigFile(umbrella string) string { return filepath.Join(umbrella, "config", "dev", "config.exs") }
+func devConfigFile(umbrella string) string {
+	return filepath.Join(umbrella, "config", "dev", "config.exs")
+}
 
 var devPortRe = regexp.MustCompile(`get_env\("\w*PORT\w*",\s*"(\d+)"\)`)
 var trailingNum = regexp.MustCompile(`\d+$`)

@@ -51,10 +51,10 @@ type Generate struct {
 
 // Generator is ImmutableGenerator: the parsed genfile plus names and AppData.
 type Generator struct {
-	RawName  string `json:"name"`
-	UiPath   string `json:"ui_path"`
-	Generate Generate `json:"generate"`
-	Name     names.Names `json:"-"`
+	RawName  string          `json:"name"`
+	UiPath   string          `json:"ui_path"`
+	Generate Generate        `json:"generate"`
+	Name     names.Names     `json:"-"`
 	App      appdata.AppData `json:"-"`
 }
 

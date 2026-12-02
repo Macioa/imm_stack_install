@@ -14,10 +14,10 @@ import (
 )
 
 type Opts struct {
-	Env             []string // extra KEY=VALUE pairs
-	ResolveOnError  bool     // never fail on a non-zero exit
-	Quiet           bool     // capture output instead of streaming it
-	Caller          string
+	Env            []string // extra KEY=VALUE pairs
+	ResolveOnError bool     // never fail on a non-zero exit
+	Quiet          bool     // capture output instead of streaming it
+	Caller         string
 }
 
 // Shell runs one command line through the platform shell in dir.

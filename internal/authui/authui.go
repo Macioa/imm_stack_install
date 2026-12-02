@@ -68,7 +68,7 @@ func fakeAuthServer(uiDir string, a appdata.AppData) error {
 	if err != nil {
 		return err
 	}
-	root, files, err := snapshot.GenFiles("add_auth")
+	root, files, err := snapshot.GenFiles(a.Database, "add_auth")
 	if err != nil {
 		return err
 	}

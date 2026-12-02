@@ -42,7 +42,9 @@ func genRoutes(requested []string, dict tmpl.Vars) string {
 
 var underscoreRe = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
-func underscore(s string) string { return strings.ToLower(underscoreRe.ReplaceAllString(s, "${1}_${2}")) }
+func underscore(s string) string {
+	return strings.ToLower(underscoreRe.ReplaceAllString(s, "${1}_${2}"))
+}
 
 // GenPhxController ports gen_phx_controller/index.ts.
 func GenPhxController(g genfile.Generator) (string, error) {
@@ -57,8 +59,8 @@ func GenPhxController(g genfile.Generator) (string, error) {
 		"camelUpperName":  n.SingleUpperCamel,
 	}
 	vars := tmpl.Merge(dict, tmpl.Vars{
-		"name":                                c.Name,
-		"contextName":                         g.Generate.Context.Name,
+		"name":                                 c.Name,
+		"contextName":                          g.Generate.Context.Name,
 		"gen_routes(routes, route_data, dict)": genRoutes(c.Routes, dict),
 	})
 	return fsgen.Generate(filepath.Join(a.WebDir, "/lib/"+a.AppNameSnake+"_web/controllers/"), underscore(c.Name)+".ex",

@@ -20,10 +20,10 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/flags"
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/logx"
+	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/run"
 	"github.com/Macioa/imm_stack_install/internal/settings"
 	"github.com/Macioa/imm_stack_install/internal/snapshot"
-	"github.com/Macioa/imm_stack_install/internal/names"
 )
 
 const usage = "Usage: imm_stack_install -init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor,...]"

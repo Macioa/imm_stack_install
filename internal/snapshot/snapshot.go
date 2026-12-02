@@ -45,12 +45,12 @@ func ReadManifest() (Manifest, error) {
 func Forms(snake string) []string {
 	camel := names.ToUpperCamel(snake)
 	return []string{
-		camel,                                // ZqxSentinel
-		names.ToLowerCamel(camel),            // zqxSentinel
-		strings.ToUpper(snake),               // ZQX_SENTINEL
-		snake,                                // zqx_sentinel
-		strings.ReplaceAll(snake, "_", "-"),  // zqx-sentinel
-		strings.ReplaceAll(snake, "_", ""),   // zqxsentinel
+		camel,                               // ZqxSentinel
+		names.ToLowerCamel(camel),           // zqxSentinel
+		strings.ToUpper(snake),              // ZQX_SENTINEL
+		snake,                               // zqx_sentinel
+		strings.ReplaceAll(snake, "_", "-"), // zqx-sentinel
+		strings.ReplaceAll(snake, "_", ""),  // zqxsentinel
 	}
 }
 
@@ -202,8 +202,8 @@ func Fresh(secret string) string {
 }
 
 // GenFiles lists a cached post-init command's new files (slash paths relative to the umbrella).
-func GenFiles(name string) (string, []string, error) {
-	root := filepath.Join(home.Snapshot(), "gens", name, "files")
+func GenFiles(database, name string) (string, []string, error) {
+	root := filepath.Join(home.Snapshot(), "gens", database, name, "files")
 	out := []string{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

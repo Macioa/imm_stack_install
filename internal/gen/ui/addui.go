@@ -60,7 +60,7 @@ func writeApp(a appdata.AppData, ui string) error {
 		names.ToUpperCamel(SentinelUI), names.ToUpperCamel(ui),
 		SentinelUI, ui,
 	)
-	root, files, err := snapshot.GenFiles("add_ui")
+	root, files, err := snapshot.GenFiles(a.Database, "add_ui")
 	if err != nil {
 		return err
 	}

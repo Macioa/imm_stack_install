@@ -151,8 +151,10 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 		return "", err
 	}
 	// Post-init commands' new files, captured after the snapshot so it stays the bare init
-	if err := genCaches(pg, d, env); err != nil {
-		return "", err
+	for variant, u := range map[string]string{"postgres": pg, "sqlite": lite} {
+		if err := genCaches(u, filepath.Join(d.snapshot, "gens", variant), env); err != nil {
+			return "", err
+		}
 	}
 	key, err := toolchainKey(env)
 	if err != nil {
@@ -417,7 +419,7 @@ const (
 // genCaches runs each post-init command that writes name-only files on the sentinel project
 // and keeps the files it created under snapshot/gens/<command>/files. Edits to existing
 // files are Go injectors, so only new files are cached.
-func genCaches(umbrella string, d dirsT, env []string) error {
+func genCaches(umbrella, gensDir string, env []string) error {
 	build := filepath.ToSlash(filepath.Join(srcDir, ".build"))
 	steps := []struct{ name, cmd string }{
 		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI},
@@ -435,7 +437,7 @@ func genCaches(umbrella string, d dirsT, env []string) error {
 		if err != nil {
 			return err
 		}
-		dest := filepath.Join(d.snapshot, "gens", st.name, "files")
+		dest := filepath.Join(gensDir, st.name, "files")
 		for rel := range after {
 			if !before[rel] {
 				if err := copyFile(filepath.Join(umbrella, rel), filepath.Join(dest, rel)); err != nil {

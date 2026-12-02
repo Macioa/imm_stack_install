@@ -8,9 +8,9 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/flags"
-	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/gen/phoenix"
 	"github.com/Macioa/imm_stack_install/internal/gen/react"
+	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/history"
 	"github.com/Macioa/imm_stack_install/internal/logx"
 )

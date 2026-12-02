@@ -3,8 +3,6 @@
 package ui
 
 import (
-	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +12,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/history"
 	"github.com/Macioa/imm_stack_install/internal/logx"
+	"github.com/Macioa/imm_stack_install/internal/ojson"
 )
 
 func uiApp(a appdata.AppData, ui string) string { return a.AppNameSnake + "_" + ui }
@@ -113,29 +112,29 @@ func UpdateAppsPackageJson(a appdata.AppData, ui string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	pkg, err := parseOrdered(raw)
+	pkg, err := ojson.Parse(raw)
 	if err != nil {
 		return "", err
 	}
 	app := uiApp(a, ui)
-	scripts := pkg.obj("scripts")
-	oldKeys := scripts.keys()
-	scripts.set("dev:"+ui, "cd "+app+" && vite")
-	scripts.set("build:"+ui, "cd "+app+" && tsc -b && vite build")
-	scripts.set("test:"+ui, "cd "+app+" && vitest run")
-	scripts.set("dev", joinRuns(oldKeys, "dev:", " & "))
-	scripts.set("build", joinRuns(oldKeys, "build:", " && "))
-	scripts.set("test", joinRuns(oldKeys, "test:", " && "))
-	pkg.setRaw("scripts", scripts)
-	deps := ordered{}
-	deps.set("@fontsource/cinzel", "^5.3.0")
-	deps.set("@rive-app/canvas-advanced-lite", "2.26.4")
-	for _, kv := range pkg.obj("dependencies") {
-		deps.setRaw(kv.k, kv.v)
+	scripts := pkg.Obj("scripts")
+	oldKeys := scripts.Keys()
+	scripts.Set("dev:"+ui, "cd "+app+" && vite")
+	scripts.Set("build:"+ui, "cd "+app+" && tsc -b && vite build")
+	scripts.Set("test:"+ui, "cd "+app+" && vitest run")
+	scripts.Set("dev", joinRuns(oldKeys, "dev:", " & "))
+	scripts.Set("build", joinRuns(oldKeys, "build:", " && "))
+	scripts.Set("test", joinRuns(oldKeys, "test:", " && "))
+	pkg.SetRaw("scripts", scripts)
+	deps := ojson.Object{}
+	deps.Set("@fontsource/cinzel", "^5.3.0")
+	deps.Set("@rive-app/canvas-advanced-lite", "2.26.4")
+	for _, kv := range pkg.Obj("dependencies") {
+		deps.SetRaw(kv.K, kv.V)
 	}
-	pkg.setRaw("dependencies", deps)
+	pkg.SetRaw("dependencies", deps)
 	history.File(file, "gen_update_apps_package_json")
-	return file, os.WriteFile(file, pkg.marshal(), 0o644)
+	return file, os.WriteFile(file, pkg.Marshal(), 0o644)
 }
 
 // joinRuns uses the script keys from before this UI was added, as the TS does.
@@ -148,144 +147,3 @@ func joinRuns(keys []string, prefix, sep string) string {
 	}
 	return strings.Join(runs, sep)
 }
-
-// ordered is a JSON object that keeps key order.
-type kv struct {
-	k string
-	v any
-}
-type ordered []kv
-
-func (o *ordered) set(k, v string) { o.setRaw(k, v) }
-
-func (o *ordered) setRaw(k string, v any) {
-	for i := range *o {
-		if (*o)[i].k == k {
-			(*o)[i].v = v
-			return
-		}
-	}
-	*o = append(*o, kv{k, v})
-}
-
-func (o ordered) keys() []string {
-	out := []string{}
-	for _, e := range o {
-		out = append(out, e.k)
-	}
-	return out
-}
-
-func (o ordered) obj(k string) ordered {
-	for _, e := range o {
-		if v, ok := e.v.(ordered); ok && e.k == k {
-			return append(ordered{}, v...)
-		}
-	}
-	return ordered{}
-}
-
-func parseOrdered(raw []byte) (ordered, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	v, err := decodeValue(dec)
-	if err != nil {
-		return nil, err
-	}
-	o, _ := v.(ordered)
-	return o, nil
-}
-
-func decodeValue(dec *json.Decoder) (any, error) {
-	tok, err := dec.Token()
-	if err != nil {
-		return nil, err
-	}
-	switch t := tok.(type) {
-	case json.Delim:
-		switch t {
-		case '{':
-			o := ordered{}
-			for dec.More() {
-				kt, _ := dec.Token()
-				v, err := decodeValue(dec)
-				if err != nil {
-					return nil, err
-				}
-				o = append(o, kv{kt.(string), v})
-			}
-			_, _ = dec.Token()
-			return o, nil
-		case '[':
-			list := []any{}
-			for dec.More() {
-				v, err := decodeValue(dec)
-				if err != nil {
-					return nil, err
-				}
-				list = append(list, v)
-			}
-			_, _ = dec.Token()
-			return list, nil
-		}
-	}
-	return tok, nil
-}
-
-// marshal writes like JSON.stringify(v, null, 2).
-func (o ordered) marshal() []byte {
-	var b bytes.Buffer
-	writeValue(&b, o, "")
-	return b.Bytes()
-}
-
-func writeValue(b *bytes.Buffer, v any, indent string) {
-	in := indent + "  "
-	switch t := v.(type) {
-	case ordered:
-		if len(t) == 0 {
-			b.WriteString("{}")
-			return
-		}
-		b.WriteString("{\n")
-		for i, e := range t {
-			key, _ := json.Marshal(e.k)
-			b.WriteString(in + string(key) + ": ")
-			writeValue(b, e.v, in)
-			if i < len(t)-1 {
-				b.WriteString(",")
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString(indent + "}")
-	case []any:
-		if len(t) == 0 {
-			b.WriteString("[]")
-			return
-		}
-		b.WriteString("[\n")
-		for i, e := range t {
-			b.WriteString(in)
-			writeValue(b, e, in)
-			if i < len(t)-1 {
-				b.WriteString(",")
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString(indent + "]")
-	default:
-		raw, _ := marshalNoEscape(t)
-		b.Write(raw)
-	}
-}
-
-func marshalNoEscape(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(b.Bytes(), "\n"), nil
-}
-

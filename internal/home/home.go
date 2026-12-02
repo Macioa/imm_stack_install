@@ -16,16 +16,16 @@ func Root() string {
 	return filepath.Join(dir, ".imm_stack_install")
 }
 
-func Toolchain() string  { return filepath.Join(Root(), "toolchain") }
-func Snapshot() string   { return filepath.Join(Root(), "snapshot") }
-func MixDeps() string    { return filepath.Join(Root(), "mix_deps") }
-func MixBuild() string   { return filepath.Join(Root(), "mix_build") }
-func HexHome() string    { return filepath.Join(Root(), "hex") }
-func MixHome() string    { return filepath.Join(Root(), "mix") }
-func PnpmStore() string  { return filepath.Join(Root(), "pnpm_store") }
-func Settings() string   { return filepath.Join(Root(), "settings.json") }
-func Manifest() string   { return filepath.Join(Root(), "bundle.json") }
-func Downloads() string  { return filepath.Join(Root(), "downloads") }
+func Toolchain() string { return filepath.Join(Root(), "toolchain") }
+func Snapshot() string  { return filepath.Join(Root(), "snapshot") }
+func MixDeps() string   { return filepath.Join(Root(), "mix_deps") }
+func MixBuild() string  { return filepath.Join(Root(), "mix_build") }
+func HexHome() string   { return filepath.Join(Root(), "hex") }
+func MixHome() string   { return filepath.Join(Root(), "mix") }
+func PnpmStore() string { return filepath.Join(Root(), "pnpm_store") }
+func Settings() string  { return filepath.Join(Root(), "settings.json") }
+func Manifest() string  { return filepath.Join(Root(), "bundle.json") }
+func Downloads() string { return filepath.Join(Root(), "downloads") }
 
 // Bins lists toolchain bin dirs that go first on PATH for every command the tool runs.
 func Bins() []string {

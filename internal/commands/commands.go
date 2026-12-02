@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/cmd/addapi"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addauth"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addui"
 	"github.com/Macioa/imm_stack_install/internal/cmd/deleterepos"
 	"github.com/Macioa/imm_stack_install/internal/cmd/gen"
@@ -15,6 +16,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmd/genfile"
 	"github.com/Macioa/imm_stack_install/internal/cmd/gentemplate"
 	"github.com/Macioa/imm_stack_install/internal/cmd/links"
+	"github.com/Macioa/imm_stack_install/internal/cmd/repair"
 	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
 	"github.com/Macioa/imm_stack_install/internal/initproj"
 	"github.com/Macioa/imm_stack_install/internal/install"
@@ -44,6 +46,8 @@ func init() {
 	Register("-gen_channel", "-gen_channel <name> [-quick]   Create a channel", genchannel.Run)
 	Register("-add_api", "-add_api <api_name> [port] [-quick]   Add a Phoenix web API app", addapi.Run)
 	Register("-add_ui", "-add_ui <ui_name> [-quick]   Add a React UI app", addui.Run)
+	Register("-add_auth", "-add_auth [port] [-quick]   Add the auth API, auth modules and sign in UI", addauth.Run)
+	Register("-repair", "-repair <file> [entity] [-p prompt] [-t TARGETS] [-c ENTITIES] [-f CONTEXT_TARGETS]   Repair a file using AI", repair.Run)
 	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)

@@ -26,9 +26,9 @@ func uuid() string {
 }
 
 var (
-	doSplit  = fsgen.MustRe(`[ \n]+do`, "")
-	defRe    = fsgen.MustRe(`(defp{0,1})(.*)`, "s")
-	trailRe  = fsgen.MustRe(`,{0,1}\s*(do){0,1}$`, "")
+	doSplit = fsgen.MustRe(`[ \n]+do`, "")
+	defRe   = fsgen.MustRe(`(defp{0,1})(.*)`, "s")
+	trailRe = fsgen.MustRe(`,{0,1}\s*(do){0,1}$`, "")
 )
 
 // Header ports compute_header: the def head before " do", without def/defp.
