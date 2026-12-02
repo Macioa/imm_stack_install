@@ -377,9 +377,10 @@ func pack(staging, out string) error {
 	return os.WriteFile(file+".sha256", []byte(sum+"  "+name+"\n"), 0o644)
 }
 
-// secretRe finds per-project secrets in generated config and code (phx.new keys and salts,
-// ImmutableStack's random signing keys), so -init can give each project fresh ones.
-var secretRe = regexp.MustCompile(`(?:secret_key_base|signing_salt|secret_key|salt|signingKey|key)[:=]\s*"([A-Za-z0-9+/]{8,})"`)
+// secretRe finds per-project secrets: the secret_key_base and signing_salt values phx.new and
+// ImmutableStack write, so -init can give each project fresh ones. Only these keys: a looser
+// pattern catches ordinary strings like key: "register" in UI code.
+var secretRe = regexp.MustCompile(`(?:secret_key_base|signing_salt):\s*"([A-Za-z0-9+/]{8,})"`)
 
 func findSecrets(root string) ([]string, error) {
 	seen := map[string]bool{}

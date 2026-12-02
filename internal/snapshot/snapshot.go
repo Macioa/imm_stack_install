@@ -70,8 +70,9 @@ func replacerPairs(m Manifest, project, umbrella string) []string {
 	for i := range from {
 		pairs = append(pairs, from[i], to[i])
 	}
+	// Quoted, so only the secret value itself is replaced, never matching code text
 	for _, secret := range m.Secrets {
-		pairs = append(pairs, secret, Fresh(secret))
+		pairs = append(pairs, `"`+secret+`"`, `"`+Fresh(secret)+`"`)
 	}
 	return pairs
 }
