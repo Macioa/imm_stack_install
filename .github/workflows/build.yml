@@ -1,0 +1,30 @@
+name: Build
+
+# Vets, tests and builds the Go tool on each OS, plus a GoReleaser snapshot of every release
+# target, on PRs to main.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o bin/ .
+      - name: GoReleaser snapshot (all targets)
+        if: runner.os == 'Linux'
+        uses: goreleaser/goreleaser-action@v6
+        with: { version: "~> v2", args: build --snapshot --clean }
+        env:
+          PORT_COMMIT: snapshot
+          BUNDLE_URL: ""

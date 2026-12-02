@@ -421,9 +421,18 @@ const (
 // files are Go injectors, so only new files are cached.
 func genCaches(umbrella, gensDir string, env []string) error {
 	build := filepath.ToSlash(filepath.Join(srcDir, ".build"))
-	steps := []struct{ name, cmd string }{
-		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI},
-		{"add_auth", "node \"" + build + "/add_auth.js\" " + sentinelAuthPort},
+	lib := "apps/" + sentinel + "/lib/typescript/"
+	steps := []struct {
+		name, cmd string
+		// existing files the command regenerates whole (generateFile over them), kept too
+		overwrites []string
+	}{
+		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI, []string{
+			lib + "utils/lorem.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
+		}},
+		{"add_auth", "node \"" + build + "/add_auth.js\" " + sentinelAuthPort, []string{
+			"apps/" + sentinel + "_web/test/test_helper.exs",
+		}},
 	}
 	for _, st := range steps {
 		before, err := listFiles(umbrella)
@@ -438,6 +447,10 @@ func genCaches(umbrella, gensDir string, env []string) error {
 			return err
 		}
 		dest := filepath.Join(gensDir, st.name, "files")
+		for _, rel := range st.overwrites {
+			after[filepath.FromSlash(rel)] = true
+			delete(before, filepath.FromSlash(rel))
+		}
 		for rel := range after {
 			if !before[rel] {
 				if err := copyFile(filepath.Join(umbrella, rel), filepath.Join(dest, rel)); err != nil {

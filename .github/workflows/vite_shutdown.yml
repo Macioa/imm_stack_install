@@ -1,0 +1,88 @@
+name: Vite shutdown
+
+# Mirrors ImmutableStack beta's vite_shutdown.yml with this tool: stopping the server stops only
+# this project's Vite, on the Unix runners (Windows uses its own process query).
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  vite-shutdown:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMM_STACK_BUNDLE_URL: ${{ vars.BUNDLE_URL }}
+      IMM_STACK_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SCRIPTS: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.head_ref || github.ref_name }}
+    steps:
+      - name: Install from GitHub Release
+        run: |
+          curl -fsSL -H "Authorization: token $GH_TOKEN" "$SCRIPTS/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/imm_stack_install" -toolchain-path >> "$GITHUB_PATH"
+
+      # Empty answer to the git domain prompt skips the remote
+      - name: Init
+        working-directory: ${{ runner.temp }}
+        run: echo "" | imm_stack_install -init vitetest -sqlite -quick
+
+      - name: Compile
+        working-directory: ${{ runner.temp }}/vitetest_umbrella
+        run: mix compile
+
+      # A Vite from another project: same command shape, different umbrella path
+      - name: Start another project's Vite
+        run: |
+          other="$RUNNER_TEMP/other_umbrella/apps/node_modules/.bin/../vite/bin/vite.js"
+          # A process under this project that is not Vite (vitest) must survive too
+          (exec -a "node $RUNNER_TEMP/vitetest_umbrella/apps/node_modules/vitest/vitest.mjs" sleep 900) &
+          echo "VITEST_PID=$!" >> "$GITHUB_ENV"
+          (exec -a "node $other" sleep 900) &
+          echo "OTHER_PID=$!" >> "$GITHUB_ENV"
+
+      - name: Boot server and wait for its Vite
+        working-directory: ${{ runner.temp }}/vitetest_umbrella
+        run: |
+          PORT=4500 nohup mix phx.server > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo "SERVER_PID=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 90); do
+            curl -s -o /dev/null http://localhost:4500/ && break
+            sleep 2
+          done
+          curl -s -o /dev/null -w "web / -> %{http_code}\n" http://localhost:4500/
+          for i in $(seq 1 30); do
+            pids=$(ps -eo pid=,args= | grep -F "$RUNNER_TEMP/vitetest_umbrella/apps/" | grep -F "vite/bin/vite.js" | awk '{print $1}' || true)
+            if [ -n "$pids" ]; then break; fi
+            sleep 2
+          done
+          echo "project vite pids: $pids"
+          [ -n "$pids" ] || { echo "::error::project Vite never started"; tail -50 "$RUNNER_TEMP/server.log"; exit 1; }
+          echo "VITE_PIDS=$(echo $pids)" >> "$GITHUB_ENV"
+
+      - name: Stop server and check Vite cleanup
+        run: |
+          beam=$(pgrep -f "beam.*phx.server" | head -1 || true)
+          echo "beam pid: $beam"
+          kill -9 $beam $SERVER_PID 2>/dev/null || true
+          sleep 15
+          # Finding nothing is the passing case, so these lookups must not trip bash -e / pipefail
+          left=""
+          for p in $VITE_PIDS; do if kill -0 $p 2>/dev/null; then left="$left $p"; fi; done
+          own=$(ps -eo pid=,args= | grep -F "$RUNNER_TEMP/vitetest_umbrella/apps/" | grep -F "vite/bin/vite.js" | awk '{print $1}' || true)
+          echo "project vite still running: [${left}${own:+ $own}]"
+          [ -z "$left$own" ] || { echo "::error::project Vite survived the server"; exit 1; }
+          kill -0 $OTHER_PID 2>/dev/null || { echo "::error::another project's Vite was killed"; exit 1; }
+          kill -0 $VITEST_PID 2>/dev/null || { echo "::error::a non-Vite process in this project was killed"; exit 1; }
+          echo "PASS: only this project's Vite was stopped"
+
+      - name: Server log tail
+        if: always()
+        run: tail -n 60 "$RUNNER_TEMP/server.log" || true

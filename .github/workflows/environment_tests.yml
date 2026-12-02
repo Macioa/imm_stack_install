@@ -1,0 +1,126 @@
+name: Environment tests
+
+# Mirrors ImmutableStack beta's environment_tests.yml with this tool:
+# installs imm_stack_install from the latest GitHub Release the way a user would (install.sh /
+# install.ps1), which streams the toolchain bundle, then runs init and every post-init command,
+# compiles and tests. Every step must exit 0.
+#
+# Until bundle hosting is set up (RELEASING.md), the install step fails at the bundle download.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  init-and-commands:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMM_STACK_BUNDLE_URL: ${{ vars.BUNDLE_URL }}
+      IMM_STACK_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SCRIPTS: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.head_ref || github.ref_name }}
+    steps:
+      - name: Install from GitHub Release (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $script = Invoke-RestMethod "$env:SCRIPTS/install.ps1" -Headers @{ Authorization = "token $env:GH_TOKEN" }
+          Invoke-Expression $script
+
+      - name: Install from GitHub Release (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: curl -fsSL -H "Authorization: token $GH_TOKEN" "$SCRIPTS/install.sh" | sh
+
+      # The installers put the binary and toolchain on the user PATH, which later steps don't read
+      - name: Add imm_stack_install and its toolchain to PATH
+        run: |
+          if [ -n "$LOCALAPPDATA" ]; then bin="$LOCALAPPDATA/imm_stack_install/bin"; else bin="$HOME/.local/bin"; fi
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/imm_stack_install" -toolchain-path >> "$GITHUB_PATH"
+
+      - name: Version
+        run: imm_stack_install -version
+
+      # Empty answer to the git domain prompt skips the remote
+      - name: Init
+        working-directory: ${{ runner.temp }}
+        run: echo "" | imm_stack_install -init envtest -sqlite -quick
+
+      - name: Genfile and gen
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: |
+          imm_stack_install -genfile party_guest
+          imm_stack_install -genfile party_guest
+          imm_stack_install -gen .genfile_party_guest.ts -quick
+
+      - name: Gen channel
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: imm_stack_install -gen_channel room -quick
+
+      - name: Gen template
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: imm_stack_install -gentemplate party_guest apps/envtest/lib/party_guest_context.ex
+
+      - name: Add api
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: imm_stack_install -add_api admin -quick
+
+      - name: Add ui
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: imm_stack_install -add_ui portal -quick
+
+      - name: Add auth
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: imm_stack_install -add_auth -quick
+
+      # No llm configured: repair explains how to set one and exits 0
+      - name: Links, settings and repair
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: |
+          imm_stack_install -links
+          imm_stack_install -settings ci: true
+          imm_stack_install -settings -get ci
+          imm_stack_install -settings -print
+          imm_stack_install -repair apps/envtest/lib/party_guest_context.ex party_guest -t CONTEXT
+
+      - name: Compile and test
+        working-directory: ${{ runner.temp }}/envtest_umbrella
+        run: |
+          mix compile
+          mix test
+
+      # Last: delete_repos needs a git domain, which would make a later init push.
+      # gh runs unauthenticated here, so its deletes fail and are ignored.
+      - name: Delete repos
+        env:
+          GH_TOKEN: ""
+        run: |
+          imm_stack_install -settings gitDom: https://github.com/imm-stack-ci-nobody
+          imm_stack_install -delete_repos envtest
+          imm_stack_install -settings -clear
+
+      - name: Show log tails
+        if: always()
+        run: |
+          for f in "$HOME"/.imm_stack_install/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f (last 50 lines)"
+            tail -n 50 "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.os }}
+          path: ~/.imm_stack_install/logs/
+          retention-days: 1
+          if-no-files-found: warn

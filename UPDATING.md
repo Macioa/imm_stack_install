@@ -23,7 +23,9 @@ End users need only the release binary. `-install` downloads everything else.
 | Piece | What it ports | Re-port effort |
 |---|---|---|
 | `-init` | Not ported as code. The bundler runs the real TS init with the sentinel name `zqx_sentinel`, and the Go tool rewrites the cached copy (`internal/snapshot`). | Rebuild the bundle. No Go changes unless init gains a flag. |
-| Post-init commands | Hand ports of `commands/*.ts` with their generators and injectors, one package per command under `internal/` | Port the TS diff (see below) |
+| Post-init generators whose output depends on the live project (`-gen`, `-gen_channel`, `-genfile`, `-add_api`, `-gentemplate`) | Hand ports of the TS generators and injectors. Templates are copied verbatim into `.tmpl` files with `go run ./tools/tmplx`. | Port the TS diff (see below) |
+| `-add_ui`, `-add_auth` new files | Not ported as code. They depend only on names, ports and secrets, so the bundler runs the real TS command on the sentinel project. With `-add_ui zqxuiname` and `-add_auth 47913`, it caches the files each one creates (`snapshot/gens/<db>/<cmd>`), plus the listed files it regenerates whole. | Rebuild the bundle. If a TS generator starts overwriting another existing file, add that file to the `overwrites` list in `tools/bundler/steps.go`. |
+| `-add_ui`, `-add_auth` edits to existing files | Hand ports of their injectors (`internal/gen/ui`, `internal/gen/auth`, `internal/authui`), so they work on in-progress projects | Port the TS diff |
 | `internal/fsgen` | `generators/index.ts`, `injectors/index.ts`, `utils/format.ts` | Only when those change |
 | `internal/flags`, `names`, `appdata` | `utils/flags.ts`, `utils/string.ts`, `readers/get_app_data.ts` | Only when those change |
 
@@ -69,9 +71,9 @@ Mark each command when its Go port matches the TS output for the `PORT_SOURCE` c
 | `-gen_channel` | `internal/cmd/genchannel` | ported (7/7 files match TS) |
 | `-gen` | `internal/cmd/gen` | ported (14/14 files match TS, ids aside) |
 | `-add_api` | `internal/cmd/addapi` | ported (21/21 files match TS, random keys aside) |
-| `-add_ui` | `internal/cmd/addui` | see `git log` |
-| `-add_auth` | `internal/cmd/addauth` | see `git log` |
-| `-repair` | `internal/cmd/repair` | see `git log` |
+| `-add_ui` | `internal/cmd/addui` | ported (all files match TS, project paths aside) |
+| `-add_auth` | `internal/cmd/addauth` | ported (155/155 files match TS, secrets, ids and migration timestamps aside) |
+| `-repair` | `internal/cmd/repair` | ported (not compared: it calls the OpenAI API) |
 
 ## Intentional differences from the TS tool
 
@@ -79,3 +81,6 @@ Mark each command when its Go port matches the TS output for the `PORT_SOURCE` c
 - Settings live in `~/.imm_stack_install/settings.json` with 0600 permissions. The TS tool's encryption key comes from its own JS bundle hashes, which don't exist in the port.
 - Deps always come from the tool's own cache (`~/.imm_stack_install`), never `~/.immutable_dep_cache`. `-cache` and `-quick` are accepted for compatibility.
 - The pinned toolchain comes first on `PATH` for every command the tool runs, in place of the mise shims.
+- Cached output never shares secrets. The bundler records every `secret_key_base`, signing salt and key it finds. `-init`, `-add_ui` and `-add_auth` replace each one with a fresh random value of the same length and format.
+- `-add_auth` gives cached migrations new timestamps (now, plus one second per migration) and keeps their order.
+- `-toolchain-path` is new. It prints the bundled toolchain bin dirs, so CI or a shell can put `mix`, `node` and `pnpm` on `PATH`.

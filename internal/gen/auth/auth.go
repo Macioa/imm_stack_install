@@ -90,29 +90,42 @@ func mixDependency(a api.ApiAppData) error {
 		return err
 	}
 	content := string(raw)
-	if strings.Contains(content, "{:pbkdf2_elixir") {
-		return nil
+	// The cached auth app's mix.exs already has these deps; the web and core edits still apply
+	if !strings.Contains(content, "{:pbkdf2_elixir") {
+		if !corsPlugRe.MatchString(content) {
+			return fmt.Errorf("failed to locate cors_plug dependency block while adding pbkdf2_elixir")
+		}
+		if err := writeAuthDeps(file, content); err != nil {
+			return err
+		}
 	}
-	if !corsPlugRe.MatchString(content) {
-		return fmt.Errorf("failed to locate cors_plug dependency block while adding pbkdf2_elixir")
-	}
+	return webAndCoreDeps(a)
+}
+
+func writeAuthDeps(file, content string) error {
 	content = corsPlugRe.ReplaceAllLiteralString(content, "{:pbkdf2_elixir, \"~> 3.0\"},\n      {:ithibati, \"~> 0.11\"},\n      {:nimble_totp, \"~> 1.0\"},\n      {:credo, \"~> 1.7\", only: [:dev, :test], runtime: false},\n      {:cors_plug, \"~> 3.0\"},")
 	content = strings.Replace(content, "setup: [\"deps.get\"],", "setup: [\"deps.get\"],\n      \"ithibati.check\": [\"compile\", \"ithibati.doctor\", \"credo --checks Ithibati\"],", 1)
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		return err
 	}
 	fsgen.Track(file, "add_auth_mix_dependency")
+	return nil
+}
+
+func webAndCoreDeps(a api.ApiAppData) error {
 	webMix := filepath.Join(a.WebDir, "mix.exs")
 	if raw, err := os.ReadFile(webMix); err == nil && !strings.Contains(string(raw), ":phoenix_test_playwright") {
 		web := rep(string(raw), `(\{:bandit, "[^"]*"\})\n`, "", "$1,\n      {:phoenix_test_playwright, \"~> 0.19.0\", only: :test, runtime: false},\n      {:websockex, \"~> 0.4\", only: :test}\n")
 		_ = os.WriteFile(webMix, []byte(web), 0o644)
+		fsgen.Track(webMix, "add_auth_mix_dependency")
 	}
 	coreMix := filepath.Join(a.LibDir, "mix.exs")
 	if raw, err := os.ReadFile(coreMix); err == nil && !strings.Contains(string(raw), "{:swoosh") {
 		core := rep(string(raw), `(defp deps do\s*\[\s*\n)`, "", "$1      {:swoosh, \"~> 1.30\"},\n      {:req, \"~> 0.7\"},\n")
 		_ = os.WriteFile(coreMix, []byte(core), 0o644)
+		fsgen.Track(coreMix, "add_auth_mix_dependency")
 	}
-	_, err = run.Shell(a.UmbrellaDir, "mix deps.get", run.Opts{Caller: "add_auth_mix_dependency"})
+	_, err := run.Shell(a.UmbrellaDir, "mix deps.get", run.Opts{Caller: "add_auth_mix_dependency"})
 	return err
 }
 

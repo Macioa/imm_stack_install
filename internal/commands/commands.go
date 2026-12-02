@@ -18,6 +18,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmd/links"
 	"github.com/Macioa/imm_stack_install/internal/cmd/repair"
 	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
+	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/initproj"
 	"github.com/Macioa/imm_stack_install/internal/install"
 )
@@ -51,6 +52,7 @@ func init() {
 	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)
+	Register("-toolchain-path", "-toolchain-path   Print the bundled toolchain bin dirs, one per line (for PATH)", runToolchainPath)
 	Register("-version", "-version   Print version and ported ImmutableStack commit", runVersion)
 }
 
@@ -89,6 +91,11 @@ func runInstall(args []string) error {
 		}
 	}
 	return install.Run(o)
+}
+
+func runToolchainPath([]string) error {
+	fmt.Println(strings.Join(home.Bins(), string(rune(10))))
+	return nil
 }
 
 // PortCommit is set at release time from PORT_SOURCE with -ldflags.
