@@ -117,6 +117,13 @@ func tsInit(src, dir, variant string, env []string) error {
 	return sh(dir, env, fmt.Sprintf(`printf '\n' | node "%s" %s%s -agents claude`, initJS, sentinel, flag))
 }
 
+// preformat formats the init output with the project's own formatters, then checks it.
+var preformat = []string{
+	"mix format",
+	"mix format --check-formatted",
+	"cd apps && ./node_modules/.bin/oxfmt . && ./node_modules/.bin/oxfmt --check .",
+}
+
 // excluded never enters the snapshot: deps come from the tool cache at init time.
 var excluded = map[string]bool{"deps": true, "_build": true, "node_modules": true, ".git": true, "graphify-out": true, ".elixir_ls": true}
 
@@ -125,12 +132,6 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 	pg := filepath.Join(runs, "postgres", sentinel+"_umbrella")
 	lite := filepath.Join(runs, "sqlite", sentinel+"_umbrella")
 	base := filepath.Join(d.snapshot, "base")
-	if err := copyFiltered(pg, base); err != nil {
-		return "", err
-	}
-	if err := overlay(pg, lite, filepath.Join(d.snapshot, "overlays", "sqlite")); err != nil {
-		return "", err
-	}
 	for _, u := range []string{pg, lite} {
 		if err := sh(u, env, "mix deps.get", "MIX_ENV=dev mix deps.compile"); err != nil {
 			return "", err
@@ -138,6 +139,16 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 		if err := copyTree(filepath.Join(u, "deps"), d.mixDeps); err != nil {
 			return "", err
 		}
+		// The cached output is preformatted, so -init never formats
+		if err := sh(u, env, preformat...); err != nil {
+			return "", err
+		}
+	}
+	if err := copyFiltered(pg, base); err != nil {
+		return "", err
+	}
+	if err := overlay(pg, lite, filepath.Join(d.snapshot, "overlays", "sqlite")); err != nil {
+		return "", err
 	}
 	key, err := toolchainKey(env)
 	if err != nil {
