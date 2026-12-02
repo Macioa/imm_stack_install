@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/cmd/deleterepos"
+	"github.com/Macioa/imm_stack_install/internal/cmd/genchannel"
 	"github.com/Macioa/imm_stack_install/internal/cmd/genfile"
 	"github.com/Macioa/imm_stack_install/internal/cmd/gentemplate"
 	"github.com/Macioa/imm_stack_install/internal/cmd/links"
@@ -36,6 +37,7 @@ func init() {
 	Register("-init", "-init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
 	Register("-genfile", "-genfile <name>   Create or update a generator file", genfile.Run)
 	Register("-gentemplate", "-gentemplate <name> <filepath>   Create a string literal template from existing code", gentemplate.Run)
+	Register("-gen_channel", "-gen_channel <name> [-quick]   Create a channel", genchannel.Run)
 	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)

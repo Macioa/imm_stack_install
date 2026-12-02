@@ -2,6 +2,7 @@
 //
 //	go run ./tools/tmplx <file.ts>                 # list literals with index, line and ${} keys
 //	go run ./tools/tmplx <file.ts> <index> [out]   # print or write one literal's raw text
+//	go run ./tools/tmplx <file.ts> -skeleton        # the code with long literals folded to <<T n>>
 //
 // Raw text keeps JS escapes; internal/tmpl renders it. Nested literals stay inside ${...}.
 package main
@@ -29,6 +30,10 @@ func main() {
 		panic(err)
 	}
 	lits := Scan(string(raw))
+	if len(os.Args) > 2 && os.Args[2] == "-skeleton" {
+		fmt.Print(Skeleton(string(raw), lits))
+		return
+	}
 	if len(os.Args) == 2 {
 		for i, l := range lits {
 			fmt.Printf("%3d  line %-5d %5d chars  %s\n", i, l.line, len(l.text), strings.Join(Keys(l.text), " "))
@@ -141,4 +146,20 @@ func Keys(text string) []string {
 		}
 	}
 	return out
+}
+
+// Skeleton folds literals longer than 60 chars so the surrounding logic is easy to read.
+func Skeleton(src string, lits []literal) string {
+	var b strings.Builder
+	last := 0
+	for i, l := range lits {
+		if len(l.text) <= 60 {
+			continue
+		}
+		b.WriteString(src[last:l.start])
+		fmt.Fprintf(&b, "<<T %d>>", i)
+		last = l.start + len(l.text) + 2
+	}
+	b.WriteString(src[last:])
+	return b.String()
 }

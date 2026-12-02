@@ -64,9 +64,9 @@ Mark each command when its Go port matches the TS output for the `PORT_SOURCE` c
 | `-settings` | `internal/cmd/settings` | ported |
 | `-links` | `internal/cmd/links` | ported |
 | `-delete_repos` | `internal/cmd/deleterepos` | ported |
-| `-genfile` | `internal/cmd/genfile` | see `git log` |
-| `-gentemplate` | `internal/cmd/gentemplate` | see `git log` |
-| `-gen_channel` | `internal/cmd/genchannel` | see `git log` |
+| `-genfile` | `internal/cmd/genfile` | ported (byte-identical) |
+| `-gentemplate` | `internal/cmd/gentemplate` | ported |
+| `-gen_channel` | `internal/cmd/genchannel` | ported (7/7 files match TS) |
 | `-gen` | `internal/cmd/gen` | see `git log` |
 | `-add_api` | `internal/cmd/addapi` | see `git log` |
 | `-add_ui` | `internal/cmd/addui` | see `git log` |
