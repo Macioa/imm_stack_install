@@ -23,6 +23,19 @@ func MixBuild() string  { return filepath.Join(Root(), "mix_build") }
 func HexHome() string   { return filepath.Join(Root(), "hex") }
 func MixHome() string   { return filepath.Join(Root(), "mix") }
 func PnpmStore() string { return filepath.Join(Root(), "pnpm_store") }
+
+// PnpmCache keeps pnpm's metadata cache in the tool home, never the user's global one.
+func PnpmCache() string { return filepath.Join(Root(), "pnpm_cache") }
+
+// PnpmInstall is the offline install every command runs against the bundle's store.
+//
+// pnpm 12 checks each lockfile entry's publish date (minimumReleaseAge, 24h) using full registry
+// metadata it can only fetch online, so an offline install fails (ERR_PNPM_NO_OFFLINE_META) or
+// reaches the network. The bundle's lockfile already passed that check online when the bundle
+// was built, so the offline install from the bundle's store turns it off.
+func PnpmInstall() string {
+	return `pnpm install --offline --config.minimum-release-age=0 --store-dir "` + filepath.ToSlash(PnpmStore()) + `" --cache-dir "` + filepath.ToSlash(PnpmCache()) + `"`
+}
 func Settings() string  { return filepath.Join(Root(), "settings.json") }
 func Manifest() string  { return filepath.Join(Root(), "bundle.json") }
 func Downloads() string { return filepath.Join(Root(), "downloads") }

@@ -48,13 +48,13 @@ func Run(args []string) error {
 	gitDomain := promptGitDomain()
 	logx.Log(1, "GREEN", "\n Generating "+app.AppNameSnake+" App with Immutable Stack\n")
 
-	if err := writeProject(m, app, f); err != nil {
+	if err := timed("write project (snapshot)", func() error { return writeProject(m, app, f) }); err != nil {
 		return err
 	}
-	if err := installDeps(m, app); err != nil {
+	if err := timed("deps (link + offline install)", func() error { return installDeps(m, app) }); err != nil {
 		return err
 	}
-	if err := linkAgents(app, f.Agents); err != nil {
+	if err := timed("agents (agentsync)", func() error { return linkAgents(app, f.Agents) }); err != nil {
 		logx.Log(1, "YELLOW", "AgentSync could not link the agent files: "+err.Error())
 	}
 	graphifyBackground(app.UmbrellaDir, f.Agents)
@@ -83,17 +83,23 @@ func installDeps(m snapshot.Manifest, app appdata.AppData) error {
 	var wg sync.WaitGroup
 	errs := make([]error, 3)
 	wg.Add(3)
-	go func() { defer wg.Done(); errs[0] = linkDir(home.MixDeps(), filepath.Join(app.UmbrellaDir, "deps")) }()
+	go func() {
+		defer wg.Done()
+		errs[0] = timed("  mix deps (junction)", func() error { return linkDir(home.MixDeps(), filepath.Join(app.UmbrellaDir, "deps")) })
+	}()
 	go func() {
 		defer wg.Done()
 		src := filepath.Join(home.MixBuild(), m.Toolchain)
 		if _, err := os.Stat(src); err == nil {
-			errs[1] = snapshot.LinkTree(src, filepath.Join(app.UmbrellaDir, "_build"))
+			errs[1] = timed("  dep beams (hardlinks)", func() error { return snapshot.LinkTree(src, filepath.Join(app.UmbrellaDir, "_build")) })
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		_, errs[2] = run.Shell(app.AppDir, "pnpm install --offline --prefer-offline --store-dir \""+filepath.ToSlash(home.PnpmStore())+"\"", run.Opts{Quiet: true, Caller: "init_deps"})
+		errs[2] = timed("  pnpm install --offline", func() error {
+			_, err := run.Shell(app.AppDir, home.PnpmInstall(), run.Opts{Quiet: true, Caller: "init_deps"})
+			return err
+		})
 	}()
 	wg.Wait()
 	for _, e := range errs {
@@ -194,4 +200,12 @@ func promptGitDomain() string {
 		_ = settings.Update(map[string]string{"gitDom": domain})
 	}
 	return domain
+}
+
+// timed prints a step's duration like the TS tool's [time] lines.
+func timed(name string, fn func() error) error {
+	start := time.Now()
+	err := fn()
+	fmt.Printf("  [time] %-28s %.1fs%s", name, time.Since(start).Seconds(), fmt.Sprintln())
+	return err
 }

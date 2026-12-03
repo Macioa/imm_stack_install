@@ -487,7 +487,9 @@ func skip(e fs.DirEntry) error {
 }
 
 // pnpmToStore installs the project's UI packages into the bundle's store. The TS tool's own
-// pnpm install uses the default store, so the bundle's store is filled explicitly.
+// pnpm install uses the default store, so the bundle's is filled explicitly. This online install
+// runs pnpm's supply-chain checks; the metadata cache it needs stays out of the bundle (see
+// home.PnpmInstall).
 func pnpmToStore(d dirsT) string {
-	return `cd apps && pnpm install --store-dir "` + filepath.ToSlash(d.pnpm) + `"`
+	return `cd apps && pnpm install --store-dir "` + filepath.ToSlash(d.pnpm) + `" --cache-dir "` + filepath.ToSlash(filepath.Join(filepath.Dir(d.root), "pnpm_cache")) + `"`
 }

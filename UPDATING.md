@@ -53,7 +53,8 @@ to Go files one to one.
    immutable -init cmp_ts -sqlite -cache && cd cmp_ts_umbrella && immutable -gen_channel room
    imm_stack_install -init cmp_go -sqlite && cd cmp_go_umbrella && imm_stack_install -gen_channel room
    ```
-5. **Rebuild the bundles.** On each OS/arch, run `go run ./tools/bundler -out dist`. That builds the TS tool at the new commit, runs init and writes `dist/imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256`.
+5. **Rebuild the bundles.** Before you do, read [PNPM.md](PNPM.md) if `pnpm_version` changed or anything touching pnpm, the store or the installer changed. After rebuilding, run its verification checklist on a fresh tool home. The second run of anything hides first-run problems.
+   On each OS/arch, run `go run ./tools/bundler -out dist`. That builds the TS tool at the new commit, runs init and writes `dist/imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256`.
 6. **Commit**, using the message `Port ImmutableStack beta <short sha>`.
 
 ## Command checklist

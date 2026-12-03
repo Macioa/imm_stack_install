@@ -92,7 +92,7 @@ func AddUi(a appdata.AppData, ui string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := run.Shell(a.AppDir, "pnpm install --offline --store-dir \""+filepath.ToSlash(home.PnpmStore())+"\"", run.Opts{Caller: "add_ui"}); err != nil {
+	if _, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_ui"}); err != nil {
 		return err
 	}
 	if !authui.HasAuthUI(a) {

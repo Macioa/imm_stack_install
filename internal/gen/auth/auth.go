@@ -14,6 +14,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/api"
 	"github.com/Macioa/imm_stack_install/internal/history"
+	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/logx"
 	"github.com/Macioa/imm_stack_install/internal/run"
 	"github.com/Macioa/imm_stack_install/internal/snapshot"
@@ -173,6 +174,6 @@ func AddAuth(a api.ApiAppData) error {
 			return err
 		}
 	}
-	_, err := run.Shell(a.AppDir, "pnpm install --offline", run.Opts{Caller: "add_auth"})
+	_, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_auth"})
 	return err
 }

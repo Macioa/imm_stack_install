@@ -107,6 +107,9 @@ func swap(staging string) error {
 	if err := Relocate(); err != nil {
 		return err
 	}
+	if err := Prime(); err != nil {
+		fmt.Println("Note: priming the pnpm store failed, the first -init will be slower: " + err.Error())
+	}
 	fmt.Println("Installed.")
 	return nil
 }
@@ -196,7 +199,12 @@ func writeEntry(tr *tar.Reader, h *tar.Header, dest string) error {
 		}
 		_, err = io.Copy(f, tr)
 		f.Close()
-		return err
+		if err != nil {
+			return err
+		}
+		// Keep the bundled mtime: pnpm re-hashes every store file modified after it last checked
+		// it, so fresh mtimes would make the first install re-verify the whole store
+		return os.Chtimes(target, h.ModTime, h.ModTime)
 	}
 	return nil
 }
