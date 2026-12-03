@@ -1,9 +1,8 @@
 name: Build bundle
 
-# Manual only: builds one toolchain bundle per run with tools/bundler and uploads it as a
-# workflow artifact (bundles are never GitHub Release assets; see RELEASING.md).
-# Download a finished bundle with:
-#   gh run download <run id> -n imm_stack_bundle_<os>_<arch>
+# Manual only: builds one toolchain bundle per run with tools/bundler and uploads it to the
+# rolling "bundles" release, replacing that platform's asset in place (no git history).
+# imm_stack_install -install downloads from there.
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +16,9 @@ on:
           - linux_arm64
           - darwin_arm64
           - darwin_amd64
+
+permissions:
+  contents: write
 
 jobs:
   bundle:
@@ -61,11 +63,8 @@ jobs:
       - name: Check platform
         run: ls -la dist && test -f "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: imm_stack_bundle_${{ inputs.platform }}
-          path: |
-            dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz
-            dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz.sha256
-          compression-level: 0
-          retention-days: 30
+      - name: Upload to the bundles release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload bundles             "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz"             "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz.sha256"             --clobber --repo "${{ github.repository }}"

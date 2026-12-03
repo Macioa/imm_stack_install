@@ -24,15 +24,17 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/settings"
 )
 
-// DefaultBaseURL is set at release time with -ldflags; empty means a local bundle dir.
-var DefaultBaseURL = ""
+// DefaultBaseURL is the rolling "bundles" GitHub Release, whose assets are replaced in place on
+// each rebuild (no git history). Override with IMM_STACK_BUNDLE_URL, the bundle_url setting or
+// -install -url.
+var DefaultBaseURL = "https://github.com/Macioa/imm_stack_install/releases/download/bundles"
 
 func BundleName() string {
 	return fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 }
 
-// BaseURL resolves where bundles live: IMM_STACK_BUNDLE_URL, the bundle_url setting, the
-// release default, then file:// of ./dist next to the binary.
+// BaseURL resolves where bundles live: IMM_STACK_BUNDLE_URL, the bundle_url setting, then the
+// bundles release (file:// of ./dist next to the binary only if the default is cleared).
 func BaseURL() string {
 	for _, v := range []string{os.Getenv("IMM_STACK_BUNDLE_URL"), settings.Get("bundle_url"), DefaultBaseURL} {
 		if v != "" {

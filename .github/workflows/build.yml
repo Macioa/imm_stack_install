@@ -27,4 +27,3 @@ jobs:
         with: { version: "~> v2", args: build --snapshot --clean }
         env:
           PORT_COMMIT: snapshot
-          BUNDLE_URL: ""

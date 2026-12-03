@@ -10,8 +10,6 @@ builds:
       - -s -w
       - -X github.com/Macioa/imm_stack_install/internal/commands.Version={{.Version}}
       - -X github.com/Macioa/imm_stack_install/internal/commands.PortCommit={{.Env.PORT_COMMIT}}
-      # Set when bundle hosting is chosen (RELEASING.md)
-      - -X github.com/Macioa/imm_stack_install/internal/install.DefaultBaseURL={{.Env.BUNDLE_URL}}
 archives:
   - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]

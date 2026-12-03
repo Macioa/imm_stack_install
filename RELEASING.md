@@ -1,24 +1,44 @@
-# Releasing (not yet active)
+# Releasing
 
-Everything stays local until the owner says it's ready. This file is the checklist for that day.
+The repo is public at `Macioa/imm_stack_install`.
 
 ## Pieces
 
-- **GitHub Release.** This holds only the small `imm_stack_install` binaries, built by GoReleaser from `.goreleaser.yaml`, plus `checksums.txt`. Bundles are never release assets.
-- **Install scripts.** `install.sh` (curl, macOS and Linux) and `install.ps1` (`irm | iex`, Windows) download the binary for the platform from the latest release, check its SHA256, put it on `PATH`, then run `imm_stack_install -install`.
-- **Bundle hosting.** To be decided (an S3/R2 bucket, a CDN or similar). It serves `imm_stack_bundle_<os>_<arch>.tar.gz` and `.sha256` for each platform. The binary learns the base URL from:
-  1. `IMM_STACK_BUNDLE_URL`
-  2. the `bundle_url` setting (`imm_stack_install -settings bundle_url: https://...`)
-  3. `-X github.com/Macioa/imm_stack_install/internal/install.DefaultBaseURL=...` set in `.goreleaser.yaml`
+- **Tool releases** (`v0.1.0`, `v0.1.1`, …). Tagging `v*` runs `.github/workflows/release.yml`, which uses GoReleaser to publish the small `imm_stack_install` binaries for each platform plus `checksums.txt`.
+- **The `bundles` release.** This is a single rolling prerelease holding `imm_stack_bundle_<os>_<arch>.tar.gz` and `.sha256` for each platform. Rebuilding a bundle replaces its asset in place with `gh release upload bundles … --clobber`. Release assets live outside git, so replacing one leaves no history. Because it's a prerelease that's never marked "latest", `releases/latest` always points at the newest tool release.
+- **Install scripts.** `install.sh` (curl, macOS and Linux) and `install.ps1` (`irm | iex`, Windows) download the binary for the platform from the latest tool release, check its SHA256, put it on `PATH`, then run `imm_stack_install -install`.
+- **Where `-install` looks for the bundle**, in order:
+  1. `-install -url <base>`
+  2. `IMM_STACK_BUNDLE_URL`
+  3. the `bundle_url` setting (`imm_stack_install -settings bundle_url: https://...`)
+  4. `DefaultBaseURL` in `internal/install/install.go`: `https://github.com/Macioa/imm_stack_install/releases/download/bundles`
 
-## Going public
+## Building and publishing bundles
 
-1. Choose bundle hosting. Set `DefaultBaseURL` in `.goreleaser.yaml` ldflags.
-2. Build bundles for windows/amd64, darwin/arm64, darwin/amd64, linux/amd64 and linux/arm64. Run `go run ./tools/bundler` on each, or add a matrix workflow. Upload them with their `.sha256` files.
-3. Create the GitHub repo `Macioa/imm_stack_install` and push `main`. This needs the owner's consent.
-4. Set `REPO` in `install.sh` and `install.ps1` if the repo name differs.
-5. Tag `v0.1.0` and push the tag. `.github/workflows/release.yml` runs GoReleaser, which publishes the binaries and checksums.
-6. Smoke test on each OS:
+Run the manual "Build bundle" workflow once per platform. It uploads straight to the `bundles` release.
+
+```sh
+gh workflow run bundle.yml -f platform=windows_amd64
+gh workflow run bundle.yml -f platform=linux_amd64
+gh workflow run bundle.yml -f platform=linux_arm64
+gh workflow run bundle.yml -f platform=darwin_arm64
+gh workflow run bundle.yml -f platform=darwin_amd64
+```
+
+To build one locally instead (on the matching OS):
+
+```sh
+go run ./tools/bundler -out dist
+gh release upload bundles dist/imm_stack_bundle_<os>_<arch>.tar.gz dist/imm_stack_bundle_<os>_<arch>.tar.gz.sha256 --clobber
+```
+
+After publishing, run the checklist in [PNPM.md](PNPM.md) against the published bundle with a fresh tool home.
+
+## Tool releases
+
+1. Merge to `main`.
+2. Tag `vX.Y.Z` and push the tag. GoReleaser publishes the binaries and checksums.
+3. Smoke test on each OS:
    ```sh
    curl -fsSL https://raw.githubusercontent.com/Macioa/imm_stack_install/main/install.sh | sh
    ```
@@ -27,9 +47,10 @@ Everything stays local until the owner says it's ready. This file is the checkli
    ```
    Then run `imm_stack_install -init smoke -sqlite`.
 
-## Later releases
+## When to do what
 
-- Port updates (`UPDATING.md`): rebuild and re-upload the bundles, then tag a new version.
-- Tool-only fixes: tag a new version. Bundles stay the same unless `PORT_SOURCE` changed.
+- **Port updates** (`UPDATING.md`): rebuild and republish every platform's bundle. Tag a tool release too if any Go code changed.
+- **Tool-only fixes:** tag a new version. Bundles stay the same.
+- **Incompatible bundle changes**, where an older binary can't read the new bundle: switch to per-port bundle tags (for example `bundles-<short sha>`) and point each tool release's `DefaultBaseURL` at its own tag.
 
 Downloads via `curl` and `irm` don't get the quarantine flag, so macOS Gatekeeper doesn't block the binary.
