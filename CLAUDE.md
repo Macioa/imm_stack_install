@@ -1,0 +1,50 @@
+# imm_stack_install: agent rules
+
+A Go port and installer for ImmutableStack `beta`. Read [README.md](README.md) first, then
+[UPDATING.md](UPDATING.md) to re-port, [RELEASING.md](RELEASING.md) to publish, and [PNPM.md](PNPM.md)
+before touching pnpm, the store or the installer.
+
+## Rules
+
+1. **Init is a cached copy, not a port.** TS init runs `mix phx.new` and then changes files. The
+   bundler runs that real init once and ships the finished output, so `-init` only copies it and
+   rewrites names, paths and secrets. Never translate init code to Go. The cached output is
+   preformatted.
+2. **Priorities, in order:** (1) post-init commands must work on live apps the user has already
+   changed, so they are hand ports that read and modify the project, never cached output;
+   (2) speed. Init should be near instant because `-install` already downloaded everything.
+3. **Every flag `immutable -init` takes is supported.** A new TS flag means a port change.
+4. **Never modify the ImmutableStack repo from this work.** Read it, diff it, file issues on it
+   when asked, but don't edit it.
+5. **Fix ported behavior in ImmutableStack, never here.** This repo mirrors the TS tool; a fix made
+   only in the port is lost or contradicted at the next re-port. If ported output is wrong, report
+   it (or fix it in ImmutableStack when asked) and re-port. Only code that exists solely in the port
+   (installer, bundler, snapshot rewriting, secret replacement) is fixed here.
+6. **Secrets are never shared between projects.** Cached output holds the bundler's secrets; the
+   port-only code in `internal/snapshot` replaces every `secret_key_base` and signing salt with a
+   fresh random value. Keep it that way.
+7. **The installer binary is small.** The GitHub Release holds only the binary and checksums;
+   `-install` downloads everything else (the bundle) with a progress display. Users never need Go.
+
+## Planned (not built yet)
+
+- **Separate mobile bundle.** Tools and deps used only by React Native / Expo / mobile testing go
+  in their own archive (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release),
+  downloaded and installed only the first time `-add_mobile` runs. The main bundle must not carry
+  them. (`-add_mobile` itself is not ported yet.)
+- **Progress UI for every download and install.** Each download and install shows both:
+  - a CLI progress bar, and
+  - a browser progress page with the ImmutableStack logo and a bar for each download and install.
+  The page is served by an HTTP server built into the Go binary (no Node, no Express, no Go
+  toolchain needed on the user's machine), streams progress to the page (e.g. Server-Sent Events),
+  and opens in the default browser automatically before the first download or install starts.
+  The logo is embedded in the binary.
+
+## Status
+
+- Ported from the `beta` commit in `PORT_SOURCE` (2026-12-02); `beta` has moved on since. Check
+  with step 1 of UPDATING.md before assuming the port is current.
+- `v0.1.0` is the latest tool release. Commits after it (default bundle URL) are untagged; the user
+  said not yet to `v0.1.1`. Don't tag without asking.
+- Only the `windows_amd64` bundle is published. Don't trigger bundle builds without asking.
+- All CI workflows run manually only; none has run since the bundle was published.
