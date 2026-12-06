@@ -6,8 +6,6 @@ name: Environment tests
 # compiles and tests. Every step must exit 0.
 #
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

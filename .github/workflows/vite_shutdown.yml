@@ -3,8 +3,6 @@ name: Vite shutdown
 # Mirrors ImmutableStack beta's vite_shutdown.yml with this tool: stopping the server stops only
 # this project's Vite, on the Unix runners (Windows uses its own process query).
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

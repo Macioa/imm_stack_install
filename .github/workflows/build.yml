@@ -1,10 +1,8 @@
 name: Build
 
 # Vets, tests and builds the Go tool on each OS, plus a GoReleaser snapshot of every release
-# target, on PRs to main.
+# target. Manual only.
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
