@@ -441,6 +441,11 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 			overwrites []string
 		}{"add_db", "node \"" + build + "/add_db.js\" zqxaspects -time_series -vector", nil})
 	}
+	defer func() {
+		// A locked install skips registry metadata; re-resolving apps/ with its lockfile set aside
+		// fetches it for every dependency, so the offline install can re-resolve later edits
+		_ = sh(filepath.Join(umbrella, "apps"), env, `mv pnpm-lock.yaml pnpm-lock.keep && pnpm install --lockfile-only --config.minimum-release-age=0 --store-dir "`+filepath.ToSlash(d.pnpm)+`" --cache-dir "`+filepath.ToSlash(filepath.Join(filepath.Dir(d.root), "pnpm_cache"))+`"; mv -f pnpm-lock.keep pnpm-lock.yaml`)
+	}()
 	for _, st := range steps {
 		before, err := listFiles(umbrella)
 		if err != nil {
