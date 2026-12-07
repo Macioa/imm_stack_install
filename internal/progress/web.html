@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Immutable Stack install</title>
+<style>
+  :root { color-scheme: light dark; --bg:#0f1115; --card:#181b22; --fg:#e8eaf0; --mut:#8a90a0; --track:#262a34; --dl:#4f8cff; --in:#2fbf71; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f5f6f8; --card:#fff; --fg:#14161b; --mut:#636a78; --track:#e3e6eb; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.4 system-ui, sans-serif; }
+  main { max-width:640px; margin:48px auto; padding:0 20px; }
+  header { display:flex; align-items:center; gap:16px; margin-bottom:28px; }
+  header img { width:64px; height:64px; object-fit:contain; }
+  h1 { font-size:20px; margin:0; }
+  #status { color:var(--mut); margin-top:2px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--mut); margin:24px 0 8px; }
+  .row { background:var(--card); border-radius:10px; padding:12px 14px; margin-bottom:8px; }
+  .top { display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; }
+  .text { color:var(--mut); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .track { height:8px; background:var(--track); border-radius:4px; overflow:hidden; }
+  .fill { height:100%; width:0; border-radius:4px; transition:width .15s linear; }
+  .download .fill { background:var(--dl); } .install .fill { background:var(--in); }
+  .fin .label::after { content:" ✓"; color:var(--in); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/logo.webp" alt="Immutable Stack logo">
+    <div><h1 id="title">Immutable Stack</h1><div id="status">Starting…</div></div>
+  </header>
+  <section id="download" hidden><h2>Downloads</h2></section>
+  <section id="install" hidden><h2>Installs</h2></section>
+</main>
+<script>
+  fetch("/title").then(r => r.text()).then(t => { if (t) document.getElementById("title").textContent = t; });
+  const rows = {}, all = {};
+  const status = document.getElementById("status");
+  const es = new EventSource("/events");
+  es.onmessage = e => {
+    const s = JSON.parse(e.data);
+    all[s.id] = s;
+    let row = rows[s.id];
+    if (!row) {
+      const sec = document.getElementById(s.kind);
+      sec.hidden = false;
+      row = document.createElement("div");
+      row.className = "row " + s.kind;
+      row.innerHTML = '<div class="top"><span class="label"></span><span class="text"></span></div><div class="track"><div class="fill"></div></div>';
+      sec.appendChild(row);
+      rows[s.id] = row;
+    }
+    row.querySelector(".label").textContent = s.label;
+    row.querySelector(".text").textContent = s.text;
+    row.querySelector(".fill").style.width = (s.total > 0 ? Math.min(100, s.done * 100 / s.total) : 0) + "%";
+    row.classList.toggle("fin", s.fin);
+    const list = Object.values(all), left = list.filter(x => !x.fin);
+    status.textContent = left.length ? (left[0].kind === "download" ? "Downloading " : "Installing ") + left[0].label : "Done";
+  };
+  es.onerror = () => { if (status.textContent === "Done") es.close(); else status.textContent = "Disconnected (the install finished or stopped)"; };
+</script>
+</body>
+</html>

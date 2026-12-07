@@ -10,18 +10,36 @@ import (
 	"time"
 )
 
-// Bar counts bytes as they pass through Reader and redraws at most every 100ms.
+// Bar counts bytes (downloads) or steps (installs) and redraws at most every 100ms, in the
+// terminal and, when StartWeb has run, on the browser progress page.
 type Bar struct {
+	id    string
 	label string
+	kind  string
 	total int64
 	done  atomic.Int64
 	start time.Time
 	last  atomic.Int64
 	out   io.Writer
+	fin   atomic.Bool
 }
 
-func New(label string, total int64) *Bar {
-	return &Bar{label: label, total: total, start: time.Now(), out: os.Stderr}
+var nextID atomic.Int64
+
+// New is a download bar counting bytes.
+func New(label string, total int64) *Bar { return newBar(label, "download", total) }
+
+// NewInstall is an install bar counting steps (files, packages).
+func NewInstall(label string, total int64) *Bar { return newBar(label, "install", total) }
+
+func newBar(label, kind string, total int64) *Bar {
+	b := &Bar{id: fmt.Sprint(nextID.Add(1)), label: label, kind: kind, total: total, start: time.Now(), out: os.Stderr}
+	publish(b.state())
+	return b
+}
+
+func (b *Bar) state() State {
+	return State{ID: b.id, Label: strings.TrimSpace(b.label), Kind: b.kind, Done: b.done.Load(), Total: b.total, Text: b.text(), Fin: b.fin.Load()}
 }
 
 // Reader wraps r so every Read advances the bar.
@@ -48,15 +66,23 @@ func (b *Bar) Add(n int64) {
 }
 
 func (b *Bar) Finish() {
+	b.fin.Store(true)
 	b.draw()
 	fmt.Fprintln(b.out)
 }
 
 func (b *Bar) draw() {
+	fmt.Fprintf(b.out, "\r%s %s %s   ", b.label, bar(b.done.Load(), b.total), b.text())
+	publish(b.state())
+}
+
+func (b *Bar) text() string {
 	done := b.done.Load()
-	secs := time.Since(b.start).Seconds()
-	rate := float64(done) / max(secs, 0.001)
-	fmt.Fprintf(b.out, "\r%s %s %s %s/s   ", b.label, bar(done, b.total), sizes(done, b.total), human(int64(rate)))
+	if b.kind == "install" {
+		return fmt.Sprintf("%d/%d", done, b.total)
+	}
+	rate := float64(done) / max(time.Since(b.start).Seconds(), 0.001)
+	return sizes(done, b.total) + " " + human(int64(rate)) + "/s"
 }
 
 func bar(done, total int64) string {
