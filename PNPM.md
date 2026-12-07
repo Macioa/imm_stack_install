@@ -12,7 +12,7 @@ The bundle has to let `-init`, `-add_ui` and `-add_auth` install UI packages off
 | 4 | Every offline install goes through `home.PnpmInstall()`: `--offline --config.minimum-release-age=0 --store-dir <tool home> --cache-dir <tool home>` | `internal/home` | See "Lockfile supply-chain check" below. Never write a separate `pnpm install` command line in a command package. `-add_auth` had one that skipped the bundle's store. |
 | 5 | `-install` primes the store with one throwaway offline install of the cached init project (`install.Prime`) | `internal/install/prime.go` | See "First install after `-install` is slow". |
 | 6 | The installer restores each file's modified time from the bundle | `install.writeEntry` | pnpm compares store file times with when it last checked them. Keeping the bundled times avoids re-hashing. Priming is what actually removed the slow first run. |
-| 7 | pnpm's metadata cache stays in the tool home and out of the bundle | `home.PnpmCache` | With rule 4 an offline install needs no registry metadata. Shipping it added about 93 MB and still left gaps (below). |
+| 7 | pnpm's **full** metadata (`metadata-full`) stays out of the bundle; the **abbreviated** resolution metadata (`v12/metadata`) ships | `home.PnpmCache`, bundler `main.go` | With rule 4 an offline install needs no `metadata-full`. Post-init commands add packages to `package.json`, so the offline install re-resolves and needs abbreviated metadata for every package; the bundler fills it by re-resolving a lockfile- and `node_modules`-free copy of `apps/` (+3 MB). See [PERFORMANCE.md](PERFORMANCE.md). |
 
 ## Lockfile supply-chain check (`minimumReleaseAge`)
 

@@ -43,9 +43,9 @@ before touching pnpm, the store or the installer.
 
 ## Status
 
-- Ported from the `beta` commit in `PORT_SOURCE` (2026-12-02); `beta` has moved on since. Check
-  with step 1 of UPDATING.md before assuming the port is current.
+- Re-ported to the `beta` commit in `PORT_SOURCE` (2026-12-06). Check with step 1 of UPDATING.md
+  before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
 - `v0.1.0` is the latest tool release. Commits after it (default bundle URL) are untagged; the user
   said not yet to `v0.1.1`. Don't tag without asking.
-- Only the `windows_amd64` bundle is published. Don't trigger bundle builds without asking.
+- `windows_amd64` and `linux_amd64` bundles are published (2026-12-06). Don't trigger bundle builds without asking.
 - All CI workflows run manually only; none has run since the bundle was published.
