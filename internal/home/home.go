@@ -35,7 +35,7 @@ func PnpmCache() string { return filepath.Join(Root(), "pnpm_cache") }
 // reaches the network. The bundle's lockfile already passed that check online when the bundle
 // was built, so the offline install from the bundle's store turns it off.
 func PnpmInstall() string {
-	return `pnpm install --offline --config.minimum-release-age=0 --store-dir "` + filepath.ToSlash(PnpmStore()) + `" --cache-dir "` + filepath.ToSlash(PnpmCache()) + `"`
+	return `pnpm install --offline --no-frozen-lockfile --config.minimum-release-age=0 --store-dir "` + filepath.ToSlash(PnpmStore()) + `" --cache-dir "` + filepath.ToSlash(PnpmCache()) + `"`
 }
 
 // PnpmInstallOnline is PnpmInstall without --offline, for packages the bundle does not carry yet (-add_mobile).
