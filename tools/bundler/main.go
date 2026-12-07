@@ -132,6 +132,8 @@ func toolEnv(d dirsT) []string {
 		"npm_config_store_dir=" + d.pnpm,
 		// The TS tool pins versions through mise shims; the toolchain dirs above already are those versions
 		"MISE_ERLANG_VERSION=", "MISE_ELIXIR_VERSION=", "MISE_NODE_VERSION=",
+		// CI=true makes every pnpm install frozen; the TS runs change package.json between installs
+		"CI=",
 	}
 }
 

@@ -522,7 +522,7 @@ func skip(e fs.DirEntry) error {
 // runs pnpm's supply-chain checks; the metadata cache it needs stays out of the bundle (see
 // home.PnpmInstall).
 func pnpmToStore(d dirsT) string {
-	return `cd apps && pnpm install --store-dir "` + filepath.ToSlash(d.pnpm) + `" --cache-dir "` + filepath.ToSlash(filepath.Join(filepath.Dir(d.root), "pnpm_cache")) + `"`
+	return `cd apps && pnpm install --no-frozen-lockfile --store-dir "` + filepath.ToSlash(d.pnpm) + `" --cache-dir "` + filepath.ToSlash(filepath.Join(filepath.Dir(d.root), "pnpm_cache")) + `"`
 }
 
 // primeManifests keeps apps/ package.json files (top level and one below) of the sentinel after
