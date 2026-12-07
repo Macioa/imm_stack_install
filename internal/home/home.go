@@ -4,7 +4,9 @@ package home
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -64,7 +66,7 @@ func Bins() []string {
 // Env returns the process env with the pinned toolchain and tool-only caches applied.
 func Env() []string {
 	path := append(Bins(), os.Getenv("PATH"))
-	return append(os.Environ(),
+	return append(append(os.Environ(),
 		"PATH="+joinList(path),
 		"HEX_HOME="+HexHome(),
 		"MIX_HOME="+MixHome(),
@@ -81,7 +83,30 @@ func Env() []string {
 		"pnpm_config_verify_deps_before_run=false",
 		// Always the bundled pnpm: never download the version a package.json pins
 		"pnpm_config_pm_on_fail=ignore",
-	)
+	), gitRedirects()...)
+}
+
+var originURLRe = regexp.MustCompile(`(?m)^\[remote "origin"\]\s*\n(?:\s*\w+\s*=.*\n)*?\s*url\s*=\s*(\S+)`)
+
+// gitRedirects points each git dependency's URL at its checkout in the bundle (git insteadOf through
+// GIT_CONFIG_*), so mix deps.get fetches git deps (imm_queue) from the bundle, never the network.
+func gitRedirects() []string {
+	dirs, _ := os.ReadDir(MixDeps())
+	env := []string{}
+	for _, d := range dirs {
+		raw, err := os.ReadFile(filepath.Join(MixDeps(), d.Name(), ".git", "config"))
+		m := originURLRe.FindSubmatch(raw)
+		if err != nil || m == nil {
+			continue
+		}
+		n := strconv.Itoa(len(env) / 2)
+		local := filepath.ToSlash(filepath.Join(MixDeps(), d.Name()))
+		env = append(env, "GIT_CONFIG_KEY_"+n+"=url."+local+".insteadOf", "GIT_CONFIG_VALUE_"+n+"="+string(m[1]))
+	}
+	if len(env) == 0 {
+		return nil
+	}
+	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(len(env)/2))
 }
 
 func joinList(parts []string) string {

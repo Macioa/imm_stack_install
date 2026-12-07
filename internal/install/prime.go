@@ -69,7 +69,7 @@ func dropLocalDeps(dir string) error {
 	})
 }
 
-// copyManifests copies the workspace files and each package.json, all pnpm needs to install.
+// copyManifests copies the workspace files, the pnpmfile and each package.json: all pnpm needs to install.
 func copyManifests(src, dest string) error {
 	return filepath.WalkDir(src, func(path string, e os.DirEntry, err error) error {
 		if err != nil {
@@ -83,7 +83,9 @@ func copyManifests(src, dest string) error {
 			}
 			return nil
 		}
-		keep := map[string]bool{"package.json": true, "pnpm-lock.yaml": true, "pnpm-workspace.yaml": true}
+		// .pnpmfile.cjs: the lockfile records its checksum; without it pnpm discards the lockfile and
+		// re-resolves, which offline needs metadata-full the bundle does not ship
+		keep := map[string]bool{"package.json": true, "pnpm-lock.yaml": true, "pnpm-workspace.yaml": true, ".pnpmfile.cjs": true, ".pnpmfile.mjs": true}
 		if !keep[e.Name()] {
 			return nil
 		}

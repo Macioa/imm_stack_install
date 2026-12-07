@@ -159,6 +159,15 @@ func LinkTree(src, dest string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
+		// mix links priv/src to ../../../../deps/<dep>/...: keep the relative symlink (macOS link()
+		// follows symlinks, so a hardlink would point at the bundle's missing target)
+		if d.Type()&fs.ModeSymlink != 0 {
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		}
 		if os.Link(path, target) == nil {
 			return nil
 		}
