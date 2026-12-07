@@ -307,3 +307,17 @@ func injectRuntimeConfig(a ApiAppData) (string, error) {
 		}},
 	}, fsgen.InjectOpts{Caller: "inject_api_to_runtime_config"})
 }
+
+var depLineRe = regexp.MustCompile(`(?m)^\s*(\{:[a-z0-9_]+,[^\n]*\}),?\s*$`)
+
+// BasePackages lists the package deps add_api's mix.exs template declares (no umbrella or
+// dep-manager entries): the deps a cached app whose packages were already moved lacks.
+func BasePackages(a ApiAppData) []string {
+	out := []string{}
+	for _, m := range depLineRe.FindAllStringSubmatch(render("mix_exs", vars(a)), -1) {
+		if !strings.Contains(m[1], "in_umbrella") && !strings.HasPrefix(m[1], "{:imm_dep_manager") {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}

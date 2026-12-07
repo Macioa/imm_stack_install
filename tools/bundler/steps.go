@@ -430,6 +430,11 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 		{"add_auth", "node \"" + build + "/add_auth.js\" " + sentinelAuthPort, []string{
 			"apps/" + sentinel + "_web/test/test_helper.exs",
 		}},
+		// Run for their Hex/pnpm packages, so the Go ports' deps.get works offline
+		{"add_payments", "node \"" + build + "/add_payments.js\"", nil},
+		{"add_queue", "node \"" + build + "/add_queue.js\" zqxqueue", nil},
+		{"add_worker", "node \"" + build + "/add_worker.js\" zqxworker -queue zqxqueue", nil},
+		{"add_db", "node \"" + build + "/add_db.js\" zqxaspects -time_series -vector", nil},
 	}
 	for _, st := range steps {
 		before, err := listFiles(umbrella)

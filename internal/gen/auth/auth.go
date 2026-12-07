@@ -91,7 +91,7 @@ func mixDependency(a api.ApiAppData) error {
 	if err != nil {
 		return err
 	}
-	content := string(raw)
+	content := restoreBasePackages(a, string(raw))
 	// The cached auth app's mix.exs already has these deps; the web and core edits still apply
 	if !strings.Contains(content, "{:pbkdf2_elixir") {
 		if !corsPlugRe.MatchString(content) {
@@ -249,4 +249,26 @@ func AddAuth(a api.ApiAppData, uiDirs []string) error {
 	}
 	_, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_auth"})
 	return err
+}
+
+var depsTopRe = regexp.MustCompile(`(defp deps do\s*\n\s*\[)`)
+
+// restoreBasePackages puts add_api's package deps back into a cached auth mix.exs whose
+// packages the bundler's TS run already moved to imm_dep_manager. TS adds the auth deps while
+// they're still there (add_api movePackages: false), then moves them all; the Go flow then matches.
+func restoreBasePackages(a api.ApiAppData, content string) string {
+	if corsPlugRe.MatchString(content) || !strings.Contains(content, "{:imm_dep_manager") {
+		return content
+	}
+	missing := []string{}
+	for _, p := range api.BasePackages(a) {
+		name := p[:strings.Index(p, ",")]
+		if !strings.Contains(content, name+",") {
+			missing = append(missing, p)
+		}
+	}
+	if len(missing) == 0 {
+		return content
+	}
+	return depsTopRe.ReplaceAllLiteralString(content, "defp deps do\n    [\n      "+strings.Join(missing, ",\n      ")+",")
 }
