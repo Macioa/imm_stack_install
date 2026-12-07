@@ -3,6 +3,7 @@ package install
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/home"
@@ -22,8 +23,50 @@ func Prime() error {
 		return err
 	}
 	// The caller's progress step shows the label and elapsed time
-	_, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts", run.Opts{Quiet: true, Caller: "prime"})
+	if _, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts", run.Opts{Quiet: true, Caller: "prime"}); err != nil {
+		return err
+	}
+	return primeFull()
+}
+
+// primeFull does the same for the UI packages post-init commands add (antd and its ~4,500 files
+// from -add_auth): their first import cost 8 s of -add_auth on Windows. The manifests come from
+// the sentinel after every post-init command; local file: and link: deps are dropped, and there is
+// no lockfile, so it resolves from the shipped metadata.
+func primeFull() error {
+	src := filepath.Join(home.Snapshot(), "prime_full")
+	if _, err := os.Stat(src); err != nil {
+		return nil
+	}
+	dir := filepath.Join(home.Root(), "prime_full")
+	_ = os.RemoveAll(dir)
+	defer os.RemoveAll(dir)
+	if err := copyManifests(src, dir); err != nil {
+		return err
+	}
+	if err := dropLocalDeps(dir); err != nil {
+		return err
+	}
+	_, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts", run.Opts{Quiet: true, Caller: "prime_full"})
 	return err
+}
+
+var localDepRe = regexp.MustCompile(`(?m)^\s*"[^"]+":\s*"(file|link):[^"]*",?\r?\n`)
+
+func dropLocalDeps(dir string) error {
+	return filepath.WalkDir(dir, func(path string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() || e.Name() != "package.json" {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out := localDepRe.ReplaceAllString(string(raw), "")
+		// A dropped last entry leaves a trailing comma before }
+		out = regexp.MustCompile(`,(\s*\})`).ReplaceAllString(out, "$1")
+		return os.WriteFile(path, []byte(out), 0o644)
+	})
 }
 
 // copyManifests copies the workspace files and each package.json, all pnpm needs to install.

@@ -151,6 +151,10 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 			return "", err
 		}
 	}
+	// The UI packages post-init commands add (antd from -add_auth, ...), for -install's store priming
+	if err := primeManifests(filepath.Join(pg, "apps"), filepath.Join(d.snapshot, "prime_full")); err != nil {
+		return "", err
+	}
 	key, err := toolchainKey(env)
 	if err != nil {
 		return "", err
@@ -515,4 +519,21 @@ func skip(e fs.DirEntry) error {
 // home.PnpmInstall).
 func pnpmToStore(d dirsT) string {
 	return `cd apps && pnpm install --store-dir "` + filepath.ToSlash(d.pnpm) + `" --cache-dir "` + filepath.ToSlash(filepath.Join(filepath.Dir(d.root), "pnpm_cache")) + `"`
+}
+
+// primeManifests keeps apps/ package.json files (top level and one below) of the sentinel after
+// every post-init command ran. -install primes the store with them (install.Prime).
+func primeManifests(apps, dest string) error {
+	matches, _ := filepath.Glob(filepath.Join(apps, "*", "package.json"))
+	matches = append(matches, filepath.Join(apps, "package.json"), filepath.Join(apps, "pnpm-workspace.yaml"))
+	for _, m := range matches {
+		rel, _ := filepath.Rel(apps, m)
+		if strings.Contains(rel, "node_modules") {
+			continue
+		}
+		if err := copyFile(m, filepath.Join(dest, rel)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -40,6 +40,10 @@ func Shell(dir, command string, o Opts) (string, error) {
 	err := cmd.Run()
 	if os.Getenv("IMM_STACK_TRACE") != "" {
 		fmt.Fprintf(os.Stderr, "[trace] %5.2fs %s (%s)\n", time.Since(started).Seconds(), command, o.Caller)
+		// A slow quiet command's own output says where its time went (with MIX_DEBUG=1 for mix)
+		if o.Quiet && time.Since(started) > 3*time.Second {
+			fmt.Fprintf(os.Stderr, "[trace output]\n%s\n", buf.String())
+		}
 	}
 	if err != nil && !o.ResolveOnError {
 		return buf.String(), fmt.Errorf("%s (in %s): %w\n%s", command, dir, err, buf.String())

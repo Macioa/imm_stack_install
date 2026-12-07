@@ -71,6 +71,12 @@ func Env() []string {
 		"HEX_OFFLINE=1",
 		"SKIP_UI_INSTALL=1",
 		"npm_config_store_dir="+PnpmStore(),
+		// pnpm 12 ignores npm_config_store_dir but reads pnpm_config_*. The project's own pnpm calls
+		// (mix format's `pnpm exec oxfmt`, mix aliases) must use the tool's store, or pnpm recreates
+		// node_modules from scratch on every switch between stores (8-16 s on Windows).
+		"pnpm_config_store_dir="+PnpmStore(),
+		"pnpm_config_cache_dir="+PnpmCache(),
+		"pnpm_config_minimum_release_age=0",
 	)
 }
 

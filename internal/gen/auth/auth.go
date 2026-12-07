@@ -247,15 +247,20 @@ func AddAuth(a api.ApiAppData, uiDirs []string) error {
 			return err
 		}
 	}
-	if _, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_auth"}); err != nil {
-		return err
-	}
-	// After the UI packages are installed: swagger.update compiles the umbrella, and the custom
-	// compiler's own frozen pnpm install would fail (and cost a second) before they are
-	if !generated {
-		swaggerUpdate(a)
-	}
-	return nil
+	// The UI install and swagger.update run at once: swagger.update's compile skips the UI build
+	// (IMM_RELEASE_SHAKE), so it never touches node_modules
+	return cmdutil.Parallel(
+		func() (string, error) {
+			_, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_auth"})
+			return "", err
+		},
+		func() (string, error) {
+			if !generated {
+				swaggerUpdate(a)
+			}
+			return "", nil
+		},
+	)
 }
 
 var depsTopRe = regexp.MustCompile(`(defp deps do\s*\n\s*\[)`)
