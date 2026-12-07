@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"time"
 
 	"github.com/Macioa/imm_stack_install/internal/history"
 	"github.com/Macioa/imm_stack_install/internal/home"
@@ -35,7 +36,11 @@ func Shell(dir, command string, o Opts) (string, error) {
 	default:
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	}
+	started := time.Now()
 	err := cmd.Run()
+	if os.Getenv("IMM_STACK_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "[trace] %5.2fs %s (%s)\n", time.Since(started).Seconds(), command, o.Caller)
+	}
 	if err != nil && !o.ResolveOnError {
 		return buf.String(), fmt.Errorf("%s (in %s): %w\n%s", command, dir, err, buf.String())
 	}
