@@ -3,6 +3,7 @@ package payments
 // Ports composite/add_payments/index.ts.
 
 import (
+	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/adddb"
 	"os"
 
@@ -71,6 +72,10 @@ func AddPayments(app appdata.AppData) error {
 	}
 	d := Data(ApiData(app, BillingAPI))
 	logx.Log(2, "BLUE", "\nAdding payments to the billing app...")
+	// Files earlier steps left unformatted, in one mix format VM, not one per edit
+	if err := fsgen.Flush(); err != nil {
+		return err
+	}
 	// deps before generators, so mix format knows mishka_pay's code
 	if _, err := AddPaymentsMixDependency(d); err != nil {
 		return err
@@ -80,6 +85,10 @@ func AddPayments(app appdata.AppData) error {
 		return err
 	}
 	logx.Log(2, "BLUE", "\nWiring payments into config, the endpoint and the router...")
+	// Files earlier steps left unformatted, in one mix format VM, not one per edit
+	if err := fsgen.Flush(); err != nil {
+		return err
+	}
 	// shared config files, injected one after another
 	if err := runSteps(d, AddPaymentsConfig, AddPaymentsTestConfig, AddPaymentsKeys, AddPaymentsApplication,
 		AddPaymentsEndpoint, AddPaymentsRouter, AddPaymentsSeeds, AddPaymentsGitignore); err != nil {

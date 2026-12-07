@@ -87,9 +87,10 @@ func swaggerAuth(a api.ApiAppData) error {
 	return injectSwaggerRoute(a, auth)
 }
 
-// swaggerUpdate writes every app's spec; a failure only warns.
+// swaggerUpdate writes every app's spec; a failure only warns. IMM_RELEASE_SHAKE skips the custom
+// compiler's UI build (pnpm install + vite, ~4s) inside that compile; the next mix compile builds the UIs.
 func swaggerUpdate(a api.ApiAppData) {
-	if _, err := run.Shell(a.UmbrellaDir, "mix swagger.update", run.Opts{Caller: "swagger_update"}); err != nil {
+	if _, err := run.Shell(a.UmbrellaDir, "mix swagger.update", run.Opts{Caller: "swagger_update", Env: []string{"IMM_RELEASE_SHAKE=true"}}); err != nil {
 		logx.Log(1, "YELLOW", "\nWarning: mix swagger.update failed: "+err.Error())
 	}
 }
