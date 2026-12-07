@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 	"sync"
+	"time"
 )
 
 //go:embed web.html
@@ -40,9 +42,18 @@ type hub struct {
 
 var web *hub
 
+// Every command that downloads or installs calls StartWeb before its first download or install
+// and Complete when it ends, and shows each piece of work with New (bytes), NewInstall (counted
+// steps) or Step (one unit of work). Set IMM_STACK_NO_BROWSER=1 to skip the page; it is skipped
+// in CI automatically.
+
 // StartWeb starts the progress server on a free localhost port and opens it in the default
-// browser. Call it before the first download or install. Returns the page URL.
+// browser. Call it before the first download or install. Returns the page URL, or "" when the
+// page is turned off.
 func StartWeb(title string) (string, error) {
+	if os.Getenv("IMM_STACK_NO_BROWSER") != "" || os.Getenv("CI") != "" {
+		return "", nil
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", err
@@ -91,6 +102,32 @@ func (h *hub) events(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
+}
+
+// Complete tells the page the whole run ended (ok or failed) and gives it a moment to receive
+// the last frames before the process exits.
+func Complete(err error) {
+	if web == nil {
+		return
+	}
+	text := "Done"
+	if err != nil {
+		text = "Failed: " + err.Error()
+	}
+	publish(State{ID: "_complete", Kind: "complete", Text: text, Fin: err == nil})
+	time.Sleep(time.Second)
+}
+
+// Step shows one unit of work as an install bar that fills when fn returns.
+func Step(label string, fn func() error) error {
+	b := NewInstall(label, 1)
+	b.draw()
+	err := fn()
+	if err == nil {
+		b.Add(1)
+	}
+	b.Finish()
+	return err
 }
 
 func publish(s State) {

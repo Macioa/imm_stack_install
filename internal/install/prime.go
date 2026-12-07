@@ -1,11 +1,9 @@
 package install
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/run"
@@ -16,7 +14,6 @@ import (
 // one-time costs (see PNPM.md): the first open of every newly written store file, and its
 // lockfile supply-chain check, whose result it caches. Both move here, into -install.
 func Prime() error {
-	start := time.Now()
 	base := filepath.Join(home.Snapshot(), "base", "apps")
 	dir := filepath.Join(home.Root(), "prime")
 	_ = os.RemoveAll(dir)
@@ -24,9 +21,8 @@ func Prime() error {
 	if err := copyManifests(base, dir); err != nil {
 		return err
 	}
-	fmt.Print("Priming the package store...")
+	// The caller's progress step shows the label and elapsed time
 	_, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts", run.Opts{Quiet: true, Caller: "prime"})
-	fmt.Printf(" %.1fs\n", time.Since(start).Seconds())
 	return err
 }
 

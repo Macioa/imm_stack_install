@@ -19,6 +19,8 @@
   .track { height:8px; background:var(--track); border-radius:4px; overflow:hidden; }
   .fill { height:100%; width:0; border-radius:4px; transition:width .15s linear; }
   .download .fill { background:var(--dl); } .install .fill { background:var(--in); }
+  .busy .fill { width:30% !important; animation:slide 1.2s ease-in-out infinite alternate; }
+  @keyframes slide { from { margin-left:0 } to { margin-left:70% } }
   .fin .label::after { content:" ✓"; color:var(--in); }
 </style>
 </head>
@@ -36,8 +38,10 @@
   const rows = {}, all = {};
   const status = document.getElementById("status");
   const es = new EventSource("/events");
+  let complete = false;
   es.onmessage = e => {
     const s = JSON.parse(e.data);
+    if (s.kind === "complete") { complete = true; status.textContent = s.text; es.close(); return; }
     all[s.id] = s;
     let row = rows[s.id];
     if (!row) {
@@ -53,10 +57,11 @@
     row.querySelector(".text").textContent = s.text;
     row.querySelector(".fill").style.width = (s.total > 0 ? Math.min(100, s.done * 100 / s.total) : 0) + "%";
     row.classList.toggle("fin", s.fin);
-    const list = Object.values(all), left = list.filter(x => !x.fin);
-    status.textContent = left.length ? (left[0].kind === "download" ? "Downloading " : "Installing ") + left[0].label : "Done";
+    row.classList.toggle("busy", !s.fin && s.total === 1 && s.done === 0);
+    const left = Object.values(all).filter(x => !x.fin);
+    if (left.length) status.textContent = left[0].label.charAt(0).toUpperCase() + left[0].label.slice(1) + "…";
   };
-  es.onerror = () => { if (status.textContent === "Done") es.close(); else status.textContent = "Disconnected (the install finished or stopped)"; };
+  es.onerror = () => { if (!complete) { status.textContent = "Disconnected (the install stopped)"; es.close(); } };
 </script>
 </body>
 </html>

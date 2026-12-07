@@ -78,7 +78,10 @@ func (b *Bar) draw() {
 
 func (b *Bar) text() string {
 	done := b.done.Load()
-	if b.kind == "install" {
+	switch {
+	case b.kind == "install" && b.total == 1:
+		return fmt.Sprintf("%.1fs", time.Since(b.start).Seconds())
+	case b.kind == "install":
 		return fmt.Sprintf("%d/%d", done, b.total)
 	}
 	rate := float64(done) / max(time.Since(b.start).Seconds(), 0.001)

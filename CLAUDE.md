@@ -25,20 +25,21 @@ before touching pnpm, the store or the installer.
    fresh random value. Keep it that way.
 7. **The installer binary is small.** The GitHub Release holds only the binary and checksums;
    `-install` downloads everything else (the bundle) with a progress display. Users never need Go.
+8. **Every download and install uses `internal/progress`, in the terminal and the browser.** A
+   command that downloads or installs anything calls `progress.StartWeb` before the first one
+   starts (it opens the page in the default browser) and `progress.Complete(err)` when it ends.
+   Each piece of work is shown with `progress.New` (bytes), `progress.NewInstall` (counted steps)
+   or `progress.Step` (one unit of work); no bare `fmt` progress lines. The page is served by the
+   Go binary itself (no Node, Express or Go on the user's machine) and shows the ImmutableStack
+   logo. `IMM_STACK_NO_BROWSER=1` or `CI` skips the page; the terminal bars always show. `-install`
+   is the reference use.
 
 ## Planned (not built yet)
 
 - **Separate mobile bundle.** Tools and deps used only by React Native / Expo / mobile testing go
   in their own archive (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release),
   downloaded and installed only the first time `-add_mobile` runs. The main bundle must not carry
-  them. (`-add_mobile` itself is not ported yet.)
-- **Progress UI for every download and install.** Each download and install shows both:
-  - a CLI progress bar, and
-  - a browser progress page with the ImmutableStack logo and a bar for each download and install.
-  The page is served by an HTTP server built into the Go binary (no Node, no Express, no Go
-  toolchain needed on the user's machine), streams progress to the page (e.g. Server-Sent Events),
-  and opens in the default browser automatically before the first download or install starts.
-  The logo is embedded in the binary.
+  them. (`-add_mobile` itself is not ported yet.) Its download follows rule 8.
 
 ## Status
 

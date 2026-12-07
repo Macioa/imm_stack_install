@@ -64,6 +64,18 @@ func Run(o Opts) error {
 	fmt.Println("Installing Immutable Stack bundle")
 	fmt.Println("  from " + src)
 	fmt.Println("  to   " + home.Root())
+	if page, err := progress.StartWeb("Immutable Stack install"); err != nil {
+		fmt.Println("  progress page unavailable: " + err.Error())
+	} else if page != "" {
+		fmt.Println("  progress page " + page)
+	}
+	err := download(src, base)
+	progress.Complete(err)
+	return err
+}
+
+// download streams the bundle into staging (unpacking as it arrives), checks it, then installs it.
+func download(src, base string) error {
 	body, size, err := open(src)
 	if err != nil {
 		return err
@@ -72,7 +84,7 @@ func Run(o Opts) error {
 	want, _ := checksum(base)
 	staging := home.Root() + ".partial"
 	_ = os.RemoveAll(staging)
-	bar := progress.New("  downloading", size)
+	bar := progress.New("  downloading and unpacking bundle", size)
 	hash := sha256.New()
 	if err := extract(io.TeeReader(bar.Reader(body), hash), staging); err != nil {
 		return err
@@ -106,10 +118,10 @@ func swap(staging string) error {
 		return err
 	}
 	go os.RemoveAll(old)
-	if err := Relocate(); err != nil {
+	if err := progress.Step("  relocating toolchain", Relocate); err != nil {
 		return err
 	}
-	if err := Prime(); err != nil {
+	if err := progress.Step("  priming the package store", Prime); err != nil {
 		fmt.Println("Note: priming the pnpm store failed, the first -init will be slower: " + err.Error())
 	}
 	fmt.Println("Installed.")
