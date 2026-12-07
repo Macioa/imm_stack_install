@@ -202,9 +202,8 @@ func umbrellaApps(umbrella string) []string {
 // go to its group in config :imm_dep_manager, packages: [app: [...]]. Run after anything adds packages.
 func InjectPackagesToDepManager(a appdata.AppData) ([]string, error) {
 	files := umbrellaApps(a.UmbrellaDir)
-	// The TS formats the pending ones first, since its matching expects formatted deps lists;
-	// fsgen does not expose which are pending, and formatting a formatted file changes nothing
-	_ = fsgen.FormatNow(files)
+	// Like the TS, format only the pending ones first (one pass), since matching expects formatted deps lists
+	_ = fsgen.FormatPending(files)
 	moved := []group{}
 	out := []string{}
 	for _, file := range files {

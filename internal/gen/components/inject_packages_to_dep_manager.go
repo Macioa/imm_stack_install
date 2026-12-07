@@ -202,7 +202,11 @@ func moveIn(moved []group) func(string) string {
 func InjectPackagesToDepManager(a appdata.AppData) ([]string, error) {
 	moved := []group{}
 	out := []string{}
-	for _, file := range umbrellaApps(a.UmbrellaDir) {
+	apps := umbrellaApps(a.UmbrellaDir)
+	if err := fsgen.FormatPending(apps); err != nil {
+		return out, err
+	}
+	for _, file := range apps {
 		f, err := fsgen.Inject(file, []fsgen.Injection{
 			{Kind: fsgen.Replace, Fn: moveOut(&moved, filepath.Base(filepath.Dir(file)))},
 		}, fsgen.InjectOpts{FormatFirst: true, Caller: "move_packages_out"})

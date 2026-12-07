@@ -331,3 +331,18 @@ func InjectOnce(file, marker string, injections []Injection, o InjectOpts) (stri
 	}
 	return Inject(file, injections, o)
 }
+
+// FormatPending formats those of files that are queued, in one pass: one mix format VM for all
+// of them, where FormatFirst on each would start one per file.
+func FormatPending(files []string) error {
+	queued := []string{}
+	for _, f := range files {
+		if isPending(f) {
+			queued = append(queued, f)
+		}
+	}
+	if len(queued) == 0 {
+		return nil
+	}
+	return FormatNow(queued)
+}
