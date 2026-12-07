@@ -99,6 +99,8 @@ func toolchain(v map[string]string, d dirsT) error {
 	return sh(d.toolchain, tenv,
 		fmt.Sprintf(`npm install --prefix "%s" @dallay/agentsync@%s`, filepath.ToSlash(filepath.Join(d.toolchain, "agentsync")), v["AGENTSYNC_VERSION"]),
 		`mix local.hex --force`, `mix local.rebar --force`,
+		// TS init no longer installs phx_new itself; its -install (composite/start) does
+		fmt.Sprintf(`mix archive.install hex phx_new %s --force`, v["PHOENIX_VERSION"]),
 	)
 }
 
