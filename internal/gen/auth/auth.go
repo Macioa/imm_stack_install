@@ -199,7 +199,6 @@ func addAuthConfig(a api.ApiAppData) error {
 			return PackagesToDepManager(a)
 		},
 		func() error { logx.Log(2, "BLUE", "\nAdding sign in to Swagger UI..."); return swaggerAuth(a) },
-		func() error { swaggerUpdate(a); return nil },
 	}
 	for _, s := range steps {
 		if err := s(); err != nil {
