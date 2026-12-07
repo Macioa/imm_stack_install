@@ -18,6 +18,10 @@ const depsStart = `(defp deps do\s*\[\s*\n)`
 
 // editOnce ports edit_once: skipped when marker is there; an error when the JS anchor is missing.
 func editOnce(file, marker, anchor string, replace func(string) string, caller string) ([]string, error) {
+	// A file an earlier step edited is formatted now, so this anchor sees formatted code
+	if err := fsgen.FormatPending([]string{file}); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", caller, err)
@@ -45,7 +49,9 @@ func formatted(files []string, err error) ([]string, error) {
 	if err != nil || len(files) == 0 {
 		return files, err
 	}
-	return files, fsgen.FormatNow(files)
+	// Queued, not formatted now: the next edit of the same file formats it first (editOnce), and
+	// the rest go in the command's one format pass. Formatting each now started a mix format VM per step.
+	return files, nil
 }
 
 // The billing app reads auth's accounts and users, and takes payments with mishka_pay. After a first
