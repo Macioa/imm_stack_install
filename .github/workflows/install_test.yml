@@ -1,0 +1,104 @@
+name: Install test
+
+# Tests a published bundle the way a user gets it: builds imm_stack_install from this commit (the
+# latest tagged release can predate the bundle), runs -install against the rolling `bundles` release
+# on a fresh tool home, then inits a project and runs and times every core command. Every step
+# must exit 0. Manual only: run it after "Build bundle" uploads a platform.
+#
+#   gh workflow run install_test.yml -f platform=darwin_arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Bundle to test
+        type: choice
+        required: true
+        default: darwin_arm64
+        options:
+          - darwin_arm64
+          - linux_amd64
+          - windows_amd64
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: >-
+      ${{ fromJSON('{
+        "darwin_arm64": "macos-latest",
+        "linux_amd64": "ubuntu-latest",
+        "windows_amd64": "windows-latest"
+      }')[inputs.platform] }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMM_STACK_NO_BROWSER: "1"
+      IMM_STACK_TRACE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      # runner.temp isn't available in job-level env
+      - name: Paths
+        run: |
+          echo "IMM_STACK_HOME=$RUNNER_TEMP/imm_home" >> "$GITHUB_ENV"
+          echo "BIN=$RUNNER_TEMP/bin/imm_stack_install" >> "$GITHUB_ENV"
+          echo "PROJ=$RUNNER_TEMP/proj" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+
+      - name: Check the runner matches the bundle
+        run: |
+          test "$(go env GOOS)_$(go env GOARCH)" = "${{ inputs.platform }}" \
+            || { echo "runner is $(go env GOOS)_$(go env GOARCH), not ${{ inputs.platform }}"; exit 1; }
+
+      - name: Build imm_stack_install
+        run: go build -o "$BIN$(go env GOEXE)" .
+
+      # The default bundle URL is this repo's `bundles` release
+      - name: Install (downloads the bundle)
+        run: time "$BIN" -install
+
+      - name: Version
+        run: '"$BIN" -version'
+
+      # Each command is timed. A non-install command over 10 s is flagged in the summary.
+      - name: Init and core commands
+        run: |
+          set -o pipefail
+          mkdir -p "$PROJ" && cd "$PROJ"
+          git config --global user.email ci@example.com
+          git config --global user.name ci
+          summary="$GITHUB_STEP_SUMMARY"
+          echo "| Command | Seconds |" >> "$summary"
+          echo "|---|---|" >> "$summary"
+          slow=0
+          t() {
+            local start end secs
+            start=$(date +%s)
+            echo "" | "$BIN" "$@"
+            end=$(date +%s)
+            secs=$((end - start))
+            echo "| \`$*\` | $secs |" >> "$summary"
+            if [ "$secs" -gt 10 ]; then echo "::warning::$* took ${secs}s (over 10 s)"; slow=$((slow + 1)); fi
+          }
+          t -init cisqlite -sqlite
+          t -init cipg
+          cd cisqlite_umbrella
+          git init -q && git add -A && git commit -qm init
+          t -gen_channel room
+          t -genfile book
+          t -gen .genfile_book.ts
+          t -add_api partner
+          t -add_ui admin
+          t -add_auth
+          t -add_db events
+          t -add_queue emails
+          t -add_worker send_email
+          t -add_payments
+          t -release prod
+          echo "Commands over 10 s: $slow" >> "$summary"

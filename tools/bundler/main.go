@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 )
@@ -57,6 +58,12 @@ func build(src, out, work string, keep bool) error {
 	}
 	step("building ImmutableStack TS tool")
 	if err := sh(src, nil, "npm ci", "npm run build"); err != nil {
+		return err
+	}
+	// The TS tool formats generated files in parallel through `npx oxfmt@<pin>`; concurrent first
+	// npx installs of one spec can leave a cache entry without its native binding (seen on Linux).
+	// One install up front, with the TS tool's own pin, keeps every later npx a cache hit.
+	if err := warmOxfmt(src); err != nil {
 		return err
 	}
 	step("installing toolchain")
@@ -163,4 +170,20 @@ func bash() string {
 		}
 	}
 	return "bash"
+}
+
+var oxfmtPinRe = regexp.MustCompile(`OXFMT = "(oxfmt@([^"]+))"`)
+
+func warmOxfmt(src string) error {
+	raw, err := os.ReadFile(filepath.Join(src, "utils", "format.ts"))
+	if err != nil {
+		return err
+	}
+	m := oxfmtPinRe.FindStringSubmatch(string(raw))
+	if m == nil {
+		fmt.Println("oxfmt pin not found in utils/format.ts; skipping the npx warm-up")
+		return nil
+	}
+	// The pin and the caret range the generated apps/package.json uses
+	return sh(os.TempDir(), nil, "npx --yes "+m[1]+" --version", `npx --yes "oxfmt@^`+m[2]+`" --version`)
 }

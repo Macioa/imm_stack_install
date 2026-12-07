@@ -53,9 +53,13 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential autoconf m4 libncurses-dev libssl-dev unzip
 
-      - name: Erlang build dependencies (macOS)
+      # mise installs a precompiled OTP on macOS (erlef/otp_builds). These only matter if it has to
+      # fall back to compiling one: OpenSSL from Homebrew, no wx/javac/odbc.
+      - name: Erlang build fallback (macOS)
         if: runner.os == 'macOS'
-        run: brew install autoconf openssl@3 wxwidgets || true
+        run: |
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "KERL_CONFIGURE_OPTIONS=--with-ssl=$(brew --prefix openssl@3) --without-wx --without-javac --without-odbc" >> "$GITHUB_ENV"
 
       - name: Build bundle
         run: go run ./tools/bundler -out dist -work "$RUNNER_TEMP/bundlework"

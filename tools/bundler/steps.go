@@ -71,13 +71,17 @@ func checkout(source map[string]string, dir string) (string, error) {
 // copies them into the bundle; pnpm and agentsync install with the bundled npm.
 func toolchain(v map[string]string, d dirsT) error {
 	data := filepath.Join(filepath.Dir(d.root), "mise")
-	env := []string{"MISE_DATA_DIR=" + data, "MISE_YES=1"}
-	tools := map[string]string{
-		"erlang": v["ERLANG_VERSION"],
-		"elixir": v["ELIXIR_VERSION"],
-		"node":   v["NODE_VERSION"],
+	// MISE_ERLANG_VERSION: mise checks elixir's erlang dependency against the selected erlang,
+	// which would otherwise come from whatever config mise finds (a CI image, a user's global one)
+	env := []string{"MISE_DATA_DIR=" + data, "MISE_YES=1", "MISE_ERLANG_VERSION=" + v["ERLANG_VERSION"]}
+	// In order: elixir's install needs erlang installed first (a map's order is random)
+	tools := [][2]string{
+		{"erlang", v["ERLANG_VERSION"]},
+		{"elixir", v["ELIXIR_VERSION"]},
+		{"node", v["NODE_VERSION"]},
 	}
-	for tool, ver := range tools {
+	for _, tv := range tools {
+		tool, ver := tv[0], tv[1]
 		if err := sh(".", env, fmt.Sprintf("mise install %s@%s", tool, ver)); err != nil {
 			return err
 		}
