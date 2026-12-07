@@ -134,6 +134,8 @@ func toolEnv(d dirsT) []string {
 		"MISE_ERLANG_VERSION=", "MISE_ELIXIR_VERSION=", "MISE_NODE_VERSION=",
 		// CI=true makes every pnpm install frozen; the TS runs change package.json between installs
 		"CI=",
+		// The bundled pnpm only: never download the version a package.json pins
+		"pnpm_config_pm_on_fail=ignore",
 	}
 }
 

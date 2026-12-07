@@ -79,6 +79,8 @@ func Env() []string {
 		"pnpm_config_minimum_release_age=0",
 		// pnpm exec (mix format's oxfmt) must not start its own install while the tool runs one
 		"pnpm_config_verify_deps_before_run=false",
+		// Always the bundled pnpm: never download the version a package.json pins
+		"pnpm_config_pm_on_fail=ignore",
 	)
 }
 
