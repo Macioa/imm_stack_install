@@ -12,7 +12,7 @@
           |> render(:show_partial, succeeded: created_${pluralNameSnake}, failed: failed_${pluralNameSnake}, query_data: ${genName}_list)
   
         error ->
-          ${AppNameCamel}Web.FallbackController.call(conn, error)
+          ${WebModule}.FallbackController.call(conn, error)
       end
     end
     

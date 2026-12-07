@@ -1,0 +1,45 @@
+defmodule ${Web}.Plugs.ApiAuth do
+  @moduledoc """
+  Requires a bearer token issued by the auth app: a PASETO access token, checked by its
+  signature, or a session token, checked in the auth database.
+
+  ## Examples
+
+      plug ${Web}.Plugs.ApiAuth
+      ${Web}.Plugs.ApiAuth.user_from_token(token)
+  """
+  @behaviour Plug
+
+  import Plug.Conn
+  import Phoenix.Controller, only: [json: 2]
+
+  alias ${AuthWeb}.Accounts
+  alias ${AuthWeb}.Accounts.ApiToken
+
+  @impl Plug
+  def init(opts), do: opts
+
+  @impl Plug
+  def call(conn, _opts) do
+    case conn |> get_req_header("authorization") |> bearer() |> user_from_token() do
+      nil -> conn |> put_status(:unauthorized) |> json(%{error: "Not authenticated"}) |> halt()
+      user -> assign(conn, :current_user, user)
+    end
+  end
+
+  def user_from_token(encoded) when is_binary(encoded) do
+    if ApiToken.access_token?(encoded), do: ApiToken.user_from_token(encoded), else: session_user(encoded)
+  end
+
+  def user_from_token(_encoded), do: nil
+
+  defp session_user(encoded) do
+    case Base.url_decode64(encoded) do
+      {:ok, token} -> Accounts.get_user_by_session_token(token)
+      :error -> nil
+    end
+  end
+
+  defp bearer(["Bearer " <> encoded]), do: encoded
+  defp bearer(_headers), do: nil
+end

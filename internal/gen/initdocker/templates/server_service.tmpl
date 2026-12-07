@@ -1,0 +1,10 @@
+${app}_server:
+${build}
+  restart: unless-stopped
+  environment:
+${env}
+  ports:
+${ports}
+  depends_on:
+    ${db}:
+      condition: service_healthy

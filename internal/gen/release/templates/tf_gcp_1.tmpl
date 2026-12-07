@@ -1,0 +1,25 @@
+${timeSeriesComment}resource "google_sql_database_instance" "${db.app}" {
+  name                = "${envDb}"
+  database_version    = "POSTGRES_17"
+  deletion_protection = true
+  depends_on          = [google_service_networking_connection.sql]
+  settings {
+    tier = "db-f1-micro"
+    # A private address on the VPC only: the services reach it through Direct VPC egress
+    ip_configuration {
+      ipv4_enabled    = false
+      private_network = data.google_compute_network.app.id
+    }
+  }
+}
+
+resource "google_sql_database" "${db.app}" {
+  name     = "${db.app}"
+  instance = google_sql_database_instance.${db.app}.name
+}
+
+resource "google_sql_user" "${db.app}" {
+  name     = "postgres"
+  instance = google_sql_database_instance.${db.app}.name
+  password = var.db_password
+}

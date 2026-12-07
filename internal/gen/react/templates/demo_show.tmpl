@@ -1,3 +1,13 @@
+/**
+ * Demo view of one ${singleUpperCamel}.
+ *
+ * @module components/${singleLowerCamel}/show
+ * @example
+ * \`\`\`tsx
+ * import { ${singleUpperCamel} } from "./components/${singleLowerCamel}/show";
+ * <${singleUpperCamel} ${singleLowerCamel}={item} />;
+ * \`\`\`
+ */
 import { useEffect } from "react";
 import { useDispatch } from "react-redux";
 import type { Dispatch } from "redux";
@@ -25,8 +35,8 @@ export const ${singleUpperCamel}Render = ({ ${singleLowerCamel} }: ${singleUpper
 };
 
 export const ${singleUpperCamel} = (props: ${singleUpperCamel}Props) => {
-  const { ${singleLowerCamel}, effect } = props;
-  const dispatch = useDispatch();
+  const { ${singleLowerCamel}, effect } = props,
+    dispatch = useDispatch();
 
   useEffect(() => {
     if (effect) effect(dispatch as Dispatch);

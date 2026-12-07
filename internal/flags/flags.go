@@ -4,13 +4,15 @@ package flags
 import "strings"
 
 type Flags struct {
-	DB     string // "postgres" | "sqlite"
-	Cache  bool
-	Quick  bool
-	Agents []string
+	DB      string // "postgres" | "sqlite"
+	Cache   bool
+	Quick   bool
+	Agents  []string
+	Aspects []string // add_db aspects: "time_series", "vector"
+	Cloud   string   // -cloud gcp|aws|azure (release)
 }
 
-func defaults() Flags { return Flags{DB: "postgres", Agents: []string{"claude"}} }
+func defaults() Flags { return Flags{DB: "postgres", Agents: []string{"claude"}, Aspects: []string{}} }
 
 var boolFlags = map[string]func(*Flags){
 	"-sqlite": func(f *Flags) { f.DB = "sqlite" },
@@ -20,9 +22,31 @@ var boolFlags = map[string]func(*Flags){
 
 var valueFlags = map[string]func(*Flags, string){
 	"-agents": func(f *Flags, v string) { f.Agents = splitAgents(v) },
+	"-cloud":  func(f *Flags, v string) { f.Cloud = strings.ToLower(strings.TrimSpace(v)) },
 }
 
-func isFlag(a string) bool { _, b := boolFlags[a]; _, v := valueFlags[a]; return b || v }
+// add_db aspects add up: -time_series -vector
+var aspectFlags = map[string]string{
+	"-time_series": "time_series",
+	"-timeseries":  "time_series",
+	"-vector":      "vector",
+}
+
+func isFlag(a string) bool {
+	_, b := boolFlags[a]
+	_, v := valueFlags[a]
+	_, s := aspectFlags[a]
+	return b || v || s
+}
+
+func hasAspect(f Flags, a string) bool {
+	for _, x := range f.Aspects {
+		if x == a {
+			return true
+		}
+	}
+	return false
+}
 
 func Parse(args []string) Flags {
 	f := defaults()
@@ -32,6 +56,9 @@ func Parse(args []string) Flags {
 		}
 		if set, ok := valueFlags[a]; ok && i+1 < len(args) && !isFlag(args[i+1]) {
 			set(&f, args[i+1])
+		}
+		if aspect, ok := aspectFlags[a]; ok && !hasAspect(f, aspect) {
+			f.Aspects = append(f.Aspects, aspect)
 		}
 	}
 	return f

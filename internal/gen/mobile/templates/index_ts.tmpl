@@ -1,0 +1,14 @@
+/**
+ * The Expo entry point: registers App as the root component, the same in a native build and on the web.
+ *
+ * @module index
+ * @example
+ * \`\`\`sh
+ * pnpm run start:mobile    # expo start, which loads index.ts
+ * \`\`\`
+ */
+import { registerRootComponent } from "expo";
+import App from "./src/App";
+
+// AppRegistry.registerComponent('main', () => App), the same in a native build and on the web
+registerRootComponent(App);

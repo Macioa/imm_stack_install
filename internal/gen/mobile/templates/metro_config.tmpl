@@ -1,0 +1,13 @@
+// Metro sees the whole apps/ workspace: the shared lib/typescript code and the hoisted node_modules
+const path = require("path");
+const { getDefaultConfig } = require("expo/metro-config");
+
+const appsDir = path.resolve(__dirname, "..");
+const config = getDefaultConfig(__dirname);
+
+config.watchFolders = [path.join(appsDir, ${quotedTsSegments(appData)}), path.join(appsDir, "node_modules")];
+config.resolver.nodeModulesPaths = [path.join(__dirname, "node_modules"), path.join(appsDir, "node_modules")];
+// One React for the app and the shared code, wherever a file sits
+config.resolver.disableHierarchicalLookup = true;
+
+module.exports = config;

@@ -11,6 +11,7 @@ import (
 	"github.com/dlclark/regexp2"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/flags"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/logx"
@@ -29,18 +30,20 @@ func Run(args []string) error {
 	name := pos[0]
 	cwd, _ := os.Getwd()
 	file := filepath.Join(cwd, ".genfile_"+name+".ts")
+	app, _ := appdata.Read(cwd)
+	snake := app.AppNameSnake
+	if snake == "" {
+		snake = "app"
+	}
+	cmdutil.Quick(args, snake, "genfile")
 	if _, err := os.Stat(file); err == nil {
 		return update(name, file)
 	}
-	return create(name, file, cwd)
+	return create(name, file)
 }
 
-func create(name, file, cwd string) error {
-	ui := ""
-	if app, ok := appdata.Read(cwd); ok && len(app.UiDirs) > 0 {
-		ui = app.UiDirs[0]
-	}
-	vars := tmpl.Merge(tmpl.FromNames(names.FromSingularSnake(name)), tmpl.Vars{"genName": name, "defaultUiPath": ui})
+func create(name, file string) error {
+	vars := tmpl.Merge(tmpl.FromNames(names.FromSingularSnake(name)), tmpl.Vars{"genName": name})
 	if err := os.WriteFile(file, []byte(tmpl.Must(template, vars)), 0o644); err != nil {
 		return err
 	}

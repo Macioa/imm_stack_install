@@ -1,0 +1,18 @@
+defmodule ${spec} do
+  @moduledoc """
+  What \`${AppNameCamel}.Swagger.Spec\` merges over this app's spec each time it serves /openapi.json:
+  the server and, once auth is added, its security schemes, with URLs from the runtime config.
+
+  ## Examples
+
+      iex> ${spec}.overrides() |> Map.has_key?(:servers)
+      true
+  """
+
+  @doc "Deep-merged over the written spec."
+  def overrides do
+    %{
+      servers: [%{url: "/"}]
+    }
+  end
+end

@@ -1,0 +1,51 @@
+defmodule ${AppNameCamel}.TimeSeries.Postgres do
+  @moduledoc """
+  TimeSeries on Postgres: a TimescaleDB hypertable when the extension is installed,
+  a plain indexed table otherwise. Buckets use date_bin (Postgres 14+), so the same
+  queries run with or without TimescaleDB.
+  """
+  @behaviour ${AppNameCamel}.TimeSeries
+  alias Ecto.Adapters.SQL
+
+  @impl true
+  def create_table(repo, table) do
+    t = ident!(table)
+
+    SQL.query!(repo, "CREATE TABLE IF NOT EXISTS #{t} (time timestamptz NOT NULL, value double precision, metadata jsonb NOT NULL DEFAULT '{}')", [])
+
+    if timescale?(repo),
+      do: SQL.query!(repo, "SELECT create_hypertable('#{t}', 'time', if_not_exists => TRUE)", []),
+      else: SQL.query!(repo, "CREATE INDEX IF NOT EXISTS #{t}_time_idx ON #{t} (time)", [])
+
+    :ok
+  end
+
+  @impl true
+  def insert_all(repo, table, rows) do
+    sql = "INSERT INTO #{ident!(table)} (time, value, metadata) VALUES ($1, $2, $3::text::jsonb)"
+
+    {:ok, count} =
+      repo.transaction(fn ->
+        Enum.each(rows, &SQL.query!(repo, sql, [&1.time, &1[:value], Jason.encode!(&1[:metadata] || %{})]))
+        length(rows)
+      end)
+
+    count
+  end
+
+  @impl true
+  def bucket(repo, table, interval, from, to) do
+    %{rows: rows} =
+      SQL.query!(
+        repo,
+        "SELECT date_bin($1::text::interval, time, TIMESTAMPTZ '2000-01-01'), count(*), avg(value) FROM #{ident!(table)} WHERE time >= $2 AND time < $3 GROUP BY 1 ORDER BY 1",
+        [interval, from, to]
+      )
+
+    Enum.map(rows, fn [bucket, count, avg] -> %{bucket: bucket, count: count, avg: avg} end)
+  end
+
+  defp timescale?(repo), do: SQL.query!(repo, "SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'", []).num_rows > 0
+
+${IDENT}
+end

@@ -1,0 +1,36 @@
+/**
+ * The UI's Redux store: the requests slice plus the generated entity slices.
+ *
+ * @module store
+ * @example
+ * \`\`\`tsx
+ * <Provider store={${AppNameCamel}Store}><App /></Provider>; // the store module exports ${AppNameCamel}Store
+ * \`\`\`
+ */
+import { configureStore, combineReducers } from "@reduxjs/toolkit";
+import { requestReducer } from "@requests/index"; 
+import type { RequestsStoreState } from "@requests/index";
+
+
+type ${AppNameCamel}State = {
+    requestsStore: RequestsStoreState;
+};
+
+const ${AppNameCamel}Store = configureStore({
+  reducer: combineReducers({
+    requestsStore: requestReducer,
+  }),
+      middleware: (getDefaultMiddleware) => getDefaultMiddleware({
+    serializableCheck: {
+      ignoredActionPaths: ['payload.details.callback', 'payload.request'],
+      ignoredPaths: ["requestsStore.activeRequests"],
+    },
+  }),
+    // devTools: {
+    // actionsDenylist: ['add_request', 'complete_request'],
+    // },
+});
+
+export { ${AppNameCamel}Store };
+export type { ${AppNameCamel}State };
+        

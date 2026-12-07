@@ -3,6 +3,7 @@ package addapi
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,6 +37,9 @@ func Run(args []string) error {
 		return err
 	}
 	cmdutil.Quick(args, app.AppNameSnake, "add_api")
+	if err := cmdutil.NameInUse([]string{filepath.Join(app.AppDir, app.AppNameSnake+"_"+apiName)}, "API", apiName); err != nil {
+		return err
+	}
 	suffix := ""
 	if port != 0 {
 		suffix = " on port " + strconv.Itoa(port)

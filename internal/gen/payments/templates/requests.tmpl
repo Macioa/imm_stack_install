@@ -1,0 +1,150 @@
+/**
+ * Requests for the billing API: providers, plans, entitlements, payments and checkout.
+ *
+ * @module requests/Payments
+ * @example
+ * \`\`\`ts
+ * import { getPlans, checkout } from "./requests/Payments";
+ * getPlans(dispatch, accountId);
+ * \`\`\`
+ */
+import type { Dispatch } from "redux";
+import { withSlash, Request } from "./index";
+import type { requestAPIinterface } from "./index";
+
+const BILLING_URL = withSlash(
+  (import.meta as any).env["VITE_UI_BILLING_URL"] || "http://localhost:${ApiPort}",
+);
+
+type PlanKind = "subscription" | "purchase";
+
+interface Plan {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string;
+  currency: string;
+  active: boolean;
+  coverage: "self" | "subtree";
+  billing_account_id: string | null;
+  metadata: Record<string, unknown>;
+}
+
+interface SubscriptionPlan extends Plan {
+  interval: "day" | "week" | "month" | "year";
+  interval_count: number;
+  trial_days: number;
+}
+
+interface Plans {
+  subscription_plans: SubscriptionPlan[];
+  purchase_plans: Plan[];
+}
+
+interface Payment {
+  id: string;
+  provider: string;
+  status: "pending" | "requires_action" | "authorized" | "paid" | "partially_refunded" | "refunded" | "failed" | "canceled";
+  amount: string;
+  currency: string;
+  checkout_id: string | null;
+  checkout_url: string | null;
+  subscription_id: string | null;
+  purchase_id: string | null;
+  billing_account_id: string;
+  user_id: string;
+  paid_at: string | null;
+  inserted_at: string;
+}
+
+interface Subscription {
+  id: string;
+  status: "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "unpaid" | "paused" | "canceled";
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  trial_end: string | null;
+  billing_account_id: string;
+  user_id: string;
+  plan: SubscriptionPlan;
+}
+
+interface Purchase {
+  id: string;
+  status: "pending" | "paid" | "refunded" | "canceled";
+  billing_account_id: string;
+  user_id: string;
+  plan: Plan;
+}
+
+interface Entitlements {
+  subscriptions: Subscription[];
+  purchases: Purchase[];
+}
+
+interface CheckoutParams {
+  account_id: string;
+  plan_kind: PlanKind;
+  plan_id: string;
+  provider?: string;
+  success_url?: string;
+  cancel_url?: string;
+}
+
+// Same request core as the auth requests; the auth token signs billing calls in
+const paymentsAPI = <T = any,>(details: requestAPIinterface, dispatch?: Dispatch) =>
+  Request.API<T>(
+    { baseUrl: BILLING_URL, ...details, options: { credentials: "include", ...details.options } },
+    dispatch,
+  );
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  ...(body ? { body: JSON.stringify(body) } : {}),
+});
+
+const query = (params: Record<string, string>) => new URLSearchParams(params).toString();
+
+const getProviders = (dispatch?: Dispatch) =>
+  paymentsAPI<{ data: string[] }>({ name: "getPaymentProviders", route: "api/payments/providers", options: json("GET") }, dispatch);
+
+const getPlans = (account_id: string, dispatch?: Dispatch) =>
+  paymentsAPI<{ data: Plans }>(
+    { name: "getPlans", route: \`api/payments/plans?\${query({ account_id })}\`, options: json("GET") },
+    dispatch,
+  );
+
+const createPlan = (kind: PlanKind, account_id: string, plan: Partial<SubscriptionPlan>, dispatch?: Dispatch) =>
+  paymentsAPI<{ data: Plan }>({ name: "createPlan", route: "api/payments/plans", options: json("POST", { kind, account_id, plan }) }, dispatch);
+
+// What covers the account now: its own and its ancestors' subtree subscriptions and purchases
+const getEntitlements = (account_id: string, dispatch?: Dispatch) =>
+  paymentsAPI<{ data: Entitlements }>(
+    { name: "getEntitlements", route: \`api/payments/entitlements?\${query({ account_id })}\`, options: json("GET") },
+    dispatch,
+  );
+
+const listPayments = (account_id: string, dispatch?: Dispatch) =>
+  paymentsAPI<{ data: Payment[] }>(
+    { name: "listPayments", route: \`api/payments?\${query({ account_id })}\`, options: json("GET") },
+    dispatch,
+  );
+
+const getPayment = (id: string, dispatch?: Dispatch) =>
+  paymentsAPI<{ data: Payment }>({ name: "getPayment", route: \`api/payments/\${id}\`, options: json("GET") }, dispatch);
+
+// Opens the provider's checkout page once the payment is recorded
+const checkout = (params: CheckoutParams, dispatch?: Dispatch) =>
+  paymentsAPI<{ data: Payment }>(
+    {
+      name: "checkout",
+      route: "api/payments/checkout",
+      options: json("POST", params),
+      callback: ({ data }: { data: Payment }) => data?.checkout_url && window.location.assign(data.checkout_url),
+    },
+    dispatch,
+  );
+
+export { getProviders, getPlans, createPlan, getEntitlements, listPayments, getPayment, checkout };
+export type { Plan, SubscriptionPlan, Plans, Payment, Subscription, Purchase, Entitlements, PlanKind, CheckoutParams };

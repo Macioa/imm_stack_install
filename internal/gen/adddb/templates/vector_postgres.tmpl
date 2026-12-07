@@ -1,0 +1,49 @@
+defmodule ${AppNameCamel}.Vector.Postgres do
+  @moduledoc """
+  Vector on Postgres with pgvector: an HNSW index on cosine distance. Vectors travel
+  as text ('[1,2,3]') and are cast in SQL, so the repo needs no extra Postgrex types.
+  """
+  @behaviour ${AppNameCamel}.Vector
+  alias Ecto.Adapters.SQL
+
+  @impl true
+  def create_table(repo, table, dimensions) when is_integer(dimensions) and dimensions > 0 do
+    t = ident!(table)
+    SQL.query!(repo, "CREATE TABLE IF NOT EXISTS #{t} (id text PRIMARY KEY, embedding vector(#{dimensions}) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}')", [])
+    SQL.query!(repo, "CREATE INDEX IF NOT EXISTS #{t}_embedding_idx ON #{t} USING hnsw (embedding vector_cosine_ops)", [])
+    :ok
+  end
+
+  @impl true
+  def upsert(repo, table, id, vector, metadata) do
+    SQL.query!(
+      repo,
+      "INSERT INTO #{ident!(table)} (id, embedding, metadata) VALUES ($1, $2::text::vector, $3::text::jsonb) ON CONFLICT (id) DO UPDATE SET embedding = EXCLUDED.embedding, metadata = EXCLUDED.metadata",
+      [to_string(id), literal(vector), Jason.encode!(metadata)]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def search(repo, table, vector, k, filter) do
+    %{rows: rows} =
+      SQL.query!(
+        repo,
+        "SELECT id, embedding <=> $1::text::vector AS distance, metadata FROM #{ident!(table)} WHERE metadata @> $3::text::jsonb ORDER BY distance LIMIT $2",
+        [literal(vector), k, Jason.encode!(filter)]
+      )
+
+    Enum.map(rows, fn [id, distance, metadata] -> %{id: id, distance: distance, metadata: metadata} end)
+  end
+
+  @impl true
+  def delete(repo, table, id) do
+    SQL.query!(repo, "DELETE FROM #{ident!(table)} WHERE id = $1", [to_string(id)])
+    :ok
+  end
+
+  defp literal(vector), do: "[" <> Enum.map_join(vector, ",", &to_string(&1 * 1.0)) <> "]"
+
+${IDENT}
+end

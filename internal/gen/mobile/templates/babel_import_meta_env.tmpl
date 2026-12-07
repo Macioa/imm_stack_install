@@ -1,0 +1,35 @@
+/**
+ * Babel plugin that defines import.meta.env with the Vite variable names the shared code reads,
+ * filled from the EXPO_PUBLIC_ variables Metro inlines.
+ *
+ * @module babel_import_meta_env
+ * @example
+ * \`\`\`js
+ * // babel.config.js
+ * plugins: ["./babel_import_meta_env.js"]
+ * \`\`\`
+ */
+// import.meta.env -> the Vite names the shared code reads, from EXPO_PUBLIC_ variables Metro inlines.
+// Runs on Program enter, before babel-preset-expo rewrites import.meta.
+const ENV = \`({
+  VITE_UI_API_URL: process.env.EXPO_PUBLIC_API_URL,
+  VITE_UI_SOCKET_URL: process.env.EXPO_PUBLIC_SOCKET_URL,
+})\`;
+
+// (import.meta as any).env: the cast and parentheses wrap import.meta
+const unwrap = (node) => (["TSAsExpression", "TSNonNullExpression", "ParenthesizedExpression", "TypeCastExpression"].includes(node.type) ? unwrap(node.expression) : node);
+
+const isImportMeta = (node) => node.type === "MetaProperty" && node.meta.name === "import" && node.property.name === "meta";
+const isImportMetaEnv = ({ object, property }) => isImportMeta(unwrap(object)) && (property.name === "env" || property.value === "env");
+
+module.exports = ({ template }) => ({
+  visitor: {
+    Program(program) {
+      program.traverse({
+        MemberExpression(path) {
+          if (isImportMetaEnv(path.node)) path.replaceWith(template.expression.ast(ENV));
+        },
+      });
+    },
+  },
+});

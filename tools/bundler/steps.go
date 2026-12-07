@@ -423,6 +423,7 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 	}{
 		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI, []string{
 			lib + "utils/lorem.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
+			lib + "ssr/client.ts", lib + "ssr/render.tsx", lib + "ssr/vite.ts", lib + "ssr/build.ts",
 		}},
 		{"add_auth", "node \"" + build + "/add_auth.js\" " + sentinelAuthPort, []string{
 			"apps/" + sentinel + "_web/test/test_helper.exs",

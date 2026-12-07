@@ -1,0 +1,9 @@
+${app}:
+${build}
+  restart: unless-stopped
+  environment:
+${env}
+  volumes:
+    - ${app}_data:/var/lib/postgresql/data
+  ports:
+    - "${hostPort}:5432"

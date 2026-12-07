@@ -1,4 +1,12 @@
 defmodule ${ApiNameCamel}.ErrorJSON do
+  @moduledoc """
+  Renders the API app's JSON error bodies, invoked by its endpoint on errors.
+
+  ## Examples
+
+      ${ApiNameCamel}.ErrorJSON.render("404.json", %{})
+      # => %{errors: %{detail: "Not Found"}}
+  """
   def render(template, _assigns) do
     %{errors: %{detail: Phoenix.Controller.status_message_from_template(template)}}
   end

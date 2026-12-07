@@ -9,13 +9,19 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/cmd/addapi"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addauth"
+	"github.com/Macioa/imm_stack_install/internal/cmd/adddb"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addmobile"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addpayments"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addqueue"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addui"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addworker"
 	"github.com/Macioa/imm_stack_install/internal/cmd/deleterepos"
 	"github.com/Macioa/imm_stack_install/internal/cmd/gen"
 	"github.com/Macioa/imm_stack_install/internal/cmd/genchannel"
 	"github.com/Macioa/imm_stack_install/internal/cmd/genfile"
 	"github.com/Macioa/imm_stack_install/internal/cmd/gentemplate"
 	"github.com/Macioa/imm_stack_install/internal/cmd/links"
+	"github.com/Macioa/imm_stack_install/internal/cmd/release"
 	"github.com/Macioa/imm_stack_install/internal/cmd/repair"
 	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
 	"github.com/Macioa/imm_stack_install/internal/home"
@@ -48,6 +54,12 @@ func init() {
 	Register("-add_api", "-add_api <api_name> [port] [-quick]   Add a Phoenix web API app", addapi.Run)
 	Register("-add_ui", "-add_ui <ui_name> [-quick]   Add a React UI app", addui.Run)
 	Register("-add_auth", "-add_auth [port] [-quick]   Add the auth API, auth modules and sign in UI", addauth.Run)
+	Register("-add_db", adddb.UsageLine, adddb.Run)
+	Register("-add_queue", addqueue.UsageLine, addqueue.Run)
+	Register("-add_worker", addworker.UsageLine, addworker.Run)
+	Register("-add_payments", "-add_payments [-quick]   Add plans and checkout (mishka_pay: Stripe, PayPal) per account; runs add_auth first if needed", addpayments.Run)
+	Register("-add_mobile", "-add_mobile [name] [-quick]   Add an Expo mobile app (<app>_<name>_mobile), released alone for android or ios", addmobile.Run)
+	Register("-release", "-release <env> [component,...] [android|ios] [-cloud gcp|aws|azure]   Write release dockerfile (+ terraform) for an env; never overwritten", release.Run)
 	Register("-repair", "-repair <file> [entity] [-p prompt] [-t TARGETS] [-c ENTITIES] [-f CONTEXT_TARGETS]   Repair a file using AI", repair.Run)
 	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
 	Register("-links", "-links   Quick links to common files and directories", links.Run)

@@ -1,0 +1,9 @@
+${db}:
+${build}
+  restart: unless-stopped
+  environment:
+${env}
+  volumes:
+    - ${db}_data:/var/lib/postgresql/data
+  ports:
+    - "5432:5432"

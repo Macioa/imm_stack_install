@@ -1,0 +1,4 @@
+variable "ingress_cidrs" {
+  type        = list(string)
+  description = "CIDR blocks allowed to reach the app containers, e.g. a load balancer's subnet"
+}

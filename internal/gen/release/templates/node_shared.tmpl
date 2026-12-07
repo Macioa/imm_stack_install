@@ -1,0 +1,6 @@
+${SYNTAX}
+# Shared Node runtime (Alpine) for UI components; their release is built in elixir_build
+FROM ${IMAGES.node} AS node_runtime
+WORKDIR /app
+ENV NODE_ENV=production PORT=${CONTAINER_PORT}
+EXPOSE ${CONTAINER_PORT}

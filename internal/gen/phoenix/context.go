@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/db"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/mark"
@@ -116,10 +117,18 @@ func GenPhxContext(g genfile.Generator) (string, error) {
 	dict := contextDict(g)
 	vars := tmpl.Merge(dict, tmpl.Vars{
 		"genPluralSnake":               g.Name.PluralSnake,
+		"repoAlias":                    repoAlias(g.Target.Db),
 		"gen_apis(apiFunctions, dict)": genApis(g.Generate.Context.ApiFunctions, dict),
 	})
 	return fsgen.Generate(filepath.Join(g.App.LibDir, "/lib/"), snake(g.Generate.Context.Name)+".ex",
 		render("context", vars), "gen_phx_context")
+}
+
+func repoAlias(d db.Names) string {
+	if d.Main {
+		return "alias " + d.Repo
+	}
+	return "alias " + d.Repo + ", as: Repo"
 }
 
 func contains(list []string, s string) bool {

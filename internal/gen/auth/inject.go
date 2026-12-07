@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Macioa/imm_stack_install/internal/db"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/api"
 	"github.com/Macioa/imm_stack_install/internal/ojson"
@@ -57,26 +56,9 @@ func appendOnce(file, marker, block, caller string) (string, error) {
 	})
 }
 
-func applicationSupervisor(a api.ApiAppData) (string, error) {
-	return whole(filepath.Join(a.AppDir, a.AppNameSnake+"/lib/"+a.AppNameSnake+"/application.ex"), "add_auth_application_supervisor", func(c string) string {
-		if strings.Contains(c, a.AppNameCamel+".AuthRepo") {
-			return c
-		}
-		return rep(c, `(\s+`+q(a.AppNameCamel)+`\.Repo,\n)`, "", "$1      "+a.AppNameCamel+".AuthRepo,\n")
-	})
-}
-
 func configRoot(a api.ApiAppData) error {
 	s, c := a.AppNameSnake, a.AppNameCamel
-	authApp := s + "_auth"
 	_, err := fsgen.Inject(filepath.Join(a.UmbrellaDir, "config/config.exs"), []fsgen.Injection{
-		{Kind: fsgen.Replace, Fn: func(x string) string {
-			if strings.Contains(x, c+".AuthRepo") {
-				return x
-			}
-			x = rep(x, `config :`+q(s)+`,\s*ecto_repos: \[`+q(c)+`\.Repo\]`, "m", "config :"+s+",\n  ecto_repos: ["+c+".Repo, "+c+".AuthRepo]")
-			return rep(x, `config :`+q(authApp)+`,\s*ecto_repos: \[`+q(c)+`\.Repo\],`, "m", "config :"+authApp+",\n  ecto_repos: ["+c+".AuthRepo],")
-		}},
 		{Kind: fsgen.Replace, Fn: func(x string) string {
 			if strings.Contains(x, "config :ithibati,") {
 				return x
@@ -124,67 +106,23 @@ func customCompiler(a api.ApiAppData) (string, error) {
 	})
 }
 
-func repoBlock(a api.ApiAppData, connection, tail string) string {
-	return "\nconfig :" + a.AppNameSnake + ", " + a.AppNameCamel + ".AuthRepo,\n  " + connection + "\n" + tail
-}
-
-func devConfig(a api.ApiAppData) (string, error) {
-	d := db.For(a.Database)
-	conn := d.AuthRepoTuning + d.Connection(a.AppNameSnake+"_auth_db")
-	return whole(envConfig(a.UmbrellaDir, "dev"), "add_auth_dev_config", func(c string) string {
-		if strings.Contains(c, a.AppNameCamel+".AuthRepo") {
+// dockerConfig: the auth endpoint in the docker env; its database config comes from add_db auth.
+func dockerConfig(a api.ApiAppData) (string, error) {
+	key := "config :" + a.AppNameSnake + "_auth, " + a.ApiNameCamel + ".Endpoint,"
+	return whole(envConfig(a.UmbrellaDir, "docker"), "add_auth_docker_config", func(c string) string {
+		if strings.Contains(c, key) {
 			return c
 		}
-		block := repoBlock(a, conn, "  stacktrace: true,\n  show_sensitive_data_on_connection_error: true,\n  pool_size: 10\n")
-		return rep(c, `(config :`+q(a.AppNameSnake)+`, `+q(a.AppNameCamel)+`\.Repo,[\s\S]*?pool_size: 10\n)`, "m", "$1"+escapeRepl(block))
+		return strings.TrimRight(c, " \t\r\n") + "\n\n" + key + "\n  http: [ip: {0, 0, 0, 0}, port: 4001],\n  check_origin: false,\n  debug_errors: true,\n  secret_key_base: \"" + randomHex(32) + "\"\n"
 	})
 }
 
 // escapeRepl keeps $ literal in a replacement string.
 func escapeRepl(s string) string { return strings.ReplaceAll(s, "$", "$$") }
 
-func dockerConfig(a api.ApiAppData) (string, error) {
-	s := a.AppNameSnake
-	return whole(envConfig(a.UmbrellaDir, "docker"), "add_auth_docker_config", func(c string) string {
-		if strings.Contains(c, a.AppNameCamel+".AuthRepo") {
-			return c
-		}
-		block := "\nconfig :" + s + ", " + a.AppNameCamel + ".AuthRepo,\n  username: \"postgres\",\n  password: \"postgres\",\n  hostname: \"" + s + "_db\",\n  database: \"" + s +
-			"_auth_db\",\n  stacktrace: true,\n  show_sensitive_data_on_connection_error: true,\n  pool_size: 10\n"
-		with := rep(c, `(config :`+q(s)+`, `+q(a.AppNameCamel)+`\.Repo,[\s\S]*?pool_size: 10\n)`, "m", "$1"+escapeRepl(block))
-		return strings.TrimRight(with, " \t\r\n") + "\n\nconfig :" + s + "_auth, " + a.ApiNameCamel + ".Endpoint,\n  http: [ip: {0, 0, 0, 0}, port: 4001],\n  check_origin: false,\n  debug_errors: true,\n  secret_key_base: \"" + randomHex(32) + "\"\n"
-	})
-}
-
-func runtimeConfig(a api.ApiAppData) (string, error) {
-	return whole(filepath.Join(a.UmbrellaDir, "config/runtime.exs"), "add_auth_runtime_config", func(c string) string {
-		if strings.Contains(c, "AUTH_DATABASE_URL") {
-			return c
-		}
-		block := "\n  auth_database_url =\n    System.get_env(\"AUTH_DATABASE_URL\") ||\n      raise \"\"\"\n      environment variable AUTH_DATABASE_URL is missing.\n      For example: ecto://USER:PASS@HOST/AUTH_DATABASE\n      \"\"\"\n\n  config :" +
-			a.AppNameSnake + ", " + a.AppNameCamel + ".AuthRepo,\n    url: auth_database_url,\n    pool_size: String.to_integer(System.get_env(\"AUTH_POOL_SIZE\") || \"10\"),\n    socket_options: maybe_ipv6\n"
-		return rep(c, `(config :`+q(a.AppNameSnake)+`, `+q(a.AppNameCamel)+`\.Repo,[\s\S]*?socket_options: maybe_ipv6\n)`, "m", "$1"+escapeRepl(block))
-	})
-}
-
-func dockerCompose(a api.ApiAppData) (string, error) {
-	s := a.AppNameSnake
-	return whole(filepath.Join(a.UmbrellaDir, "docker/compose.yaml"), "add_auth_docker_compose", func(c string) string {
-		if strings.Contains(c, "AUTH_DATABASE_URL") {
-			return c
-		}
-		with := rep(c, `(\s*- DATABASE_URL=ecto://postgres:postgres@db:5432/`+q(s)+`_db\n)`, "m", "$1      - AUTH_DATABASE_URL=ecto://postgres:postgres@db:5432/"+s+"_auth_db\n")
-		if with == c || strings.Contains(with, "./initdb:/docker-entrypoint-initdb.d") {
-			return with
-		}
-		return rep(with, `(\s*- ./pgdata:/var/lib/postgresql/data\n)`, "m", "$1      - ./initdb:/docker-entrypoint-initdb.d\n")
-	})
-}
-
 func testConfig(a api.ApiAppData) (string, error) {
 	s, c := a.AppNameSnake, a.AppNameCamel
-	d := db.For(a.Database)
-	conn := d.AuthRepoTuning + d.Connection(s+"_auth_test#{System.get_env(\"MIX_TEST_PARTITION\")}", `System.get_env("DB_HOST", "localhost")`)
+	// The auth repo's test config comes from add_db auth
 	env := a.ApiPortEnv
 	if env == "" {
 		env = "AUTH_PORT"
@@ -208,13 +146,6 @@ func testConfig(a api.ApiAppData) (string, error) {
 			return strings.Replace(x, "import Config\n", "import Config\n\n# Only in tests, remove the complexity from the password hashing algorithm\nconfig :pbkdf2_elixir, :rounds, 1\n\n", 1)
 		}},
 		{Kind: fsgen.Replace, Fn: func(x string) string {
-			if strings.Contains(x, c+".AuthRepo") {
-				return x
-			}
-			block := repoBlock(a, conn, "  pool: Ecto.Adapters.SQL.Sandbox,\n  pool_size: System.schedulers_online() * 2\n")
-			return rep(x, `(config :`+q(s)+`, `+q(c)+`\.Repo,[\s\S]*?pool_size: System\.schedulers_online\(\) \* 2\n)`, "m", "$1"+escapeRepl(block))
-		}},
-		{Kind: fsgen.Replace, Fn: func(x string) string {
 			if strings.Contains(x, "config :phoenix_test") {
 				return x
 			}
@@ -232,7 +163,24 @@ func runtimeKeys(a api.ApiAppData) (string, error) {
 		if strings.Contains(c, runtimeKeysMarker) {
 			return c
 		}
-		return rep(c, `(_ = \{key, keys\}\n)`, "", "$1"+escapeRepl(block))
+		return rep(c, keysLine, "", "$1"+escapeRepl(block))
+	})
+}
+
+const (
+	keysLine              = `(_ = \{key, keys[^}]*\}\n)`
+	runtimeApiTokenMarker = "# API access tokens (external_service_keys/api_token.exs)"
+)
+
+// runtimeApiToken: the signing seed for ApiToken; outside prod a blank seed falls back to a fixed one.
+func runtimeApiToken(a api.ApiAppData) (string, error) {
+	block := "\n" + runtimeApiTokenMarker + ": prod needs its own signing seed\napi_token_seed =\n  key.(:api_token, :api_token, :signing_seed) ||\n    (config_env() != :prod &&\n       Base.url_encode64(:crypto.hash(:sha256, \"" + a.AppNameSnake +
+		" development api token seed\"), padding: false)) ||\n    raise(\"API_TOKEN_SIGNING_SEED is missing: set it in Infisical or config/prod/external_service_keys/api_token.exs\")\n\nconfig " + a.AuthAppAtom + ", " + a.ApiNameCamel + ".Accounts.ApiToken, seed: api_token_seed, ttl: 900\n"
+	return whole(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"), "add_auth_keys", func(c string) string {
+		if strings.Contains(c, runtimeApiTokenMarker) {
+			return c
+		}
+		return rep(c, keysLine, "", "$1"+escapeRepl(block))
 	})
 }
 
@@ -247,7 +195,7 @@ func runtimeEmail(a api.ApiAppData) (string, error) {
 		if strings.Contains(c, runtimeEmailMarker) {
 			return c
 		}
-		return rep(c, `(_ = \{key, keys\}\n)`, "", "$1"+escapeRepl(block))
+		return rep(c, keysLine, "", "$1"+escapeRepl(block))
 	})
 }
 
@@ -264,18 +212,6 @@ func envEmail(a api.ApiAppData) error {
 		}
 	}
 	return nil
-}
-
-func composeMailpit(a api.ApiAppData) (string, error) {
-	s := a.AppNameSnake
-	service := "\n  " + s + "_mailpit:\n    build:\n      context: .\n      dockerfile: mailpit.dockerfile\n    restart: unless-stopped\n    ports:\n      - \"" + mailpitUIPort + ":" + mailpitUIPort + "\"\n"
-	return whole(filepath.Join(a.UmbrellaDir, "docker", "compose.yaml"), "add_auth_email", func(c string) string {
-		if strings.Contains(c, s+"_mailpit:") {
-			return c
-		}
-		c = strings.Replace(c, "    depends_on:\n      - "+s+"_db\n", "    depends_on:\n      - "+s+"_db\n      - "+s+"_mailpit\n", 1)
-		return rep(c, `\nvolumes:\n`, "", escapeRepl(service)+"\nvolumes:\n")
-	})
 }
 
 func require2fa(a api.ApiAppData) error {
@@ -309,7 +245,7 @@ func webApiAuth(a api.ApiAppData) error {
 		}},
 		{filepath.Join(a.WebDir, "lib/channels/user_socket.ex"), plug, openConnect, func(c string) string {
 			c = rep(c, openConnect, "", "def connect(params, socket, _connect_info) do\n    case "+plug+".user_from_token(params[\"token\"]) do\n      nil -> :error\n      user -> {:ok, socket |> assign(:current_user, user) |> assign(:token, params[\"token\"])}\n    end\n  end")
-			return rep(c, `def id\(_socket\), do: nil`, "", "# Ithibati broadcasts \"disconnect\" here when this session is revoked or expires.\n  def id(%{assigns: %{token: encoded}}),\n    do: encoded |> Base.url_decode64!() |> Ithibati.Web.Gate.live_socket_id()")
+			return rep(c, `def id\(_socket\), do: nil`, "", "# Ithibati broadcasts \"disconnect\" here when this session is revoked or expires.\n  def id(%{assigns: %{token: token}}), do: "+plug+".socket_id(token)")
 		}},
 	}
 	for _, e := range edits {

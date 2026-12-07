@@ -1,0 +1,26 @@
+${header}
+  @statuses ${PURCHASE_STATUSES}
+
+  schema "purchases" do
+    field :user_id, :binary_id
+    field :tenant_id, :binary_id
+    field :provider, :string
+    field :status, :string, default: "pending"
+    belongs_to :billing_account, Payments.BillingAccount
+    belongs_to :plan, Payments.PurchasePlan
+    has_many :payments, Payments.Payment
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def statuses, do: @statuses
+
+  def changeset(purchase, attrs) do
+    purchase
+    |> cast(attrs, [:user_id, :tenant_id, :provider, :status, :billing_account_id, :plan_id])
+    |> validate_required([:tenant_id, :provider, :status, :billing_account_id, :plan_id])
+    |> validate_inclusion(:status, @statuses)
+    |> assoc_constraint(:billing_account)
+    |> assoc_constraint(:plan)
+  end
+end

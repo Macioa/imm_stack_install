@@ -1,6 +1,8 @@
 package phoenix
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -48,22 +50,29 @@ func underscore(s string) string {
 
 // GenPhxController ports gen_phx_controller/index.ts.
 func GenPhxController(g genfile.Generator) (string, error) {
-	n, a := g.Name, g.App
+	n, a, t := g.Name, g.App, g.Target
 	c := g.Generate.HttpController
+	signIn := ""
+	if t.Api != "web" {
+		signIn = t.WebModule + ".Plugs.ApiAuth"
+	}
 	dict := tmpl.Vars{
 		"camelName":       n.SingleUpperCamel,
 		"genName":         n.SingleSnake,
 		"context":         g.Generate.Context.Name,
 		"pluralNameSnake": n.PluralSnake,
 		"AppNameCamel":    a.AppNameCamel,
+		"WebModule":       t.WebModule,
 		"camelUpperName":  n.SingleUpperCamel,
 	}
 	vars := tmpl.Merge(dict, tmpl.Vars{
+		"pluralSnake":                          n.PluralSnake,
+		"authPlug":                             authPlug(c.AuthTags, signIn),
 		"name":                                 c.Name,
 		"contextName":                          g.Generate.Context.Name,
 		"gen_routes(routes, route_data, dict)": genRoutes(c.Routes, dict),
 	})
-	return fsgen.Generate(filepath.Join(a.WebDir, "/lib/"+a.AppNameSnake+"_web/controllers/"), underscore(c.Name)+".ex",
+	return fsgen.Generate(filepath.Join(t.WebDir, "/lib/"+t.WebLib+"/controllers/"), underscore(c.Name)+".ex",
 		render("controller", vars), "gen_phx_controller")
 }
 
@@ -72,7 +81,7 @@ func GenJsonHandler(g genfile.Generator, types genfile.Types) (string, error) {
 	if g.Generate.HttpController == nil {
 		return "", nil
 	}
-	n, a := g.Name, g.App
+	n, t := g.Name, g.Target
 	var src []genfile.Field
 	if t := firstType(types, "ImmutableGlobal", "Schema"); t != nil {
 		src = t.EX
@@ -82,10 +91,10 @@ func GenJsonHandler(g genfile.Generator, types genfile.Types) (string, error) {
 		keys = append(keys, f.Key+": Map.get("+n.SingleSnake+", :"+f.Key+")")
 	}
 	content := render("json_handler", tmpl.Merge(tmpl.FromNames(n), tmpl.Vars{
-		"AppNameCamel": a.AppNameCamel,
-		"renderKeys":   strings.Join(keys, ",\n      "),
+		"WebModule":  t.WebModule,
+		"renderKeys": strings.Join(keys, ",\n      "),
 	}))
-	return fsgen.Generate(filepath.Join(a.WebDir, "lib/"+a.AppNameSnake+"_web/controllers"), n.SingleSnake+"_json.ex",
+	return fsgen.Generate(filepath.Join(t.WebDir, "lib/"+t.WebLib+"/controllers"), n.SingleSnake+"_json.ex",
 		mark.Mark(content, n.SingleSnake, "JSON_HANDLER", "EX"), "gen_json_handler")
 }
 
@@ -102,10 +111,11 @@ func firstType(t genfile.Types, keys ...string) *genfile.TypeDict {
 func InjectRouter(g genfile.Generator) (string, error) {
 	resource := g.Name.SingleSnake
 	controller := g.Generate.HttpController.Name
-	file := filepath.Join(g.App.WebDir, "lib/"+g.App.AppNameSnake+"_web/router.ex")
-	apiPipe := fsgen.MustRe(`pipe_through[\s\(]{1,3}:api\){0,1}`, "")
+	file := filepath.Join(g.Target.WebDir, "lib/"+g.Target.WebLib+"/router.ex")
+	// The code's /api scope, not the moduledoc example
+	apiPipe := fsgen.MustRe(`^  scope "\/api", [\w.]+ do\n\s*pipe_through[\s(]{1,3}:api\)?(?=\s*\n)`, "m")
 	routed := fsgen.MustRe(`resources[\s(]+"/`+regexp.QuoteMeta(resource)+`",\s*`+regexp.QuoteMeta(controller)+`\b`, "")
-	routes := "\nresources \"/" + resource + "\", " + controller +
+	routes := "\nresources \"/" + resource + "\", " + controller + ", except: [:new, :edit]" +
 		"\nput \"/" + resource + "\", " + controller + ", :update" +
 		"\ndelete \"/" + resource + "\", " + controller + ", :delete"
 	return fsgen.Inject(file, []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(content string) string {
@@ -122,8 +132,53 @@ func MarkSchema(g genfile.Generator) (string, error) {
 	file := filepath.Join(g.App.LibDir, "lib/"+g.App.AppNameSnake+"/"+g.Name.SingleSnake+".ex")
 	return fsgen.Inject(file, []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(s string) string {
 		// inject_file calls a function injection with the whole file, not as a regex replacer
-		return mark.Mark(s, "", "SCHEMA", "EX")
+		return mark.Mark(schemaDoc(s), "", "SCHEMA", "EX")
 	}}}, fsgen.InjectOpts{Caller: "mark_schema"})
+}
+
+var schemaHead = regexp.MustCompile(`(?m)^(defmodule (\S+) do\n)`)
+
+// schemaDoc: phx.gen.schema writes no @moduledoc; give the schema one with an ## Examples section.
+func schemaDoc(s string) string {
+	if strings.Contains(s, "@moduledoc") {
+		return s
+	}
+	m := schemaHead.FindStringSubmatchIndex(s)
+	if m == nil {
+		return s
+	}
+	module := s[m[4]:m[5]]
+	doc := "  @moduledoc \"\"\"\n  The " + module + " Ecto schema and its changeset.\n\n  ## Examples\n\n      " +
+		module + ".changeset(%" + module + "{}, attrs)\n  \"\"\"\n"
+	return s[:m[3]] + doc + s[m[3]:]
+}
+
+// authPlug ports auth_plug: RequireAccess for the genfile's auth_tags; __auth_tags__/0 lets
+// mix swagger.update document them. An add_api app signs users in here.
+func authPlug(tags []string, signIn string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	atoms := make([]string, len(tags))
+	for i, t := range tags {
+		atoms[i] = accessAtom(t)
+	}
+	quoted := jsonString(tags)
+	head := ""
+	if signIn != "" {
+		head = "plug " + signIn + "\n"
+	}
+	return head + "plug AuthWeb.Plugs.RequireAccess, [" + strings.Join(atoms, ", ") + "]\n\n@doc false\ndef __auth_tags__, do: " + string(quoted) + "\n"
+}
+
+var plainAtom = regexp.MustCompile(`^[a-z_][a-zA-Z0-9_]*$`)
+
+// accessAtom: atoms by convention, quoted when the name is not a plain identifier.
+func accessAtom(tag string) string {
+	if plainAtom.MatchString(tag) {
+		return ":" + tag
+	}
+	return ":" + jsonString(tag)
 }
 
 func schemaFile(g genfile.Generator) string {
@@ -147,7 +202,16 @@ func GenSchema(g genfile.Generator, types genfile.Types) (string, error) {
 	for _, f := range src {
 		cmd += " " + f.Key + ":" + f.Value
 	}
-	cmd += " --no-prompts"
+	cmd += g.Target.MigrationDirFlag + " --no-prompts"
 	logx.Log(2, "BLUE", "Generating Phoenix Schema and Migrations for "+g.Generate.Schema)
 	return run.Shell(g.App.UmbrellaDir, cmd, run.Opts{Caller: "gen_schema"})
+}
+
+// jsonString is JSON.stringify: no HTML escaping.
+func jsonString(v any) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(b.String(), "\n")
 }

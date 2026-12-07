@@ -13,7 +13,10 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
+	"github.com/Macioa/imm_stack_install/internal/db"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
 	"github.com/Macioa/imm_stack_install/internal/logx"
 	"github.com/Macioa/imm_stack_install/internal/mark"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
@@ -55,6 +58,10 @@ func vars(a ApiAppData) tmpl.Vars {
 		"port":         strconv.Itoa(a.ApiPort),
 		"portEnv":      a.ApiPortEnv,
 		"signingKey":   randHex(8),
+		// fallback_controller_content(ApiNameCamel, { html: false })
+		"WebModule": a.ApiNameCamel,
+		"views":     "json: " + a.ApiNameCamel + ".ErrorJSON",
+		"mainDbRepoForTestAliasSinceOnlyDbAppListsIt": db.DbNames(a.AppData, a.AppNameSnake, nil).Repo,
 	})
 }
 
@@ -94,10 +101,6 @@ func generate(a ApiAppData, f file) (string, error) {
 	return fsgen.Generate(filepath.Join(a.AppDir, f.dir), f.name, content, f.caller)
 }
 
-func dockerProd(a ApiAppData) (string, error) {
-	return fsgen.Generate(filepath.Join(a.UmbrellaDir, "docker/prod"), a.Name()+".dockerfile", render("docker_prod", vars(a)), "add_api_docker_prod")
-}
-
 func gitignore(a ApiAppData) (string, error) {
 	mix := render("mix_ignore", nil)
 	return fsgen.Generate(filepath.Join(a.AppDir, a.Name()), ".gitignore",
@@ -105,34 +108,52 @@ func gitignore(a ApiAppData) (string, error) {
 }
 
 // AddApi ports composite/add_api: generators in parallel, then injectors in parallel.
-func AddApi(a ApiAppData) error {
+func AddApi(a ApiAppData, opts ...Opts) error {
 	logx.Log(2, "BLUE", "\nGenerating Web API: "+a.Name()+"...")
 	steps := []cmdutil.Step{}
 	for _, f := range files(a) {
 		steps = append(steps, func() (string, error) { return generate(a, f) })
 	}
-	steps = append(steps, func() (string, error) { return dockerProd(a) }, func() (string, error) { return gitignore(a) })
+	steps = append(steps, func() (string, error) { return gitignore(a) })
 	if err := cmdutil.Parallel(steps...); err != nil {
 		return err
 	}
 	if err := Inject(a); err != nil {
 		return err
 	}
+	// Its ApiSpec, and Swagger's routes in its router (add_auth adds them again to its own router)
+	sw := ApiSwagger(a)
+	if _, err := GenApiSpec(a, sw); err != nil {
+		return err
+	}
+	if _, err := InjectSwaggerRoute(a, sw); err != nil {
+		return err
+	}
+	// The release config, after the API config writes config.exs
+	if _, err := components.InjectComponentToConfig(a.AppData, a.ApiNameSnake, a.Name(), ""); err != nil {
+		return err
+	}
+	if len(opts) == 0 || !opts[0].KeepPackages {
+		if _, err := components.InjectPackagesToDepManager(a.AppData); err != nil {
+			return err
+		}
+	}
+	if err := initdocker.SyncDocker(a.AppData); err != nil {
+		return err
+	}
 	logx.Log(2, "GREEN", "\nWeb API "+a.Name()+" generated successfully!")
 	return nil
 }
 
+// Opts ports add_api's options: KeepPackages is movePackages: false, for a caller that adds
+// packages to the new app itself and moves them after (add_auth).
+type Opts struct{ KeepPackages bool }
+
 // Inject runs the add_api injectors on the live umbrella config (also used by -add_auth).
 func Inject(a ApiAppData) error {
 	logx.Log(2, "BLUE", "\nInjecting API into umbrella configuration...")
-	// Two injectors edit mix.exs, so they run in order; the rest touch their own files
 	if err := cmdutil.Parallel(
-		func() (string, error) {
-			if _, err := injectUmbrellaMix(a); err != nil {
-				return "", err
-			}
-			return injectReleaseToMix(a)
-		},
+		func() (string, error) { return injectUmbrellaMix(a) },
 		func() (string, error) { return injectConfig(a) },
 		func() (string, error) { return injectDevConfig(a) },
 		func() (string, error) { return injectRuntimeConfig(a) },
@@ -174,17 +195,9 @@ func injectUmbrellaMix(a ApiAppData) (string, error) {
 	}, fsgen.InjectOpts{Caller: "inject_api_to_umbrella_mix"})
 }
 
-func injectReleaseToMix(a ApiAppData) (string, error) {
-	n := a.Name()
-	content := ",\n        " + n + ": [\n          applications: [" + n + ": :permanent, " + a.AppNameSnake + ": :permanent],\n          include_erts: true,\n          include_src: false\n        ]"
-	return fsgen.Inject(filepath.Join(a.UmbrellaDir, "mix.exs"), []fsgen.Injection{
-		{Kind: fsgen.After, Pattern: regexp.QuoteMeta(a.AppNameSnake) + `_web:[\s\S]*?include_src: false[\s]*]`, Content: content},
-	}, fsgen.InjectOpts{Caller: "inject_api_release_to_mix"})
-}
-
 func injectConfig(a ApiAppData) (string, error) {
 	n, camel := a.Name(), a.AppNameCamel
-	content := "\nconfig :" + n + ",\n  ecto_repos: [" + camel + ".Repo],\n  generators: [context_app: :" + a.AppNameSnake + ", binary_id: true]\n\n" +
+	content := "\nconfig :" + n + ",\n  generators: [context_app: :" + a.AppNameSnake + ", binary_id: true]\n\n" +
 		"config :" + n + ", " + a.ApiNameCamel + ".Endpoint,\n  url: [host: \"localhost\"],\n  adapter: Bandit.PhoenixAdapter,\n  render_errors: [\n    formats: [json: " +
 		a.ApiNameCamel + ".ErrorJSON],\n    layout: false\n  ],\n  pubsub_server: " + camel + ".PubSub,\n  live_view: [signing_salt: \"" + randHex(8) + "\"]\n\n"
 	return fsgen.Inject(filepath.Join(a.UmbrellaDir, "config/config.exs"), []fsgen.Injection{
@@ -271,17 +284,22 @@ func injectDevConfig(a ApiAppData) (string, error) {
 	}, fsgen.InjectOpts{Caller: "inject_api_to_dev_config"})
 }
 
-var webProdEnd = regexp.MustCompile(`(\n  config :\w+_web, \w+Web\.Endpoint,\n[\s\S]*?secret_key_base: secret_key_base\n)`)
+// The web endpoint's server switch; each API's runtime config follows it
+var webServerSwitch = regexp.MustCompile(`(\nif System\.get_env\("PHX_SERVER"\) do\n  config :\w+_web, \w+Web\.Endpoint, server: true\nend\n)`)
 
+// Outside the web endpoint's prod block, so a release of the API alone configures itself.
 func injectRuntimeConfig(a ApiAppData) (string, error) {
-	block := "\n  config :" + a.Name() + ", " + a.ApiNameCamel + ".Endpoint,\n    http: [\n      ip: {0, 0, 0, 0, 0, 0, 0, 0},\n      port: String.to_integer(System.get_env(\"" +
-		a.ApiPortEnv + "\", \"" + strconv.Itoa(a.ApiPort) + "\"))\n    ],\n    secret_key_base: secret_key_base\n"
+	app, endpoint := a.Name(), a.ApiNameCamel+".Endpoint"
+	block := "\n# " + a.ApiNameSnake + " endpoint (immutable -add_api): its own port, whether it runs alone or with web\nconfig :" + app + ", " + endpoint +
+		",\n  http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: String.to_integer(System.get_env(\"" + a.ApiPortEnv + "\", \"" + strconv.Itoa(a.ApiPort) + "\"))]\n\n" +
+		"if System.get_env(\"PHX_SERVER\"), do: config(:" + app + ", " + endpoint + ", server: true)\n" +
+		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", secret_key_base: System.fetch_env!(\"SECRET_KEY_BASE\"))\n"
 	return fsgen.Inject(filepath.Join(a.UmbrellaDir, "config/runtime.exs"), []fsgen.Injection{
 		{Kind: fsgen.Replace, Fn: func(c string) string {
 			if strings.Contains(c, a.ApiNameCamel+".Endpoint,") {
 				return c
 			}
-			loc := webProdEnd.FindStringIndex(c)
+			loc := webServerSwitch.FindStringIndex(c)
 			if loc == nil {
 				return c
 			}

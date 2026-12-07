@@ -1,0 +1,32 @@
+${header}
+  @statuses ${SUBSCRIPTION_STATUSES}
+
+  schema "subscriptions" do
+    field :user_id, :binary_id
+    field :tenant_id, :binary_id
+    field :provider, :string
+    field :provider_subscription_id, :string
+    field :status, :string, default: "incomplete"
+    field :current_period_start, :utc_datetime
+    field :current_period_end, :utc_datetime
+    field :cancel_at_period_end, :boolean, default: false
+    field :canceled_at, :utc_datetime
+    field :trial_end, :utc_datetime
+    belongs_to :billing_account, Payments.BillingAccount
+    belongs_to :plan, Payments.SubscriptionPlan
+    has_many :payments, Payments.Payment
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def statuses, do: @statuses
+
+  def changeset(subscription, attrs) do
+    subscription
+    |> cast(attrs, [:user_id, :tenant_id, :provider, :provider_subscription_id, :status, :current_period_start, :current_period_end, :cancel_at_period_end, :canceled_at, :trial_end, :billing_account_id, :plan_id])
+    |> validate_required([:tenant_id, :provider, :status, :billing_account_id, :plan_id])
+    |> validate_inclusion(:status, @statuses)
+    |> assoc_constraint(:billing_account)
+    |> assoc_constraint(:plan)
+  end
+end

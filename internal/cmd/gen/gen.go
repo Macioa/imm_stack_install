@@ -2,6 +2,7 @@
 package gen
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,6 +30,9 @@ func Run(args []string) error {
 	logx.Log(1, "GREEN", "\n Reading genfile...\n")
 	g, types, err := genfile.Read(path, app)
 	if err != nil {
+		return err
+	}
+	if err := requireAuthForTags(g); err != nil {
 		return err
 	}
 	err = cmdutil.Command(func() error {
@@ -74,6 +78,12 @@ func genReact(g genfile.Generator, types genfile.Types) error {
 // genPhx ports composite/gen_phoenix: schema first, then context, then controller pieces.
 func genPhx(g genfile.Generator, types genfile.Types) error {
 	gen := g.Generate
+	if err := phoenix.InjectGenDb(g); err != nil {
+		return err
+	}
+	if err := phoenix.InjectGenApiAuth(g); err != nil {
+		return err
+	}
 	if gen.Schema != "" {
 		existed := phoenix.SchemaExists(g)
 		if _, err := phoenix.GenSchema(g, types); err != nil {
@@ -103,4 +113,17 @@ func genPhx(g genfile.Generator, types genfile.Types) error {
 		func() (string, error) { return phoenix.GenJsonHandler(g, types) },
 		func() (string, error) { return phoenix.InjectRouter(g) },
 	)
+}
+
+// requireAuthForTags: tags are not checked against the database (they may be added later), only
+// that the auth app exists.
+func requireAuthForTags(g genfile.Generator) error {
+	if g.Generate.HttpController == nil || len(g.Generate.HttpController.AuthTags) == 0 {
+		return nil
+	}
+	if _, err := os.Stat(g.App.AuthAppDir); err == nil {
+		return nil
+	}
+	tags, _ := json.Marshal(g.Generate.HttpController.AuthTags)
+	return fmt.Errorf("auth_tags %s need the auth app: run immutable -add_auth first", tags)
 }

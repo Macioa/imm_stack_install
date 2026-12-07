@@ -1,4 +1,12 @@
 defmodule ${AppNameCamel}Web.${singleUpperCamel}Channel do
+  @moduledoc """
+  The "${singleSnake}:<room_id>" Phoenix channel: joins a room and answers its messages.
+
+  ## Examples
+
+      socket.channel("${singleSnake}:lobby", {}).join()
+      channel.push("message", {body: "hello"})
+  """
   use ${AppNameCamel}Web, :channel
 
   def join("${singleSnake}:" <> room_id, params, socket) do

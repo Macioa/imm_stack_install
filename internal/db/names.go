@@ -1,0 +1,72 @@
+package db
+
+// Ports utils/db_names.ts.
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/Macioa/imm_stack_install/internal/appdata"
+)
+
+// Aspects add_db accepts.
+var Aspects = []string{"time_series", "vector"}
+
+type Names struct {
+	Name        string // auth, or the app name for the main database
+	Main        bool
+	OtpApp      string // my_app_auth_db
+	OtpAppCamel string // MyAppAuthDb
+	Component   string // auth_db
+	Repo        string // MyApp.AuthRepo; MyApp.Repo for the main database
+	RepoFile    string // auth_repo.ex
+	EnvPrefix   string // AUTH; MY_APP for the main database
+	UrlEnv      string // AUTH_DATABASE_URL
+	DbDir       string // <umbrella>/apps/my_app_auth_db
+	PrivDir     string // priv/auth_repo
+	Aspects     []string
+}
+
+type AppData struct {
+	appdata.AppData
+	Names
+}
+
+var camelRe = regexp.MustCompile(`(^|_)([a-z0-9])`)
+
+func camel(snake string) string {
+	return camelRe.ReplaceAllStringFunc(snake, func(m string) string { return strings.ToUpper(strings.TrimPrefix(m, "_")) })
+}
+
+// DbNames: add_db auth -> my_app_auth_db holding MyApp.AuthRepo; add_db my_app (or main) -> my_app_db holding MyApp.Repo.
+func DbNames(a appdata.AppData, name string, aspects []string) Names {
+	n := strings.TrimSuffix(name, "_db")
+	main := n == a.AppNameSnake || n == "main"
+	otp, prefix, base, comp, repoMid := a.AppNameSnake+"_"+n+"_db", n+"_", n, n+"_db", camel(n)
+	if main {
+		otp, prefix, base, comp, repoMid = a.AppNameSnake+"_db", "", a.AppNameSnake, "db", ""
+	}
+	if aspects == nil {
+		aspects = []string{}
+	}
+	return Names{
+		Name: base, Main: main, OtpApp: otp, OtpAppCamel: camel(otp), Component: comp,
+		Repo: a.AppNameCamel + "." + repoMid + "Repo", RepoFile: prefix + "repo.ex",
+		EnvPrefix: strings.ToUpper(base), UrlEnv: strings.ToUpper(base) + "_DATABASE_URL",
+		DbDir: filepath.Join(a.AppDir, otp), PrivDir: "priv/" + prefix + "repo", Aspects: aspects,
+	}
+}
+
+func DbAppData(a appdata.AppData, name string, aspects []string) AppData {
+	return AppData{a, DbNames(a, name, aspects)}
+}
+
+// MainMigrationDirFlag: entities go to the main database's migrations once it is its own app (add_db).
+func MainMigrationDirFlag(a appdata.AppData) string {
+	if _, err := os.Stat(DbNames(a, a.AppNameSnake, nil).DbDir); err != nil {
+		return ""
+	}
+	return " --migration-dir ../" + a.AppNameSnake + "_db/priv/repo/migrations"
+}

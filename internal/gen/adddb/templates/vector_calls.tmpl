@@ -1,0 +1,7 @@
+  def create_table(table, dimensions, opts \\\\ []), do: adapter(opts).create_table(repo(opts), table, dimensions)
+  def upsert(table, id, vector, metadata \\\\ %{}, opts \\\\ []), do: adapter(opts).upsert(repo(opts), table, id, vector, metadata)
+
+  @doc "The \`k\` nearest rows; \`filter\` keeps rows whose metadata contains it (%{\\"tenant\\" => \\"a\\"})."
+  def search(table, vector, k \\\\ 10, filter \\\\ %{}, opts \\\\ []), do: adapter(opts).search(repo(opts), table, vector, k, filter)
+
+  def delete(table, id, opts \\\\ []), do: adapter(opts).delete(repo(opts), table, id)

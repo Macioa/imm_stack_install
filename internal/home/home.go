@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Root is the tool home, overridable with IMM_STACK_HOME.
@@ -36,9 +37,12 @@ func PnpmCache() string { return filepath.Join(Root(), "pnpm_cache") }
 func PnpmInstall() string {
 	return `pnpm install --offline --config.minimum-release-age=0 --store-dir "` + filepath.ToSlash(PnpmStore()) + `" --cache-dir "` + filepath.ToSlash(PnpmCache()) + `"`
 }
-func Settings() string  { return filepath.Join(Root(), "settings.json") }
-func Manifest() string  { return filepath.Join(Root(), "bundle.json") }
-func Downloads() string { return filepath.Join(Root(), "downloads") }
+
+// PnpmInstallOnline is PnpmInstall without --offline, for packages the bundle does not carry yet (-add_mobile).
+func PnpmInstallOnline() string { return strings.Replace(PnpmInstall(), "--offline ", "", 1) }
+func Settings() string          { return filepath.Join(Root(), "settings.json") }
+func Manifest() string          { return filepath.Join(Root(), "bundle.json") }
+func Downloads() string         { return filepath.Join(Root(), "downloads") }
 
 // Bins lists toolchain bin dirs that go first on PATH for every command the tool runs.
 func Bins() []string {

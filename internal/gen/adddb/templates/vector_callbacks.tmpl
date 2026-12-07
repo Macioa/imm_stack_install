@@ -1,0 +1,6 @@
+  @type hit :: %{id: String.t(), distance: float(), metadata: map()}
+
+  @callback create_table(repo :: module(), table :: String.t(), dimensions :: pos_integer()) :: :ok
+  @callback upsert(repo :: module(), table :: String.t(), id :: String.t(), vector :: [number()], metadata :: map()) :: :ok
+  @callback search(repo :: module(), table :: String.t(), vector :: [number()], k :: pos_integer(), filter :: map()) :: [hit()]
+  @callback delete(repo :: module(), table :: String.t(), id :: String.t()) :: :ok

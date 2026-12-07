@@ -1,0 +1,23 @@
+${header}
+  schema "billing_accounts" do
+    field :account_id, :binary_id
+    field :name, :string
+    field :email, :string
+    field :provider_customer_ids, :map, default: %{}
+    field :metadata, :map, default: %{}
+    has_many :subscription_plans, Payments.SubscriptionPlan
+    has_many :purchase_plans, Payments.PurchasePlan
+    has_many :subscriptions, Payments.Subscription
+    has_many :purchases, Payments.Purchase
+    has_many :payments, Payments.Payment
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def changeset(billing_account, attrs) do
+    billing_account
+    |> cast(attrs, [:account_id, :name, :email, :provider_customer_ids, :metadata])
+    |> validate_required([:account_id])
+    |> unique_constraint(:account_id)
+  end
+end

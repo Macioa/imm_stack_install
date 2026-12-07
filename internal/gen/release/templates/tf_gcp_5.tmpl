@@ -1,0 +1,52 @@
+${header}
+terraform {
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 6.0"
+    }
+  }
+}
+
+variable "project" {
+  type = string
+}
+
+variable "region" {
+  type    = string
+  default = "us-central1"
+}
+
+# The VPC the services and Cloud SQL share
+variable "network" {
+  type    = string
+  default = "default"
+}
+
+variable "subnetwork" {
+  type    = string
+  default = "default"
+}
+
+${COMMON_VARIABLES}
+
+provider "google" {
+  project = var.project
+  region  = var.region
+}
+
+resource "google_artifact_registry_repository" "images" {
+  repository_id = "${envApp}"
+  location      = var.region
+  format        = "DOCKER"
+}
+
+locals {
+  registry = "\${var.region}-docker.pkg.dev/\${var.project}/\${google_artifact_registry_repository.images.repository_id}"
+}
+
+data "google_compute_network" "app" {
+  name = var.network
+}
+
+${resources}

@@ -1,0 +1,5 @@
+  def create_table(table, opts \\\\ []), do: adapter(opts).create_table(repo(opts), table)
+  def insert_all(table, rows, opts \\\\ []), do: adapter(opts).insert_all(repo(opts), table, rows)
+
+  @doc "Counts and averages per interval (\\"1 hour\\", \\"15 minutes\\") from \`from\` up to \`to\`."
+  def bucket(table, interval, from, to, opts \\\\ []), do: adapter(opts).bucket(repo(opts), table, interval, from, to)

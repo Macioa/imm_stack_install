@@ -1,0 +1,134 @@
+defmodule ${Web}.Payments.Seeds do
+  @moduledoc """
+  Example billing data, every price $0.01. Plans are offered to every account. The demo user
+  demo@example.com owns Acme, which has two subaccounts, East and West:
+
+    * individual subscription: Individual Monthly (coverage self) on Acme East, 2 payments
+    * account subscription: Team Monthly (coverage subtree) on Acme, covers East and West, 1 payment
+    * individual purchase: Single Report (self) on Acme West, 1 payment
+    * account purchase: Team Toolkit (subtree) on Acme, covers East and West, 1 payment
+
+  Running it again adds only what is missing.
+
+  ## Examples
+
+      ${Web}.Payments.Seeds.run()
+  """
+  import Ecto.Query
+
+  alias ${AuthWeb}.Accounts.{Account, User}
+  alias ${Web}.Payments
+  alias ${Web}.Payments.{Payment, Purchase, PurchasePlan, Subscription, SubscriptionPlan}
+  alias ${AuthRepo}, as: AuthRepo
+  alias ${Repo}, as: Repo
+
+  @cent Decimal.new("0.01")
+  @email "demo@example.com"
+
+  @subscription_plans [
+    %{name: "Individual Monthly", description: "One account, billed monthly", coverage: "self", interval: "month"},
+    %{name: "Team Monthly", description: "An account and all its subaccounts, billed monthly", coverage: "subtree", interval: "month"}
+  ]
+
+  @purchase_plans [
+    %{name: "Single Report", description: "One report for one account", coverage: "self"},
+    %{name: "Team Toolkit", description: "Tools for an account and all its subaccounts", coverage: "subtree"}
+  ]
+
+  def run do
+    plans = seed_plans()
+    tree = seed_tree()
+
+    seed_subscription(tree.east, tree.user, plans["Individual Monthly"], payments: 2)
+    seed_subscription(tree.acme, tree.user, plans["Team Monthly"], payments: 1)
+    seed_purchase(tree.west, tree.user, plans["Single Report"])
+    seed_purchase(tree.acme, tree.user, plans["Team Toolkit"])
+    :ok
+  end
+
+  @doc "Only the plans: the catalog every account is offered"
+  def seed_plans do
+    subscriptions = Enum.map(@subscription_plans, &plan(SubscriptionPlan, &1))
+    purchases = Enum.map(@purchase_plans, &plan(PurchasePlan, &1))
+    Map.new(subscriptions ++ purchases, &{&1.name, &1})
+  end
+
+  defp plan(schema, %{name: name} = attrs) do
+    Repo.one(from p in schema, where: p.name == ^name and is_nil(p.billing_account_id)) ||
+      schema |> struct() |> schema.changeset(Map.merge(attrs, %{price: @cent, currency: "USD"})) |> Repo.insert!()
+  end
+
+  defp seed_tree do
+    user = AuthRepo.get_by(User, email: @email) || AuthRepo.insert!(%User{email: @email})
+    acme = account(user, "Acme", nil)
+    %{user: user, acme: acme, east: account(user, "Acme East", acme), west: account(user, "Acme West", acme)}
+  end
+
+  defp account(user, name, parent) do
+    AuthRepo.get_by(Account, name: name, owner_id: user.id) ||
+      AuthRepo.insert!(%Account{name: name, owner_id: user.id, parent_account_id: parent && parent.id})
+  end
+
+  defp seed_subscription(account, user, plan, payments: count) do
+    billing = Payments.billing_account!(account.id)
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    unless Repo.exists?(from s in Subscription, where: s.billing_account_id == ^billing.id and s.plan_id == ^plan.id) do
+      subscription =
+        %Subscription{}
+        |> Subscription.changeset(%{
+          billing_account_id: billing.id,
+          plan_id: plan.id,
+          user_id: user.id,
+          tenant_id: Payments.tenant(account.id),
+          provider: "fake",
+          provider_subscription_id: "seed_sub_" <> Ecto.UUID.generate(),
+          status: "active",
+          current_period_start: now,
+          current_period_end: DateTime.add(now, 30, :day)
+        })
+        |> Repo.insert!()
+
+      Enum.each(1..count, fn months_ago ->
+        payment!(billing, user, %{subscription_id: subscription.id}, DateTime.add(now, -30 * (months_ago - 1), :day))
+      end)
+    end
+  end
+
+  defp seed_purchase(account, user, plan) do
+    billing = Payments.billing_account!(account.id)
+
+    unless Repo.exists?(from p in Purchase, where: p.billing_account_id == ^billing.id and p.plan_id == ^plan.id) do
+      purchase =
+        %Purchase{}
+        |> Purchase.changeset(%{
+          billing_account_id: billing.id,
+          plan_id: plan.id,
+          user_id: user.id,
+          tenant_id: Payments.tenant(account.id),
+          provider: "fake",
+          status: "paid"
+        })
+        |> Repo.insert!()
+
+      payment!(billing, user, %{purchase_id: purchase.id}, DateTime.utc_now() |> DateTime.truncate(:second))
+    end
+  end
+
+  defp payment!(billing, user, owner, paid_at) do
+    %Payment{}
+    |> Payment.changeset(
+      Map.merge(owner, %{
+        billing_account_id: billing.id,
+        user_id: user.id,
+        provider: "fake",
+        status: "paid",
+        amount: @cent,
+        currency: "USD",
+        provider_payment_id: "seed_pi_" <> Ecto.UUID.generate(),
+        paid_at: paid_at
+      })
+    )
+    |> Repo.insert!()
+  end
+end

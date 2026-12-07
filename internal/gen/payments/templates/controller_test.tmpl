@@ -1,0 +1,46 @@
+defmodule ${Web}.PaymentsJSONControllerTest do
+  use ${Web}.ConnCase, async: false
+
+  alias Ithibati.Identity.Sessions
+${setup}
+  defp api(user) do
+    token = user |> Sessions.generate_session_token() |> Base.url_encode64()
+    put_req_header(build_conn(), "authorization", "Bearer " <> token)
+  end
+
+  test "requires sign in", %{sub: sub} do
+    assert build_conn() |> get("/api/payments/plans", %{account_id: sub.id}) |> response(401)
+  end
+
+  test "lists the plans offered to an account", %{owner: owner, sub: sub} do
+    %{"data" => %{"subscription_plans" => subscriptions, "purchase_plans" => purchases}} =
+      owner |> api() |> get("/api/payments/plans", %{account_id: sub.id}) |> json_response(200)
+
+    assert length(subscriptions) == 2 and length(purchases) == 2
+  end
+
+  test "refuses another user's account", %{sub: sub} do
+    assert user() |> api() |> get("/api/payments/plans", %{account_id: sub.id}) |> response(403)
+  end
+
+  test "adds an account's own plan", %{owner: owner, master: master} do
+    plan = %{name: "Custom", price: "0.01", coverage: "subtree"}
+    %{"data" => %{"name" => "Custom", "coverage" => "subtree"}} =
+      owner |> api() |> post("/api/payments/plans", %{kind: "purchase", account_id: master.id, plan: plan}) |> json_response(201)
+  end
+
+  test "checkout, pay, then entitlements and payments", %{owner: owner, master: master, sub: sub, plans: plans} do
+    params = %{account_id: master.id, plan_kind: "subscription", plan_id: plans["Team Monthly"].id}
+
+    %{"data" => %{"id" => id, "checkout_id" => checkout_id, "status" => "pending"}} =
+      owner |> api() |> post("/api/payments/checkout", params) |> json_response(201)
+
+    Fake.complete(checkout_id)
+    %{"data" => %{"status" => "paid"}} = owner |> api() |> get("/api/payments/#{id}") |> json_response(200)
+
+    %{"data" => %{"subscriptions" => [%{"status" => "active", "plan" => %{"name" => "Team Monthly"}}], "purchases" => []}} =
+      owner |> api() |> get("/api/payments/entitlements", %{account_id: sub.id}) |> json_response(200)
+
+    %{"data" => [%{"id" => ^id}]} = owner |> api() |> get("/api/payments", %{account_id: master.id}) |> json_response(200)
+  end
+end

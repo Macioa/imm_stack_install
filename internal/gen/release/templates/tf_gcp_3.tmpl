@@ -1,0 +1,23 @@
+resource "google_cloud_run_v2_service" "${component.name}" {
+  name     = "${envAppComponent}"
+  location = var.region
+  template {
+    scaling {
+      min_instance_count = 1
+    }
+    containers {
+      image = "\${local.registry}/${component.name}:\${var.image_tag}"
+      ports {
+        container_port = ${CONTAINER_PORT}
+      }
+${env}
+    }
+    vpc_access {
+      network_interfaces {
+        network    = var.network
+        subnetwork = var.subnetwork
+      }
+      egress = "PRIVATE_RANGES_ONLY"
+    }
+  }
+}

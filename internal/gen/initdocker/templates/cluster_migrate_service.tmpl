@@ -1,0 +1,9 @@
+${app}_migrate:
+  image: ${app}/server
+${build}
+  command: mix ecto.migrate --no-compile
+  environment:
+${env}
+  depends_on:
+    ${db}:
+      condition: service_healthy

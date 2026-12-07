@@ -1,0 +1,14 @@
+defmodule ${Repo} do
+  @moduledoc """
+  The Ecto repo for this database: SQLite in dev and test when the project uses SQLite,
+  Postgres otherwise.
+
+  ## Examples
+
+      ${Repo}.all(Post)
+      ${Repo}.insert(%Post{title: "hello"})
+  """
+  use Ecto.Repo,
+    otp_app: :${OtpApp},
+    adapter: ${adapter}
+${scrivener}end

@@ -1,0 +1,9 @@
+      add :name, :string, null: false
+      add :description, :text
+      add :price, :decimal, precision: 12, scale: 2, null: false
+      add :currency, :string, size: 3, null: false, default: "USD"
+      add :coverage, :string, null: false, default: "self"
+      add :active, :boolean, null: false, default: true
+      add :provider_price_ids, :map, null: false, default: %{}
+      add :metadata, :map, null: false, default: %{}
+      add :billing_account_id, references(:billing_accounts, type: :uuid, on_delete: :delete_all)

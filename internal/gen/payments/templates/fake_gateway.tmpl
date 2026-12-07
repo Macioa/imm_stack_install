@@ -1,0 +1,108 @@
+defmodule ${Web}.Payments.Gateway.Fake do
+  @moduledoc """
+  A gateway that charges nothing: checkouts open at a local URL and complete when \`complete/1\`
+  marks them paid. Set it in config/test.exs, or in dev before keys exist:
+
+      config :${BillingApp}, :payments_gateway, ${Web}.Payments.Gateway.Fake
+
+  ## Examples
+
+      {:ok, checkout} = ${Web}.Payments.Gateway.Fake.checkout(%{provider: "fake"})
+      ${Web}.Payments.Gateway.Fake.complete(checkout.id)
+  """
+  @behaviour ${Web}.Payments.Gateway
+
+  @table __MODULE__
+
+  @impl true
+  def providers, do: ["stripe", "paypal", "fake"]
+
+  @impl true
+  def checkout(%{provider: provider} = request) do
+    case provider in providers() do
+      true ->
+        id = "fake_cs_" <> Integer.to_string(System.unique_integer([:positive]))
+        put(id, %{status: "pending", payment_id: nil, subscription_id: nil, request: request})
+        put(:last_request, request)
+        {:ok, %{id: id, url: "https://checkout.invalid/" <> id}}
+
+      false ->
+        {:error, :unknown_provider}
+    end
+  end
+
+  @impl true
+  def fetch_checkout(_provider, id, _tenant) do
+    case get(id) do
+      nil -> {:error, :not_found}
+      checkout -> {:ok, Map.take(checkout, [:status, :payment_id, :subscription_id])}
+    end
+  end
+
+  @impl true
+  def fetch_subscription(_provider, id, _tenant) do
+    case get(id) do
+      nil -> {:error, :not_found}
+      subscription -> {:ok, subscription}
+    end
+  end
+
+  @impl true
+  def cancel_subscription(provider, id, tenant) do
+    with {:ok, subscription} <- fetch_subscription(provider, id, tenant) do
+      canceled = %{subscription | status: "canceled", canceled_at: now()}
+      put(id, canceled)
+      {:ok, canceled}
+    end
+  end
+
+  @impl true
+  def refund(_provider, _payment_id, _tenant), do: :ok
+
+  @doc "Marks a fake checkout paid, as the provider would once the buyer pays; a subscription starts active"
+  def complete(id) do
+    %{request: request} = checkout = get(id)
+    subscription = if request.mode == :subscription, do: start_subscription("fake_sub_" <> id, request)
+    put(id, %{checkout | status: "paid", payment_id: "fake_pi_" <> id, subscription_id: subscription})
+  end
+
+  @doc "Sets a fake subscription's status, as a provider's webhook would report it"
+  def set_subscription_status(id, status), do: put(id, %{get(id) | status: status})
+
+  @doc "The last checkout request sent, for assertions"
+  def last_request, do: get(:last_request)
+
+  defp start_subscription(id, request) do
+    start = now()
+    trial = request.trial_days || 0
+
+    put(id, %{
+      status: if(trial > 0, do: "trialing", else: "active"),
+      current_period_start: start,
+      current_period_end: DateTime.add(start, 30, :day),
+      cancel_at_period_end: false,
+      canceled_at: nil,
+      trial_end: if(trial > 0, do: DateTime.add(start, trial, :day))
+    })
+
+    id
+  end
+
+  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+
+  defp put(id, value), do: :ets.insert(table(), {id, value})
+
+  defp get(id) do
+    case :ets.lookup(table(), id) do
+      [{^id, value}] -> value
+      [] -> nil
+    end
+  end
+
+  defp table do
+    case :ets.whereis(@table) do
+      :undefined -> :ets.new(@table, [:named_table, :public, :set])
+      _ref -> @table
+    end
+  end
+end

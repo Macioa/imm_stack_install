@@ -1,0 +1,1 @@
+    |> validate_inclusion(:interval, ~w(day week month year))\n    |> validate_number(:interval_count, greater_than: 0)\n    |> validate_number(:trial_days, greater_than_or_equal_to: 0)\n

@@ -1,0 +1,48 @@
+/**
+ * The mobile app's root component: the shared request store and socket, and the feature panels.
+ *
+ * @module App
+ * @example
+ * \`\`\`tsx
+ * import App from "./src/App";
+ * registerRootComponent(App);
+ * \`\`\`
+ */
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaView, ScrollView, StyleSheet, Text } from "react-native";
+import { Provider } from "react-redux";
+// Shared with every UI: the socket and the request store live in apps/${AppNameSnake}/lib/typescript
+import { PhoenixSocketProvider, usePhoenixSocket } from "@utils/PhoenixSocketContext";
+import { ${AppNameCamel}Store } from "./store";
+import { Panel } from "./components/Panel";
+
+const Connection = () => {
+  const { connected } = usePhoenixSocket();
+  return <Text style={styles.text}>Socket: {connected ? "connected" : "offline"}</Text>;
+};
+
+// Feature panels go in the ScrollView
+const App = () => (
+  <PhoenixSocketProvider>
+    <Provider store={${AppNameCamel}Store}>
+      <SafeAreaView style={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.heading}>Immutable Stack</Text>
+          <Panel title="Status">
+            <Connection />
+          </Panel>
+        </ScrollView>
+        <StatusBar style="auto" />
+      </SafeAreaView>
+    </Provider>
+  </PhoenixSocketProvider>
+);
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#f2f1ee" },
+  content: { padding: 24, gap: 16, alignItems: "center" },
+  heading: { fontSize: 28, fontWeight: "800", color: "#1b1b1f" },
+  text: { fontSize: 16, color: "#3a3a40" },
+});
+
+export default App;

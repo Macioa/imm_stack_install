@@ -12,16 +12,29 @@ import (
 )
 
 type AppData struct {
-	AppNameCamel string
-	AppNameSnake string
-	AppNameCaps  string
-	AppDir       string
-	LibDir       string
-	UiDirs       []string
-	WebApiDirs   []string
-	WebDir       string
-	UmbrellaDir  string
-	Database     string // "postgres" | "sqlite"
+	AppNameCamel  string
+	AppNameSnake  string
+	AppNameCaps   string
+	AppDir        string
+	LibDir        string
+	TypescriptDir string
+	UiDirs        []string
+	MobileDirs    []string
+	WebApiDirs    []string
+	WebDir        string
+	UmbrellaDir   string
+	DockerDir     string
+	SharedDir     string
+	ComponentsDir string
+	BuildDir      string
+	// The auth API app (<app>_auth, AuthWeb)
+	AuthApp     string
+	AuthAppAtom string
+	AuthRepo    string
+	AuthAppDir  string
+	AuthLibDir  string
+	AuthTestDir string
+	Database    string // "postgres" | "sqlite"
 }
 
 var umbrellaRe = regexp.MustCompile(`defmodule\s+(\w+)\.Umbrella\.MixProject`)
@@ -52,27 +65,62 @@ func FromCamel(camel, umbrella, database string) AppData {
 	if database == "" {
 		database = Database(lib)
 	}
+	docker := filepath.Join(umbrella, "docker")
+	auth := snake + "_auth"
+	authDir := filepath.Join(appDir, auth)
 	return AppData{
-		AppNameCamel: camel,
-		AppNameSnake: snake,
-		AppNameCaps:  strings.ToUpper(snake),
-		AppDir:       appDir,
-		LibDir:       lib,
-		UiDirs:       scan(appDir, isVite),
-		WebApiDirs:   scan(appDir, isWebApi),
-		WebDir:       filepath.Join(appDir, snake+"_web"),
-		UmbrellaDir:  umbrella,
-		Database:     database,
+		TypescriptDir: filepath.Join(lib, "lib", "typescript"),
+		MobileDirs:    scan(appDir, isMobile),
+		DockerDir:     docker,
+		SharedDir:     filepath.Join(docker, "shared"),
+		ComponentsDir: filepath.Join(docker, "components"),
+		BuildDir:      filepath.Join(docker, "build"),
+		AuthApp:       auth,
+		AuthAppAtom:   ":" + auth,
+		AuthRepo:      camel + ".AuthRepo",
+		AuthAppDir:    authDir,
+		AuthLibDir:    filepath.Join(authDir, "lib", auth),
+		AuthTestDir:   filepath.Join(authDir, "test", auth),
+		AppNameCamel:  camel,
+		AppNameSnake:  snake,
+		AppNameCaps:   strings.ToUpper(snake),
+		AppDir:        appDir,
+		LibDir:        lib,
+		UiDirs:        scan(appDir, isVite),
+		WebApiDirs:    scan(appDir, isWebApi),
+		WebDir:        filepath.Join(appDir, snake+"_web"),
+		UmbrellaDir:   umbrella,
+		Database:      database,
 	}
 }
 
-// Database: projects initialized with -sqlite carry ecto_sqlite3 in the core app deps.
+func hasSqlite(file string) bool {
+	raw, _ := os.ReadFile(file)
+	return strings.Contains(string(raw), ":ecto_sqlite3")
+}
+
+// Database: projects initialized with -sqlite carry ecto_sqlite3: in the core app deps, or, once
+// imm_dep_manager holds the packages, in config/config.exs.
 func Database(libDir string) string {
-	raw, _ := os.ReadFile(filepath.Join(libDir, "mix.exs"))
-	if strings.Contains(string(raw), ":ecto_sqlite3") {
+	if hasSqlite(filepath.Join(libDir, "mix.exs")) || hasSqlite(filepath.Join(libDir, "..", "..", "config", "config.exs")) {
 		return "sqlite"
 	}
 	return "postgres"
+}
+
+// AppFolder: a UI's or a mobile app's folder in apps/ (my_app_ui, my_app_driver_mobile).
+func (a AppData) AppFolder(name string) (app, dir string) {
+	app = a.AppNameSnake + "_" + name
+	return app, filepath.Join(a.AppDir, app)
+}
+
+// IsViteProject: a UI is a Vite project.
+func IsViteProject(dir string) bool { return isVite(dir) }
+
+// A mobile (Expo) app: a folder whose app.json holds an expo config.
+func isMobile(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "app.json"))
+	return err == nil && strings.Contains(string(raw), `"expo"`)
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }

@@ -1,0 +1,21 @@
+  alias ${AuthWeb}.Accounts.{Account, User}
+  alias ${Web}.Payments
+  alias ${Web}.Payments.Gateway.Fake
+  alias ${AuthRepo}, as: AuthRepo
+  alias ${Repo}, as: Repo
+
+  setup do
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(AuthRepo)
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+    plans = Payments.Seeds.seed_plans()
+    owner = user()
+    master = account("Master", owner)
+    sub = account("Sub", owner, master)
+    {:ok, owner: owner, master: master, sub: sub, plans: plans}
+  end
+
+  defp user, do: AuthRepo.insert!(%User{email: "payer#{System.unique_integer([:positive])}@example.com"})
+
+  defp account(name, owner, parent \\\\ nil),
+    do: AuthRepo.insert!(%Account{name: name, owner_id: owner.id, parent_account_id: parent && parent.id})
+

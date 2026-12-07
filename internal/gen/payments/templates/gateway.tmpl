@@ -1,0 +1,64 @@
+defmodule ${Web}.Payments.Gateway do
+  @moduledoc """
+  The payment processor billing calls. The default adapter is \`${Web}.Payments.Gateway.MishkaPay\`
+  (Stripe and PayPal through mishka_pay). Write another module with these callbacks and set it:
+
+      config :${BillingApp}, :payments_gateway, MyAdapter
+
+  Answers follow mishka_pay's structs: statuses are strings of MishkaPay.Payment's and
+  MishkaPay.Subscription's statuses.
+
+  ## Examples
+
+      ${Web}.Payments.Gateway.providers()
+      ${Web}.Payments.Gateway.refund("stripe", payment_id, tenant)
+  """
+
+  @typedoc "What a checkout sells: built by ${Web}.Payments from a plan and a payment row"
+  @type checkout_request :: %{
+          provider: String.t(),
+          tenant: String.t(),
+          mode: :payment | :subscription,
+          reference: String.t(),
+          name: String.t(),
+          description: String.t() | nil,
+          amount: Decimal.t(),
+          currency: String.t(),
+          interval: String.t() | nil,
+          interval_count: pos_integer() | nil,
+          trial_days: non_neg_integer() | nil,
+          success_url: String.t(),
+          cancel_url: String.t(),
+          customer_email: String.t() | nil
+        }
+
+  @type checkout :: %{id: String.t(), url: String.t()}
+  @type checkout_status :: %{status: String.t(), payment_id: String.t() | nil, subscription_id: String.t() | nil}
+  @type subscription_status :: %{
+          status: String.t(),
+          current_period_start: DateTime.t() | nil,
+          current_period_end: DateTime.t() | nil,
+          cancel_at_period_end: boolean(),
+          canceled_at: DateTime.t() | nil,
+          trial_end: DateTime.t() | nil
+        }
+
+  @callback providers() :: [String.t()]
+  @callback checkout(checkout_request()) :: {:ok, checkout()} | {:error, term()}
+  @callback fetch_checkout(provider :: String.t(), checkout_id :: String.t(), tenant :: String.t()) ::
+              {:ok, checkout_status()} | {:error, term()}
+  @callback fetch_subscription(provider :: String.t(), subscription_id :: String.t(), tenant :: String.t()) ::
+              {:ok, subscription_status()} | {:error, term()}
+  @callback cancel_subscription(provider :: String.t(), subscription_id :: String.t(), tenant :: String.t()) ::
+              {:ok, subscription_status()} | {:error, term()}
+  @callback refund(provider :: String.t(), payment_id :: String.t(), tenant :: String.t()) :: :ok | {:error, term()}
+
+  def impl, do: Application.get_env(:${BillingApp}, :payments_gateway, ${Web}.Payments.Gateway.MishkaPay)
+
+  def providers, do: impl().providers()
+  def checkout(request), do: impl().checkout(request)
+  def fetch_checkout(provider, id, tenant), do: impl().fetch_checkout(provider, id, tenant)
+  def fetch_subscription(provider, id, tenant), do: impl().fetch_subscription(provider, id, tenant)
+  def cancel_subscription(provider, id, tenant), do: impl().cancel_subscription(provider, id, tenant)
+  def refund(provider, id, tenant), do: impl().refund(provider, id, tenant)
+end

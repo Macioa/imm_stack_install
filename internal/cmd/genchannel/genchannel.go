@@ -3,6 +3,7 @@ package genchannel
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/flags"
@@ -22,6 +23,9 @@ func Run(args []string) error {
 		return err
 	}
 	n := names.FromSingularSnake(pos[0])
+	if err := cmdutil.NameInUse([]string{filepath.Join(app.WebDir, "lib/channels", n.SingleSnake+"_channel.ex")}, "Channel", n.SingleSnake); err != nil {
+		return err
+	}
 	cmdutil.Quick(args, app.AppNameSnake, "gen_channel")
 	logx.Log(1, "GREEN", "\n Generating "+n.SingleSnake+" Channel...\n")
 	err = cmdutil.Command(func() error {

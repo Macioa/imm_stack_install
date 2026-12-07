@@ -1,4 +1,11 @@
 defmodule ${ApiNameCamel}.StatusController do
+  @moduledoc """
+  Reports the cluster: this node, the connected nodes and their count, as JSON.
+
+  ## Examples
+
+      get("/nodes", ${ApiNameCamel}.StatusController, :index)
+  """
   use ${ApiNameCamel}, :controller
 
   def index(conn, _params) do

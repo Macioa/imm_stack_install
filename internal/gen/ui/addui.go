@@ -17,8 +17,8 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/snapshot"
 )
 
-// SentinelUI is the UI name the bundler ran -add_ui with.
-const SentinelUI = "zqxuiname"
+// SentinelUI is the UI the bundler's -add_ui zqxuiname created (every UI name ends in _ui).
+const SentinelUI = "zqxuiname_ui"
 
 // The bundler's sentinel project had one UI, so its added UI took Vite's next port.
 const sentinelVitePort = "server: { port: 5174 }"
@@ -89,6 +89,11 @@ func AddUi(a appdata.AppData, ui string) error {
 		func() (string, error) { return InjectStaticServing(a, ui) },
 		func() (string, error) { return InjectViteSupervisor(a, ui) },
 	)
+	if err != nil {
+		return err
+	}
+	// A UI is releasable like any component
+	_, err = InjectComponentToConfig(a, ui, uiApp(a, ui))
 	if err != nil {
 		return err
 	}

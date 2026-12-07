@@ -1,0 +1,2 @@
+FROM elixir_build AS ${name}_release
+RUN mix release.component ${name} /release

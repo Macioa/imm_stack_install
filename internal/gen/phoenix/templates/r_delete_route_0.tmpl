@@ -9,7 +9,7 @@
           |> render(:show_partial, succeess_count: success_count, fail_count: fail_count, query_data: ${genName}_list)
   
         e ->
-          ${AppNameCamel}Web.FallbackController.call(conn, e)
+          ${WebModule}.FallbackController.call(conn, e)
       end
     end
   

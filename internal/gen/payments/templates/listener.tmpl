@@ -1,0 +1,22 @@
+defmodule ${Web}.Payments.WebhookListener do
+  @moduledoc """
+  Syncs the payments and subscriptions a provider's webhook says changed.
+
+  ## Examples
+
+      ${Web}.Payments.WebhookListener.call(%{event: %{provider: "stripe", object_id: id, payment_id: nil, subscription_id: nil}})
+  """
+  use MishkaInstaller.Event.Hook, event: "mishka_pay:webhook:received"
+
+  @impl true
+  def call(%{event: %{provider: provider} = event} = state) do
+    ids = Enum.reject([event.object_id, event.payment_id, event.subscription_id], &is_nil/1)
+
+    case ${Web}.Payments.sync_provider_ids(provider, ids) do
+      {:ok, _synced} -> {:reply, state}
+      {:error, reason} -> {:reply, %{state | failed: inspect(reason)}}
+    end
+  end
+
+  def call(state), do: {:reply, state}
+end

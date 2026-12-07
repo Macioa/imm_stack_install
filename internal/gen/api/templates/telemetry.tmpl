@@ -1,4 +1,11 @@
 defmodule ${ApiNameCamel}.Telemetry do
+  @moduledoc """
+  Supervises the telemetry poller and lists the Phoenix and VM metrics for the API app.
+
+  ## Examples
+
+      ${ApiNameCamel}.Telemetry.metrics()
+  """
   use Supervisor
   import Telemetry.Metrics
 

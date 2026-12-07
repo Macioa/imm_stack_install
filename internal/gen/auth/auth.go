@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/authui"
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
@@ -116,7 +117,8 @@ func writeAuthDeps(file, content string) error {
 func webAndCoreDeps(a api.ApiAppData) error {
 	webMix := filepath.Join(a.WebDir, "mix.exs")
 	if raw, err := os.ReadFile(webMix); err == nil && !strings.Contains(string(raw), ":phoenix_test_playwright") {
-		web := rep(string(raw), `(\{:bandit, "[^"]*"\})\n`, "", "$1,\n      {:phoenix_test_playwright, \"~> 0.19.0\", only: :test, runtime: false},\n      {:websockex, \"~> 0.4\", only: :test}\n")
+		// ithibati too, without only: (imm_dep_manager declares it for every env): the passkey browser test imports Ithibati.Testing.Passkeys
+		web := rep(string(raw), `(defp deps do\s*\n\s*\[)`, "", "$1\n      {:phoenix_test_playwright, \"~> 0.19.0\", only: :test, runtime: false},\n      {:ithibati, \"~> 0.11\"},\n      {:websockex, \"~> 0.4\", only: :test},")
 		_ = os.WriteFile(webMix, []byte(web), 0o644)
 		fsgen.Track(webMix, "add_auth_mix_dependency")
 	}
@@ -130,47 +132,118 @@ func webAndCoreDeps(a api.ApiAppData) error {
 	return err
 }
 
-// AddAuth ports composite/add_auth.
-func AddAuth(a api.ApiAppData) error {
-	logx.Log(2, "BLUE", "\nGenerating auth API and modules for "+a.Name()+"...")
+// AddDb is composite/add_db's port, set by the add_db package: add_auth gives the auth API its own
+// database (<app>_auth_db holding <App>.AuthRepo). Nil skips the injections add_db makes into
+// existing files; its new files still come from the cached add_auth output.
+var AddDb func(a api.ApiAppData, name string, usedBy []string) error
+
+// PackagesToDepManager is injectors/release inject_packages_to_dep_manager's port, set by the
+// release package. Nil leaves the auth packages in each app's mix.exs.
+var PackagesToDepManager func(a api.ApiAppData) error
+
+// HasAuthApp: the auth app exists once add_auth has ever run.
+func HasAuthApp(a appdata.AppData) bool { return exists(a.AuthAppDir) }
+
+// HasAuthSystem: the auth app and the shared UserMenu exist only once add_auth has run.
+func HasAuthSystem(a api.ApiAppData) bool {
+	return exists(filepath.Join(a.AppDir, a.Name())) && authui.HasAuthUI(a.AppData)
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// addAuthModules: the auth API app, its database and the backend and frontend auth modules.
+func addAuthModules(a api.ApiAppData) error {
+	logx.Log(2, "BLUE", "\nGenerating base API for "+a.Name()+"...")
 	if err := writeFiles(a); err != nil {
 		return err
 	}
 	if err := api.Inject(a); err != nil {
 		return err
 	}
+	if AddDb != nil {
+		if err := AddDb(a, "auth", []string{filepath.Join(a.AppDir, a.Name())}); err != nil {
+			return err
+		}
+	}
+	logx.Log(2, "BLUE", "\nAdding authentication modules...")
+	return nil
+}
+
+// addAuthConfig: auth deps and config, email, the access plug, API tokens and packages.
+func addAuthConfig(a api.ApiAppData) error {
 	logx.Log(2, "BLUE", "\nApplying authentication configuration updates...")
-	if err := uiDependencies(a); err != nil {
-		return err
-	}
-	if err := mixDependency(a); err != nil {
-		return err
-	}
-	// Several of these edit the same config files, so they run in order like the TS's awaits
+	// Several of these edit the same config files, so they run in order
 	steps := []func() error{
+		func() error { return uiDependencies(a) },
+		func() error { return mixDependency(a) },
 		func() error { _, err := testConfig(a); return err },
-		func() error { _, err := applicationSupervisor(a); return err },
 		func() error { return configRoot(a) },
-		func() error { _, err := devConfig(a); return err },
 		func() error { _, err := dockerConfig(a); return err },
-		func() error { _, err := runtimeConfig(a); return err },
-		func() error { _, err := dockerCompose(a); return err },
 		func() error { _, err := customCompiler(a); return err },
 		func() error { _, err := runtimeKeys(a); return err },
+		func() error { _, err := runtimeApiToken(a); return err },
+		func() error { logx.Log(2, "BLUE", "\nAdding email (Swoosh, Mailpit in dev)..."); return nil },
 		func() error { _, err := runtimeEmail(a); return err },
 		func() error { return envEmail(a) },
-		func() error { _, err := composeMailpit(a); return err },
 		func() error { return require2fa(a) },
+		func() error {
+			logx.Log(2, "BLUE", "\nRequiring auth tokens for the web API and sockets...")
+			return nil
+		},
 		func() error { return webApiAuth(a) },
+		func() error { logx.Log(2, "GREEN", "\nAuth enhancements applied successfully."); return nil },
+		func() error {
+			if PackagesToDepManager == nil {
+				return nil
+			}
+			return PackagesToDepManager(a)
+		},
+		func() error { logx.Log(2, "BLUE", "\nAdding sign in to Swagger UI..."); return swaggerAuth(a) },
+		func() error { swaggerUpdate(a); return nil },
 	}
 	for _, s := range steps {
 		if err := s(); err != nil {
 			return err
 		}
 	}
-	logx.Log(2, "BLUE", "\nAdding sign in to every UI...")
-	for _, ui := range a.UiDirs {
-		if err := authui.AddToUI(ui, a.AppData); err != nil {
+	return nil
+}
+
+// uisWithoutAuth: UIs already signed in are left alone with a warning.
+func uisWithoutAuth(uiDirs []string) []string {
+	out := []string{}
+	for _, d := range uiDirs {
+		if authui.UiHasAuth(d) {
+			logx.Log(1, "YELLOW", "\nWarning: "+d+" already has auth; leaving it unchanged.")
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// AddAuth ports composite/add_auth: idempotent, it generates the auth system once, then wires sign in
+// into uiDirs (nil: every UI and mobile app) that lack it.
+func AddAuth(a api.ApiAppData, uiDirs []string) error {
+	if uiDirs == nil {
+		uiDirs = append(append([]string{}, a.UiDirs...), a.MobileDirs...)
+	}
+	if HasAuthSystem(a) {
+		logx.Log(1, "YELLOW", "\nAuth system already generated; skipping shared frontend and backend code.")
+	} else {
+		if err := addAuthModules(a); err != nil {
+			return err
+		}
+		if err := addAuthConfig(a); err != nil {
+			return err
+		}
+	}
+	targets := uisWithoutAuth(uiDirs)
+	if len(targets) > 0 {
+		logx.Log(2, "BLUE", fmt.Sprintf("\nAdding sign in to %d UI(s)...", len(targets)))
+	}
+	for _, ui := range targets {
+		if err := authui.AddToUI(ui, a.AppData, a.ApiPort); err != nil {
 			return err
 		}
 	}

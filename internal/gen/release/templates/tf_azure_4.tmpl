@@ -1,0 +1,41 @@
+resource "azurerm_container_app" "${component.name}" {
+  name                         = "${envComponent}"
+  container_app_environment_id = azurerm_container_app_environment.app.id
+  resource_group_name          = azurerm_resource_group.app.name
+  revision_mode                = "Single"
+  secret {
+    name  = "registry-password"
+    value = azurerm_container_registry.app.admin_password
+  }
+  registry {
+    server               = azurerm_container_registry.app.login_server
+    username             = azurerm_container_registry.app.admin_username
+    password_secret_name = "registry-password"
+  }
+  template {
+    min_replicas = 1
+    container {
+      name   = "${componentCloud}"
+      image  = "\${azurerm_container_registry.app.login_server}/${component.name}:\${var.image_tag}"
+      cpu    = 0.5
+      memory = "1Gi"
+${env}
+    }
+  }
+  ingress {
+    external_enabled = true
+    target_port      = ${CONTAINER_PORT}
+    dynamic "ip_security_restriction" {
+      for_each = var.ingress_cidrs
+      content {
+        name             = "allow-\${ip_security_restriction.key}"
+        action           = "Allow"
+        ip_address_range = ip_security_restriction.value
+      }
+    }
+    traffic_weight {
+      percentage      = 100
+      latest_revision = true
+    }
+  }
+}

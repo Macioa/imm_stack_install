@@ -1,0 +1,13 @@
+${app}_${node}:
+  image: ${app}/server
+  pull_policy: never
+  hostname: ${node}
+  restart: unless-stopped
+  command: elixir --sname app --cookie \${CLUSTER_COOKIE:-${DEFAULT_COOKIE}} -S mix phx.server --no-compile --no-deps-check
+  environment:
+${env}
+  ports:
+${ports}
+  depends_on:
+    ${app}_migrate:
+      condition: service_completed_successfully

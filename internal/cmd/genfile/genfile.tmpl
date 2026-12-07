@@ -48,11 +48,16 @@ interface TsType extends GenType<{
 */
 const Immutable: ImmutableGenerator = {
   name: "${genName}",
-  ui_path: "${defaultUiPath}",
+  // Where the code goes. Leave a value empty for its default.
+  api: "", // web API from add_api (default: web, the main web app)
+  db: "", // database from add_db (default: the main database)
+  ui: [], // UI or mobile app names whose store gets the reducer (default: every UI and mobile app)
   generate: {
     // BACK END
     http_controller: {
       name: "${singleUpperCamel}Controller",
+      // Access tag or group names required by every route (any one grants access). Needs add_auth.
+      auth_tags: [],
       routes: [
         "routed_index(conn, entity_queries, page_queries) when entity_queries == %{}",
         "routed_index(conn, entity_queries, page_queries) when entity_queries != %{}",
@@ -204,7 +209,9 @@ type GenType<T extends AllowedTypes> = T;
 
 interface ImmutableGenerator {
   name: string;
-  ui_path: string;
+  api?: string;
+  db?: string;
+  ui?: string[];
   generate: {
     requests?: ImmutableRequests;
     stateSlice?: ImmutableStateSlice;
@@ -224,6 +231,7 @@ interface ImmutableGenerator {
 interface ImmutableController {
   name: string;
   routes: string[];
+  auth_tags?: string[];
 }
 
 interface ImmutableContext {

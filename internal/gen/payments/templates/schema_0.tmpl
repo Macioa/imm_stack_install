@@ -1,0 +1,15 @@
+defmodule ${Web}.Payments.${name} do
+  @moduledoc """
+  ${doc}
+
+  ## Examples
+
+      ${Web}.Payments.${name}.changeset(%${Web}.Payments.${name}{}, attrs)
+  """
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  alias ${Web}.Payments
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id

@@ -1,0 +1,7 @@
+${header}
+
+${releaseStage}
+
+FROM elixir_runtime AS ${component.name}
+COPY --from=${component.name}_release /release ./
+CMD ["bin/${component.name}", "start"]

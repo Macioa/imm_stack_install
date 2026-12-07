@@ -1,4 +1,12 @@
 defmodule ${ApiNameCamel}.PageController do
+  @moduledoc """
+  Serves a UI's built index.html from priv/static, or redirects to the UI's own server when it
+  runs apart from this release.
+
+  ## Examples
+
+      get("/", ${ApiNameCamel}.PageController, :index)
+  """
   use ${ApiNameCamel}, :controller
   
   # API apps have no UI, so the root reports the app and its status

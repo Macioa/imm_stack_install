@@ -1,16 +1,23 @@
 
-defmodule ${AppNameCamel}Web.${name} do
-use ${AppNameCamel}Web, :controller
-plug ${AppNameCamel}.Plugs.ListAsJSON
-plug ${AppNameCamel}.Plugs.ValidateBinaryId, fallback: ${AppNameCamel}Web.FallbackController
+defmodule ${WebModule}.${name} do
+@moduledoc """
+JSON endpoints for ${pluralSnake}: index, create, show, update and delete, one or many.
 
+## Examples
+
+    GET /api/${genName}
+    POST /api/${genName}
+"""
+use ${WebModule}, :controller
+plug ${AppNameCamel}.Plugs.ListAsJSON
+plug ${AppNameCamel}.Plugs.ValidateBinaryId, fallback: ${WebModule}.FallbackController
+${authPlug}
 alias ${AppNameCamel}.Utils.Paginate
-alias ${AppNameCamel}.Utils.MapUtil
 
 alias ${AppNameCamel}.${contextName}
 alias ${AppNameCamel}.${camelName}
 
-action_fallback ${AppNameCamel}Web.FallbackController
+action_fallback ${WebModule}.FallbackController
 
 def index(conn, params) do
     {entity_queries, page_queries} = Paginate.split_page_opts(params)

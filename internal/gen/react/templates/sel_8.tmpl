@@ -1,6 +1,6 @@
 it("select${singleUpperCamel}s", () => {
-  const ${singleLowerCamel}s = [${singleUpperCamel}Factory(), ${singleUpperCamel}Factory()];
-  const state = ${singleLowerCamel}Slice.reducer(initial${singleUpperCamel}StoreStateState, set${singleUpperCamel}s(${singleLowerCamel}s));
-  const selected${singleUpperCamel}s = select${singleUpperCamel}s({ ${singleUpperCamel}Store: state });
+  const ${singleLowerCamel}s = [${singleUpperCamel}Factory(), ${singleUpperCamel}Factory()],
+    state = ${singleLowerCamel}Slice.reducer(initial${singleUpperCamel}StoreStateState, set${singleUpperCamel}s(${singleLowerCamel}s)),
+    selected${singleUpperCamel}s = select${singleUpperCamel}s({ ${singleUpperCamel}Store: state });
   expect(selected${singleUpperCamel}s).toEqual(${singleLowerCamel}s);
 });

@@ -1,13 +1,19 @@
 
 defmodule ${AppNameCamel}.${camelName} do
   @moduledoc """
-  The ${camelName} context.
+  The ${camelName} context: create, get, list, update and delete ${genPluralSnake}, one or many.
+
+  ## Examples
+
+      ${AppNameCamel}.${camelName}.create_${genName}(%{})
+      ${AppNameCamel}.${camelName}.list_${genPluralSnake}(%{"page" => 1})
+      ${AppNameCamel}.${camelName}.get_${genName}(id)
   """
 
   import Ecto.Query, warn: false
 
   alias Ecto.Multi
-  alias ${AppNameCamel}.Repo
+  ${repoAlias}
   alias ${AppNameCamel}.Utils.DynamicQuery
   alias ${AppNameCamel}.Utils.Paginate
   alias ${AppNameCamel}.Utils.Chunk

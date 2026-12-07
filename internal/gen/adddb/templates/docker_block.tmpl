@@ -1,0 +1,10 @@
+
+# ${Name} database (immutable -add_db)
+${key}
+  username: "postgres",
+  password: "postgres",
+  hostname: "${AppNameSnake}_db",
+  database: "${OtpApp}",
+  stacktrace: true,
+  show_sensitive_data_on_connection_error: true,
+  pool_size: 10

@@ -1,0 +1,7 @@
+${header}
+
+${release}
+
+FROM node_runtime AS ${name}
+COPY --from=${name}_release /release ./
+CMD ["sh", "bin/${name}"]

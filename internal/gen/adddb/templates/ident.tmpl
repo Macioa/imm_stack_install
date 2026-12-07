@@ -1,0 +1,5 @@
+  # Table names go into the SQL, so only plain identifiers
+  def ident!(table) do
+    table = to_string(table)
+    if Regex.match?(~r/^[a-z_][a-z0-9_]*$/, table), do: table, else: raise(ArgumentError, "invalid table name: #{inspect(table)}")
+  end

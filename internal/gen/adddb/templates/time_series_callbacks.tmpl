@@ -1,0 +1,6 @@
+  @type row :: %{required(:time) => DateTime.t(), optional(:value) => number(), optional(:metadata) => map()}
+  @type bucket :: %{bucket: DateTime.t(), count: non_neg_integer(), avg: float() | nil}
+
+  @callback create_table(repo :: module(), table :: String.t()) :: :ok
+  @callback insert_all(repo :: module(), table :: String.t(), rows :: [row()]) :: non_neg_integer()
+  @callback bucket(repo :: module(), table :: String.t(), interval :: String.t(), from :: DateTime.t(), to :: DateTime.t()) :: [bucket()]

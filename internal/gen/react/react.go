@@ -3,6 +3,7 @@ package react
 
 import (
 	"embed"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -206,7 +207,7 @@ func GenEntityStore(g genfile.Generator, types genfile.Types) error {
 	})
 	generic := mark.Mark(render("generic_app_state", v), sc, "GENERIC_APPSTATE", "TS")
 
-	content := "\nimport { createSlice } from \"@reduxjs/toolkit\";\nimport type { PayloadAction } from \"@reduxjs/toolkit\";\n" +
+	content := render("store_doc", v) + "import { createSlice } from \"@reduxjs/toolkit\";\nimport type { PayloadAction } from \"@reduxjs/toolkit\";\n" +
 		when(gen.Factory, `import Lorem from "../utils/lorem";`) + "\n\n" +
 		when(gen.TsType != "", "\n"+typeDef+"\n") + "\n" +
 		when(gen.AppState != "", "\n"+state+"\n") + "\n" +
@@ -277,12 +278,32 @@ func GenEntityRequests(g genfile.Generator) (string, error) {
 // GenEntityApiResponse ports gen_entity_api_response.ts.
 func GenEntityApiResponse(g genfile.Generator) (string, error) {
 	sc := g.Name.SingleUpperCamel
-	content := mark.Mark(render("api_response", nameVars(g)), sc, "API_RESPONSE", "TS")
+	v := nameVars(g)
+	content := render("api_response_doc", v) + mark.Mark(render("api_response", v), sc, "API_RESPONSE", "TS")
 	return fsgen.Generate(filepath.Join(g.App.LibDir, "lib/typescript/requests"), sc+"Response.tsx", content, "gen_entity_api_response")
 }
 
-// AddReducerToGlobal ports add_reducer_to_global.ts: wires the reducer into the store once.
+// AddReducerToGlobal ports add_reducer_to_global.ts: the genfile's ui (default: every UI and
+// mobile app) gets the reducer wired into its store once; apps without a store are skipped.
 func AddReducerToGlobal(g genfile.Generator) (string, error) {
+	out := []string{}
+	for _, dir := range g.Target.StoreDirs {
+		file, err := addReducerToStore(g, dir)
+		if err != nil {
+			return strings.Join(out, "\n"), err
+		}
+		if file != "" {
+			out = append(out, file)
+		}
+	}
+	return strings.Join(out, "\n"), nil
+}
+
+func addReducerToStore(g genfile.Generator, uiDir string) (string, error) {
+	file := filepath.Join(uiDir, "src/store/index.tsx")
+	if _, err := os.Stat(file); err != nil {
+		return "", nil
+	}
 	sc, appstate := g.Name.SingleUpperCamel, g.Generate.AppState
 	additions := []struct{ pattern, add string }{
 		{`import\s.*`, "\nimport type { " + appstate + " } from '@state/" + sc + "';\nimport { " + sc + "Reducer } from '@state/" + sc + "';"},
@@ -290,7 +311,7 @@ func AddReducerToGlobal(g genfile.Generator) (string, error) {
 		{`type\s+[A-Za-z0-9_]+State\s+\=\s+\{`, "\n  " + sc + "Store: " + appstate + ";"},
 	}
 	wired := regexp.MustCompile(`\b` + regexp.QuoteMeta(sc) + `Store:`)
-	return fsgen.Inject(filepath.Join(g.UiPath, "src/store/index.tsx"), []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(content string) string {
+	return fsgen.Inject(file, []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(content string) string {
 		if wired.MatchString(content) {
 			return content
 		}

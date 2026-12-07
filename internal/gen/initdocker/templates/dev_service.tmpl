@@ -1,0 +1,15 @@
+${app}_dev:
+${build}
+  profiles: [tools]
+  working_dir: /app
+  volumes:
+    - ../:/app:cached
+    - dev_build:/app/_build
+  environment:
+${env}
+  ports:
+    - "5173-5183:5173-5183"
+  depends_on:
+    - ${db}
+  tty: true
+  stdin_open: true

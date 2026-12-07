@@ -1,0 +1,19 @@
+defmodule ${camel}.${module} do
+  @moduledoc """
+${doc}
+
+  Calls go to the adapter set in \`config :${app}, ${camel}.${module}, adapter: ...\`
+  (${camel}.${module}.Postgres by default), on the repo set there or passed as \`repo:\`.
+  Another store needs only another module with these callbacks.
+  """
+
+${callbacks}
+
+${calls}
+
+  defp config, do: Application.get_env(:${app}, __MODULE__, [])
+  defp adapter(opts), do: opts[:adapter] || config()[:adapter] || ${camel}.${module}.Postgres
+
+  defp repo(opts),
+    do: opts[:repo] || config()[:repo] || raise("No repo for ${camel}.${module}: pass repo: or set config :${app}, ${camel}.${module}, repo:")
+end

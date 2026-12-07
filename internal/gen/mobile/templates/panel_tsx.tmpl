@@ -1,0 +1,27 @@
+/**
+ * A feature panel built from React Native primitives, so it renders on Android, iOS and the web.
+ *
+ * @module components/Panel
+ * @example
+ * \`\`\`tsx
+ * import { Panel } from "./components/Panel";
+ * <Panel title="Status">Connected</Panel>;
+ * \`\`\`
+ */
+import type { ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
+
+// A feature panel: React Native primitives, so it renders on Android, iOS and (react-native-web) the web
+const Panel = ({ title, children }: { title: string; children?: ReactNode }) => (
+  <View style={styles.panel}>
+    <Text style={styles.title}>{title}</Text>
+    {children}
+  </View>
+);
+
+const styles = StyleSheet.create({
+  panel: { width: "100%", padding: 16, borderRadius: 12, backgroundColor: "#ffffff", gap: 8 },
+  title: { fontSize: 18, fontWeight: "700", color: "#1b1b1f" },
+});
+
+export { Panel };

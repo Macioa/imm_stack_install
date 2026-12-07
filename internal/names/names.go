@@ -76,3 +76,9 @@ var projectSep = regexp.MustCompile(`[\s-]`)
 func ProjectName(arg string) string {
 	return projectStrip.ReplaceAllString(projectSep.ReplaceAllString(strings.ToLower(arg), "_"), "")
 }
+
+// ToCAPS: a snake name in capitals as typed, not singularized: auth_db -> AUTH_DB.
+func ToCAPS(snake string) string { return strings.ToUpper(snake) }
+
+// ToCleanSnake: a user-typed name as snake case (lower case, spaces and dashes to _, anything else dropped).
+func ToCleanSnake(raw string) string { return ProjectName(raw) }

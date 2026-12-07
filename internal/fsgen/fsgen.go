@@ -310,3 +310,24 @@ func Track(file, caller string) {
 	history.File(file, caller)
 	queue(file)
 }
+
+// GenerateOnce writes the file only when it is not there yet, so a rerun keeps what the user changed.
+// It returns "" when the file already exists.
+func GenerateOnce(dir, filename, content, caller string) (string, error) {
+	if _, err := os.Stat(filepath.Join(dir, filename)); err == nil {
+		return "", nil
+	}
+	return Generate(dir, filename, content, caller)
+}
+
+// InjectOnce applies the injections only once: a file that already holds marker is left as it is.
+func InjectOnce(file, marker string, injections []Injection, o InjectOpts) (string, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(string(raw), marker) {
+		return file, nil
+	}
+	return Inject(file, injections, o)
+}

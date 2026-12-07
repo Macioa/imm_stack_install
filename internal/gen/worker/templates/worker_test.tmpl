@@ -1,0 +1,11 @@
+defmodule ${module}Test do
+  use ExUnit.Case, async: true
+
+  test "runs a message" do
+    assert :ok = ${module}.perform(%ImmQueue.Message{payload: %{"key" => "value"}})
+  end
+
+  test "names its queue" do
+    assert ${module}.queue() == {ImmQueue, "${queue}"}
+  end
+end

@@ -1,0 +1,7 @@
+${header}
+
+${releaseStage}
+
+FROM node_runtime AS ${component.name}
+COPY --from=${component.name}_release /release ./
+CMD ["sh", "bin/${component.name}"]

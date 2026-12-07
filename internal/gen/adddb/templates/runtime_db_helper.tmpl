@@ -1,0 +1,13 @@
+# Databases: DATABASE_<OPTION> is shared by every database, <NAME>_DATABASE_<OPTION> overrides
+# it for one (e.g. DATABASE_HOST, AUTH_DATABASE_HOST). A value in connections/databases.exs, or
+# pulled from Infisical, wins over the env var. Only releases that hold a repo configure it.
+db = fn prefix ->
+  ImmReleaseManager.Db.config(
+    prefix,
+    [
+      skip: if(config_env() == :test, do: [:pool_size], else: []),
+      required: if(config_env() == :prod, do: [:hostname], else: [])
+    ],
+    Map.merge(System.get_env(), connection_env)
+  )
+end

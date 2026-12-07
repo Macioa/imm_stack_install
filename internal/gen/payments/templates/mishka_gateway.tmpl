@@ -1,0 +1,98 @@
+defmodule ${Web}.Payments.Gateway.MishkaPay do
+  @moduledoc """
+  Gateway adapter over mishka_pay. Keys come from \`${Web}.Payments.Keys\` for each tenant (the
+  master account); mishka_pay adds providers beyond Stripe and PayPal as its own plugins.
+
+  ## Examples
+
+      ${Web}.Payments.Gateway.MishkaPay.providers()
+      ${Web}.Payments.Gateway.MishkaPay.fetch_checkout("stripe", checkout_id, tenant)
+  """
+  @behaviour ${Web}.Payments.Gateway
+
+  @impl true
+  def providers, do: MishkaPay.Application.plugins() |> Enum.map(&provider_id/1)
+
+  defp provider_id(MishkaPay.Providers.Stripe), do: "stripe"
+  defp provider_id(MishkaPay.Providers.PayPal), do: "paypal"
+  defp provider_id(module), do: module |> Module.split() |> List.last() |> Macro.underscore()
+
+  @impl true
+  def checkout(%{mode: mode} = request) do
+    case request |> checkout_attrs(mode) |> MishkaPay.checkout() do
+      {:ok, checkout} -> {:ok, %{id: checkout.id, url: checkout.url}}
+      error -> error
+    end
+  end
+
+  defp checkout_attrs(request, :subscription),
+    do:
+      request
+      |> checkout_attrs(:payment)
+      |> Map.merge(%{mode: :subscription, trial_days: positive(request.trial_days)})
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
+      |> update_in([:items, Access.at(0)], &Map.merge(&1, interval_item(request)))
+
+  defp checkout_attrs(request, :payment) do
+    %{
+      provider: request.provider,
+      tenant: request.tenant,
+      reference: request.reference,
+      success_url: request.success_url,
+      cancel_url: request.cancel_url,
+      customer: customer(request.customer_email),
+      items: [%{name: request.name, amount: %{amount: Decimal.to_string(request.amount), currency: request.currency}}]
+    }
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  defp interval_item(%{interval: interval, interval_count: count}),
+    do: %{interval: String.to_existing_atom(interval), interval_count: count || 1}
+
+  defp customer(nil), do: nil
+  defp customer(email), do: %{email: email}
+
+  defp positive(days) when is_integer(days) and days > 0, do: days
+  defp positive(_days), do: nil
+
+  @impl true
+  def fetch_checkout(provider, id, tenant) do
+    with {:ok, checkout} <- MishkaPay.fetch_checkout(provider, id, tenant) do
+      {:ok, %{status: checkout_status(checkout.status), payment_id: checkout.payment_id, subscription_id: checkout.subscription_id}}
+    end
+  end
+
+  # A completed checkout has been paid; whether the money settled is the payment's own status
+  defp checkout_status(:complete), do: "paid"
+  defp checkout_status(:expired), do: "canceled"
+  defp checkout_status(_open), do: "pending"
+
+  @impl true
+  def fetch_subscription(provider, id, tenant) do
+    with {:ok, subscription} <- MishkaPay.fetch_subscription(provider, id, tenant), do: {:ok, subscription_status(subscription)}
+  end
+
+  @impl true
+  def cancel_subscription(provider, id, tenant) do
+    with {:ok, subscription} <- MishkaPay.cancel_subscription(provider, id, tenant), do: {:ok, subscription_status(subscription)}
+  end
+
+  defp subscription_status(subscription) do
+    %{
+      status: Atom.to_string(subscription.status),
+      current_period_start: subscription.current_period_start,
+      current_period_end: subscription.current_period_end,
+      cancel_at_period_end: subscription.cancel_at_period_end || false,
+      canceled_at: subscription.canceled_at,
+      trial_end: subscription.trial_end
+    }
+  end
+
+  @impl true
+  def refund(provider, payment_id, tenant) do
+    case MishkaPay.refund(%{provider: provider, payment_id: payment_id, tenant: tenant}) do
+      {:ok, _refund} -> :ok
+      error -> error
+    end
+  end
+end

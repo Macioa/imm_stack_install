@@ -1,0 +1,9 @@
+    execute """
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = '${extension}') THEN
+        CREATE EXTENSION IF NOT EXISTS ${extension};${raiseUnlessOptionalTimescaleFallsBackToDateBin}
+      END IF;
+    END
+    $$;
+    """

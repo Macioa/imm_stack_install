@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/dlclark/regexp2"
@@ -15,8 +16,9 @@ import (
 )
 
 type Controller struct {
-	Name   string   `json:"name"`
-	Routes []string `json:"routes"`
+	Name     string   `json:"name"`
+	Routes   []string `json:"routes"`
+	AuthTags []string `json:"auth_tags"`
 }
 
 type Context struct {
@@ -52,10 +54,29 @@ type Generate struct {
 // Generator is ImmutableGenerator: the parsed genfile plus names and AppData.
 type Generator struct {
 	RawName  string          `json:"name"`
-	UiPath   string          `json:"ui_path"`
+	Api      string          `json:"api"`
+	Db       string          `json:"db"`
+	Ui       StringList      `json:"ui"`
+	UiPath   string          `json:"ui_path"` // legacy: one UI dir
 	Generate Generate        `json:"generate"`
 	Name     names.Names     `json:"-"`
 	App      appdata.AppData `json:"-"`
+	Target   Target          `json:"-"`
+}
+
+// StringList is ui: a string or a list of strings.
+type StringList []string
+
+func (l *StringList) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := json.Unmarshal(b, &one); err == nil {
+		*l = StringList{one}
+		return nil
+	}
+	var many []string
+	err := json.Unmarshal(b, &many)
+	*l = many
+	return err
 }
 
 // Read ports readGenFile.
@@ -72,8 +93,8 @@ func Read(path string, app appdata.AppData) (Generator, Types, error) {
 	}
 	g.Name = names.FromSingularSnake(g.RawName)
 	g.App = app
-	if g.UiPath == "" && len(app.UiDirs) > 0 {
-		g.UiPath = app.UiDirs[0]
+	if g.Target, err = GenTarget(app, g.Api, g.Db, g.Ui, g.UiPath); err != nil {
+		return g, nil, err
 	}
 	return g, ReadAllTypes(content, dict), nil
 }
@@ -85,7 +106,7 @@ type op struct {
 
 // The getGenerator pipeline, turning the TS object literal into JSON.
 var ops = []op{
-	{pattern: `^\s{0,100}(\w+):`, flags: "gm", repl: "Q_HLD$1Q_HLD:"},
+	{pattern: `^([ \t]{0,100})(\w+):`, flags: "gm", repl: "$1Q_HLD$2Q_HLD:"},
 	{pattern: `^\s{0,999}\/\/.*\n`, flags: "g", repl: ""},
 	{pattern: `\/\/.*(?=\n)`, flags: "g", repl: ""},
 	{pattern: `,(?=[\s\n]+[\}\]])`, flags: "gs", repl: ""},
@@ -127,9 +148,15 @@ func apply(s string, o op) string {
 	return fsgen.JSReplace(re, o.flags, s, o.repl)
 }
 
+var plainList = regexp.MustCompile(`^"[^"]*"(\s*,\s*"[^"]*")+$`)
+
 // escapeInner escapes double quotes inside a quoted string that opens and closes with the same quote.
 func escapeInner(m regexp2.Match) string {
 	g := func(i int) string { return m.GroupByNumber(i).String() }
+	// A list of plain strings on one line ("a", "b") has no quotes inside a string
+	if plainList.MatchString(m.String()) {
+		return m.String()
+	}
 	inner := g(3)
 	if g(1) == g(5) {
 		inner = strings.ReplaceAll(inner, `"`, `\"`)

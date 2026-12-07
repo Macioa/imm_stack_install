@@ -1,0 +1,18 @@
+defmodule ${OtpAppCamel}.Application do
+  @moduledoc """
+  Starts the database app's repo. Apps that use this database depend on its app, so it starts
+  first.
+
+  ## Examples
+
+      # Started by OTP from the database app's mix.exs
+      Supervisor.which_children(${OtpAppCamel}.Supervisor)
+  """
+  use Application
+
+  # Starts ${Repo}. Apps that use this database depend on :${OtpApp}, so it starts first,
+  # and a release holds it only when one of its components does.
+  @impl true
+  def start(_type, _args),
+    do: Supervisor.start_link([${Repo}], strategy: :one_for_one, name: ${OtpAppCamel}.Supervisor)
+end

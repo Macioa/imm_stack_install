@@ -1,0 +1,42 @@
+${header}
+  @statuses ${PAYMENT_STATUSES}
+
+  schema "payments" do
+    field :user_id, :binary_id
+    field :provider, :string
+    field :status, :string, default: "pending"
+    field :amount, :decimal
+    field :currency, :string
+    field :checkout_id, :string
+    field :checkout_url, :string
+    field :provider_payment_id, :string
+    field :paid_at, :utc_datetime
+    belongs_to :billing_account, Payments.BillingAccount
+    belongs_to :subscription, Payments.Subscription
+    belongs_to :purchase, Payments.Purchase
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def statuses, do: @statuses
+
+  def changeset(payment, attrs) do
+    payment
+    |> cast(attrs, [:user_id, :provider, :status, :amount, :currency, :checkout_id, :checkout_url, :provider_payment_id, :paid_at, :billing_account_id, :subscription_id, :purchase_id])
+    |> validate_required([:provider, :status, :amount, :currency, :billing_account_id])
+    |> validate_inclusion(:status, @statuses)
+    |> validate_one_owner()
+    |> assoc_constraint(:billing_account)
+    |> assoc_constraint(:subscription)
+    |> assoc_constraint(:purchase)
+  end
+
+  # A payment pays for exactly one subscription or one purchase
+  defp validate_one_owner(changeset) do
+    case {get_field(changeset, :subscription_id), get_field(changeset, :purchase_id)} do
+      {nil, nil} -> add_error(changeset, :subscription_id, "or purchase_id is required")
+      {sub, purchase} when is_binary(sub) and is_binary(purchase) -> add_error(changeset, :purchase_id, "cannot be set with subscription_id")
+      _one -> changeset
+    end
+  end
+end

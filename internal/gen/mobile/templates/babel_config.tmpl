@@ -1,0 +1,5 @@
+// The shared lib/typescript code reads import.meta.env (Vite). Here it reads the EXPO_PUBLIC_ variables.
+module.exports = (api) => {
+  api.cache(true);
+  return { presets: ["babel-preset-expo"], plugins: ["./babel_import_meta_env"] };
+};

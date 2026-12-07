@@ -1,0 +1,53 @@
+defmodule ${Web}.Payments.Keys do
+  @moduledoc """
+  Payment keys per provider and tenant (a master account id). Every tenant shares the project's
+  keys, resolved at boot into \`config :${BillingApp}, :payments\` from
+  config/<env>/external_service_keys/payments.exs, Infisical, or env vars (STRIPE_SECRET_KEY,
+  PAYPAL_CLIENT_ID...). Answer per tenant here to give each master account its own.
+  A provider whose secret is blank answers nil, so mishka_pay reports MissingCredentials.
+
+  ## Examples
+
+      ${Web}.Payments.Keys.credentials("stripe", tenant)
+  """
+  use MishkaPay.Credentials
+
+  @impl MishkaPay.Credentials
+  def credentials("stripe", _tenant) do
+    stripe = group(:stripe)
+
+    keys(%{
+      secret_key: stripe[:secret_key],
+      publishable_key: stripe[:publishable_key],
+      webhook_secret: stripe[:webhook_secret],
+      mode: mode(stripe[:secret_key])
+    })
+  end
+
+  def credentials("paypal", _tenant) do
+    paypal = group(:paypal)
+
+    keys(%{
+      secret_key: paypal[:secret],
+      publishable_key: paypal[:client_id],
+      webhook_secret: paypal[:webhook_id],
+      mode: if(paypal[:live] == "true", do: :live, else: :test)
+    })
+  end
+
+  def credentials(_provider, _tenant), do: nil
+
+  defp group(name) do
+    :${BillingApp}
+    |> Application.get_env(:payments, [])
+    |> Keyword.get(name, [])
+    |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
+  end
+
+  defp keys(%{secret_key: nil}), do: nil
+  defp keys(keys), do: Map.reject(keys, fn {_key, value} -> is_nil(value) end)
+
+  defp mode("sk_live_" <> _rest), do: :live
+  defp mode("rk_live_" <> _rest), do: :live
+  defp mode(_key), do: :test
+end

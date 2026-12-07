@@ -1,0 +1,8 @@
+import Config
+
+# ${title} connection settings for the ${env} environment.
+#
+# A value written here always wins. A blank value is filled from Infisical on start, as
+# <GROUP>_<KEY> (e.g. cluster: [hosts: ""] -> CLUSTER_HOSTS), then from the environment
+# variable of the same name, then from the built-in default. Pulled values stay in memory.
+# mix infisical.add_local_keys pushes the values written here. Never commit real passwords.

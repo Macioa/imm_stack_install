@@ -34,8 +34,13 @@ var (
 // InjectFormatter ports inject_ui_to_custom_formatter.
 func InjectFormatter(a appdata.AppData, ui string) (string, error) {
 	app := uiApp(a, ui)
+	file := filepath.Join(a.LibDir, "lib/mix/tasks/custom_formatter.ex")
 	logx.Log(2, "BLUE", "\nAdding "+app+" to custom formatter...")
-	return fsgen.Inject(filepath.Join(a.LibDir, "lib/mix/tasks/custom_formatter.ex"), []fsgen.Injection{
+	// Projects made before mix format moved into mix.exs list their UIs here; newer ones find them on disk
+	if _, err := os.Stat(file); err != nil {
+		return "", nil
+	}
+	return fsgen.Inject(file, []fsgen.Injection{
 		{Kind: fsgen.Replace, Pattern: containsRe, Content: `$1 String.contains?(path, "apps/` + app + `") ||`},
 		{Kind: fsgen.Replace, Fn: func(c string) string {
 			m := replaceRe.FindStringSubmatch(c)
@@ -54,14 +59,43 @@ func InjectFormatter(a appdata.AppData, ui string) (string, error) {
 	}, fsgen.InjectOpts{Caller: "inject_ui_to_custom_formatter"})
 }
 
+// serveUiMarker, uiAction and serveUi port gen_page_handler's helpers.
+const serveUiMarker = "  # The UI's build in priv/static"
+
+func uiAction(action, ui string) string {
+	return "  def " + action + "(conn, _params), do: serve_ui(conn, \"" + ui + "\")\n"
+}
+
+func serveUi(appSnake string) string {
+	return serveUiMarker + ` when this release holds it. A web release without UIs (each
+  # UI its own server) redirects to the UI's server when <UI>_URL is set, or answers 404.
+  defp serve_ui(conn, ui) do
+    path = Path.join([:code.priv_dir(:` + appSnake + `_web), "static", ui, "index.html"])
+
+    cond do
+      File.regular?(path) -> conn |> put_resp_content_type("text/html") |> send_file(200, path)
+      url = System.get_env("#{String.upcase(ui)}_URL") -> redirect(conn, external: url)
+      true -> send_resp(conn, 404, "#{ui} is not served by this release")
+    end
+  end
+`
+}
+
+// pageControllerInjection: next to index when the controller has serve_ui; an older controller
+// gets the action and serve_ui before its last end.
+func pageControllerInjection(file string, a appdata.AppData, ui string) fsgen.Injection {
+	raw, _ := os.ReadFile(file)
+	if strings.Contains(string(raw), serveUiMarker) {
+		return fsgen.Injection{Kind: fsgen.Before, Pattern: `\n  # The UI's build in priv\/static`, Content: uiAction(ui, ui)}
+	}
+	return fsgen.Injection{Kind: fsgen.Before, Pattern: `^end\s*$(?![\s\S]*^end\s*$)`, Flags: "m", Content: uiAction(ui, ui) + "\n" + serveUi(a.AppNameSnake)}
+}
+
 // InjectPageController ports inject_ui_to_page_controller_add_ui.
 func InjectPageController(a appdata.AppData, ui string) (string, error) {
 	logx.Log(2, "BLUE", "\nAdding "+uiApp(a, ui)+" route to page controller (add_ui process)...")
-	content := "  def " + ui + "(conn, _params) do\n    # Serve the static index.html file from " + ui + " directory\n    conn\n    |> put_resp_content_type(\"text/html\")\n" +
-		"    |> send_file(200, Path.join([:code.priv_dir(:" + a.AppNameSnake + "_web), \"static\", \"" + ui + "\", \"index.html\"]))\n  end\n\n"
-	return fsgen.Inject(filepath.Join(a.AppDir, a.AppNameSnake+"_web/lib/"+a.AppNameSnake+"_web/controllers/page_controller.ex"), []fsgen.Injection{
-		{Kind: fsgen.Before, Pattern: `^end\s*$(?![\s\S]*^end\s*$)`, Flags: "m", Content: content},
-	}, fsgen.InjectOpts{Caller: "inject_ui_to_page_controller_add_ui"})
+	file := filepath.Join(a.AppDir, a.AppNameSnake+"_web/lib/"+a.AppNameSnake+"_web/controllers/page_controller.ex")
+	return fsgen.Inject(file, []fsgen.Injection{pageControllerInjection(file, a, ui)}, fsgen.InjectOpts{Caller: "inject_ui_to_page_controller_add_ui"})
 }
 
 // InjectRouter ports inject_ui_to_router.
@@ -146,4 +180,59 @@ func joinRuns(keys []string, prefix, sep string) string {
 		}
 	}
 	return strings.Join(runs, sep)
+}
+
+const componentsDecl = "config :imm_release_manager"
+
+// closing returns the index of the bracket that closes the one at open.
+func closing(text string, open int) int {
+	depth := 0
+	for i := open; i < len(text); i++ {
+		switch text[i] {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		}
+		if depth == 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// withComponent ports inject_components_config's withComponent/appendComponent.
+func withComponent(name, app, value string) func(string) string {
+	return func(c string) string {
+		decl := strings.Index(c, componentsDecl)
+		if decl < 0 {
+			return c
+		}
+		at := strings.Index(c[decl:], "components:")
+		if at < 0 {
+			return c
+		}
+		open := strings.Index(c[decl+at:], "[") + decl + at
+		end := closing(c, open)
+		if end < 0 {
+			return c
+		}
+		list := c[open+1 : end]
+		if regexp.MustCompile(`(^|[\s,\[])`+name+`:\s`).MatchString(list) || strings.Contains(list, ":"+app+",") ||
+			strings.Contains(list, ":"+app+"]") || regexp.MustCompile(`:`+app+`\s*$`).MatchString(list) {
+			return c
+		}
+		sep := ""
+		if strings.TrimSpace(list) != "" {
+			sep = ", "
+		}
+		return strings.TrimRight(c[:end], " \t\r\n") + sep + name + ": " + value + c[end:]
+	}
+}
+
+// InjectComponentToConfig ports injectors/release inject_component_to_config (value defaults to :<app>).
+func InjectComponentToConfig(a appdata.AppData, name, app string) (string, error) {
+	return fsgen.Inject(filepath.Join(a.UmbrellaDir, "config/config.exs"), []fsgen.Injection{
+		{Kind: fsgen.Replace, Fn: withComponent(name, app, ":"+app)},
+	}, fsgen.InjectOpts{Caller: "inject_component_to_config"})
 }

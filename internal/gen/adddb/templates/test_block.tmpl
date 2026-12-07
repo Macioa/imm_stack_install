@@ -1,0 +1,6 @@
+
+# ${Name} database (immutable -add_db). MIX_TEST_PARTITION splits it for partitioned CI runs.
+${key}
+  ${authRepoTuning}${connection}
+  pool: Ecto.Adapters.SQL.Sandbox,
+  pool_size: System.schedulers_online() * 2

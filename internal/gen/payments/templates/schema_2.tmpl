@@ -1,0 +1,29 @@
+${header}
+  @coverages ~w(self subtree)
+
+  schema "${table}" do
+    field :name, :string
+    field :description, :string
+    field :price, :decimal
+    field :currency, :string, default: "USD"
+${fields}    field :coverage, :string, default: "self"
+    field :active, :boolean, default: true
+    field :provider_price_ids, :map, default: %{}
+    field :metadata, :map, default: %{}
+    belongs_to :billing_account, Payments.BillingAccount
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def changeset(plan, attrs) do
+    plan
+    |> cast(attrs, [:name, :description, :price, :currency, :coverage, :active, :provider_price_ids, :metadata, :billing_account_id${cast}])
+    |> validate_required([:name, :price, :currency, :coverage])
+    |> validate_number(:price, greater_than: 0)
+    |> validate_inclusion(:coverage, @coverages)
+    |> validate_length(:currency, is: 3)
+    |> update_change(:currency, &String.upcase/1)
+${validate}    |> assoc_constraint(:billing_account)
+    |> unique_constraint([:billing_account_id, :name])
+  end
+end

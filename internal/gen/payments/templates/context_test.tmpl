@@ -1,0 +1,129 @@
+defmodule ${Web}.PaymentsTest do
+  use ${Web}.ConnCase, async: false
+
+${setup}
+  defp buy(user, account, %{__struct__: schema} = plan) do
+    kind = if schema == Payments.SubscriptionPlan, do: "subscription", else: "purchase"
+    {:ok, payment} = Payments.checkout(user, %{"account_id" => account.id, "plan_kind" => kind, "plan_id" => plan.id})
+    Fake.complete(payment.checkout_id)
+    {:ok, payment} = Payments.sync_payment(payment.id)
+    payment
+  end
+
+  defp names(records), do: records |> Enum.map(& &1.plan.name) |> Enum.sort()
+
+  describe "coverage" do
+    test "a self plan covers only the account that holds it", %{owner: owner, master: master, sub: sub, plans: plans} do
+      buy(owner, sub, plans["Individual Monthly"])
+      assert names(Payments.active_subscriptions(sub.id)) == ["Individual Monthly"]
+      assert Payments.active_subscriptions(master.id) == []
+    end
+
+    test "a subtree plan held by the master covers its subaccounts", %{owner: owner, master: master, sub: sub, plans: plans} do
+      buy(owner, master, plans["Team Monthly"])
+      buy(owner, master, plans["Team Toolkit"])
+      assert names(Payments.active_subscriptions(sub.id)) == ["Team Monthly"]
+      assert names(Payments.purchases(sub.id)) == ["Team Toolkit"]
+    end
+
+    test "a self plan held by the master does not reach its subaccounts", %{owner: owner, master: master, sub: sub, plans: plans} do
+      buy(owner, master, plans["Single Report"])
+      assert names(Payments.purchases(master.id)) == ["Single Report"]
+      assert Payments.purchases(sub.id) == []
+    end
+
+    test "nothing from another tree", %{owner: owner, master: master, plans: plans} do
+      buy(owner, master, plans["Team Monthly"])
+      assert Payments.active_subscriptions(account("Other", user()).id) == []
+    end
+
+    test "an account's own plan is offered to its subaccounts only", %{master: master, sub: sub} do
+      {:ok, own} = Payments.create_plan("purchase", master.id, %{"name" => "Master Only", "price" => "0.01"})
+      assert own.id in Enum.map(Payments.list_purchase_plans(sub.id), & &1.id)
+      refute own.id in Enum.map(Payments.list_purchase_plans(account("Other", user()).id), & &1.id)
+    end
+  end
+
+  describe "subscriptions" do
+    test "checkout starts it, paying makes it active with its periods", %{owner: owner, master: master, sub: sub, plans: plans} do
+      {:ok, payment} = Payments.checkout(owner, %{"account_id" => sub.id, "plan_kind" => "subscription", "plan_id" => plans["Individual Monthly"].id})
+      assert %{mode: :subscription, tenant: tenant} = Fake.last_request()
+      assert tenant == master.id
+      assert Payments.active_subscriptions(sub.id) == []
+
+      Fake.complete(payment.checkout_id)
+      assert {:ok, %{status: "paid", paid_at: %DateTime{}}} = Payments.sync_payment(payment.id)
+      assert [%{status: "active", current_period_end: %DateTime{}, tenant_id: ^tenant}] = Payments.active_subscriptions(sub.id)
+    end
+
+    test "a webhook's subscription status is read back from the provider", %{owner: owner, sub: sub, plans: plans} do
+      buy(owner, sub, plans["Individual Monthly"])
+      [subscription] = Payments.active_subscriptions(sub.id)
+
+      Fake.set_subscription_status(subscription.provider_subscription_id, "past_due")
+      assert {:ok, _} = Payments.sync_provider_ids(subscription.provider, [subscription.provider_subscription_id])
+      assert Payments.active_subscriptions(sub.id) == []
+    end
+
+    test "canceling ends access", %{owner: owner, sub: sub, plans: plans} do
+      buy(owner, sub, plans["Individual Monthly"])
+      [subscription] = Payments.active_subscriptions(sub.id)
+      assert {:ok, %{status: "canceled", canceled_at: %DateTime{}}} = Payments.cancel_subscription(subscription)
+      assert Payments.active_subscriptions(sub.id) == []
+    end
+
+    test "a trial counts until trial_end", %{owner: owner, sub: sub} do
+      {:ok, plan} = Payments.create_plan("subscription", nil, %{"name" => "Trial", "price" => "0.01", "trial_days" => 7})
+      buy(owner, sub, plan)
+      assert [%{status: "trialing"} = subscription] = Payments.active_subscriptions(sub.id)
+
+      subscription
+      |> Payments.Subscription.changeset(%{trial_end: DateTime.add(DateTime.utc_now(), -1, :day)})
+      |> Repo.update!()
+
+      assert Payments.active_subscriptions(sub.id) == []
+    end
+  end
+
+  describe "purchases" do
+    test "a refunded purchase no longer covers the account", %{owner: owner, sub: sub, plans: plans} do
+      payment = buy(owner, sub, plans["Single Report"])
+      assert [_] = Payments.purchases(sub.id)
+      assert {:ok, %{status: "refunded"}} = Payments.refund(payment)
+      assert Payments.purchases(sub.id) == []
+    end
+  end
+
+  describe "checkout" do
+    test "refuses accounts the user does not manage, plans of other trees and unknown providers", %{owner: owner, sub: sub, plans: plans} do
+      pro = plans["Individual Monthly"]
+      other = account("Other", user())
+      {:ok, foreign} = Payments.create_plan("purchase", other.id, %{"name" => "Foreign", "price" => "0.01"})
+
+      assert {:error, :forbidden} = Payments.checkout(user(), %{"account_id" => sub.id, "plan_kind" => "subscription", "plan_id" => pro.id})
+      assert {:error, :plan_not_found} = Payments.checkout(owner, %{"account_id" => sub.id, "plan_kind" => "purchase", "plan_id" => foreign.id})
+      assert {:error, :unknown_provider} = Payments.checkout(owner, %{"account_id" => sub.id, "plan_kind" => "subscription", "plan_id" => pro.id, "provider" => "nope"})
+    end
+  end
+
+  describe "seeds" do
+    test "build every scenario at $0.01, once" do
+      :ok = Payments.Seeds.run()
+      :ok = Payments.Seeds.run()
+
+      demo = AuthRepo.get_by!(User, email: "demo@example.com")
+      [east, west] = Enum.map(["Acme East", "Acme West"], &AuthRepo.get_by!(Account, name: &1, owner_id: demo.id))
+      acme = AuthRepo.get_by!(Account, name: "Acme", owner_id: demo.id)
+
+      assert names(Payments.active_subscriptions(east.id)) == ["Individual Monthly", "Team Monthly"]
+      assert names(Payments.active_subscriptions(west.id)) == ["Team Monthly"]
+      assert names(Payments.purchases(west.id)) == ["Single Report", "Team Toolkit"]
+      assert names(Payments.purchases(east.id)) == ["Team Toolkit"]
+
+      assert length(Payments.list_payments(east.id)) == 2
+      assert length(Payments.list_payments(acme.id)) == 2
+      assert length(Payments.list_payments(west.id)) == 1
+      assert Enum.all?(Payments.list_payments(acme.id), &(Decimal.equal?(&1.amount, "0.01") and &1.status == "paid"))
+    end
+  end
+end
