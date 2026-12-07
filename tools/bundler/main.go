@@ -79,6 +79,11 @@ func build(src, out, work string, keep bool) error {
 	if err := writeBundleManifest(dirs.root, source, versions, key); err != nil {
 		return err
 	}
+	// Resolution metadata (abbreviated, not metadata-full) for every package the TS runs installed:
+	// post-init commands add UI deps, so the offline install must re-resolve (PNPM.md rule 7)
+	if err := copyTree(filepath.Join(work, "pnpm_cache", "v12", "metadata"), filepath.Join(staging, "pnpm_cache", "v12", "metadata")); err != nil {
+		return err
+	}
 	step("packing")
 	if err := pack(staging, out); err != nil {
 		return err
