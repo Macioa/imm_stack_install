@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"errors"
+
 	"fmt"
+	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,7 +14,6 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/authui"
-	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/api"
 	"github.com/Macioa/imm_stack_install/internal/history"
@@ -174,7 +176,6 @@ func addAuthConfig(a api.ApiAppData) error {
 	logx.Log(2, "BLUE", "\nApplying authentication configuration updates...")
 	// Several of these edit the same config files, so they run in order
 	steps := []func() error{
-		func() error { return uiDependencies(a) },
 		func() error { return mixDependency(a) },
 		func() error { _, err := testConfig(a); return err },
 		func() error { return configRoot(a) },
@@ -230,12 +231,14 @@ func AddAuth(a api.ApiAppData, uiDirs []string) error {
 	generated := HasAuthSystem(a)
 	if generated {
 		logx.Log(1, "YELLOW", "\nAuth system already generated; skipping shared frontend and backend code.")
-	} else {
+	}
+	install := installUI(a, generated)
+	if !generated {
 		if err := addAuthModules(a); err != nil {
-			return err
+			return errors.Join(err, install())
 		}
 		if err := addAuthConfig(a); err != nil {
-			return err
+			return errors.Join(err, install())
 		}
 	}
 	targets := uisWithoutAuth(uiDirs)
@@ -244,23 +247,34 @@ func AddAuth(a api.ApiAppData, uiDirs []string) error {
 	}
 	for _, ui := range targets {
 		if err := authui.AddToUI(ui, a.AppData, a.ApiPort); err != nil {
-			return err
+			return errors.Join(err, install())
 		}
 	}
-	// The UI install and swagger.update run at once: swagger.update's compile skips the UI build
-	// (IMM_RELEASE_SHAKE), so it never touches node_modules
-	return cmdutil.Parallel(
-		func() (string, error) {
-			_, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_auth"})
-			return "", err
-		},
-		func() (string, error) {
-			if !generated {
-				swaggerUpdate(a)
-			}
-			return "", nil
-		},
-	)
+	// swagger.update's compile skips the UI build (IMM_RELEASE_SHAKE), so it never touches node_modules
+	if !generated {
+		swaggerUpdate(a)
+	}
+	return install()
+}
+
+// installUI writes the auth UI packages into apps/package.json and starts their offline install in
+// the background, so linking antd's ~4,500 files (9 s on Windows) overlaps the rest of -add_auth.
+// Nothing after it edits package.json. The returned func waits for it. With the auth system already
+// generated, the deps are there, and the install just runs at the end.
+func installUI(a api.ApiAppData, generated bool) func() error {
+	pnpm := func() error {
+		_, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Quiet: true, Caller: "add_auth"})
+		return err
+	}
+	if generated {
+		return pnpm
+	}
+	if err := uiDependencies(a); err != nil {
+		return func() error { return err }
+	}
+	done := make(chan error, 1)
+	go func() { done <- pnpm() }()
+	return func() error { return <-done }
 }
 
 var depsTopRe = regexp.MustCompile(`(defp deps do\s*\n\s*\[)`)

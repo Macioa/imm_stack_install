@@ -77,6 +77,8 @@ func Env() []string {
 		"pnpm_config_store_dir="+PnpmStore(),
 		"pnpm_config_cache_dir="+PnpmCache(),
 		"pnpm_config_minimum_release_age=0",
+		// pnpm exec (mix format's oxfmt) must not start its own install while the tool runs one
+		"pnpm_config_verify_deps_before_run=false",
 	)
 }
 
