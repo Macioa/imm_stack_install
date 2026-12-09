@@ -1,7 +1,8 @@
 # Updating the port
 
-`imm_stack_install` is a Go port of ImmutableStack's `beta` branch. `PORT_SOURCE` records
-the branch and commit the port matches. Every re-port moves that commit forward.
+`imm_stack_install` is a Go port of ImmutableStack's `beta` branch. `versions/port_main.json`
+records the branch and commit the port matches, with every dependency version that commit
+declares. Every re-port moves that commit forward (CLAUDE.md rule 9, "Versions").
 
 ## Requirements
 
@@ -38,28 +39,39 @@ to Go files one to one.
 1. **See what changed since the last port.**
    ```sh
    git -C <ImmutableStack> fetch origin beta
-   git -C <ImmutableStack> log --oneline <PORT_SOURCE commit>..origin/beta
-   git -C <ImmutableStack> diff --stat <PORT_SOURCE commit>..origin/beta -- commands generators injectors composite readers utils
+   C=$(jq -r .commit versions/port_main.json)
+   git -C <ImmutableStack> log --oneline $C..origin/beta
+   git -C <ImmutableStack> diff --stat $C..origin/beta -- commands generators injectors composite readers utils scripts mcp
    ```
 2. **Sort the changes.**
    - Init-only changes (`composite/init_*`, `generators/init_*`, `injectors/init_*`) need no Go change. Step 5 picks them up.
    - A new init flag goes into `internal/flags`. If its output differs from the base, add an overlay variant to `tools/bundler` and `internal/initproj`.
    - Generator and injector changes used by post-init commands: port the same diff into the matching Go file. Keep the template text byte-identical.
    - A new `commands/immutable_*.ts`: add a package, then a `Register` call in `internal/commands`. Add it to the checklist below.
-   - `scripts/versions.sh` changes need no Go change. The bundler reads it.
-3. **Update `PORT_SOURCE`** with the new `commit`, `subject` and `ported_at`.
+   - `scripts/versions.sh` changes need no Go change. The bundler reads it; step 3 records it.
+   - A change to `mcp/tools.json`: copy it to `internal/mcp/tools.json`, and port any `mcp/args.ts` change.
+3. **Update every version record of the port** (rule 9). This updates all dependencies, not just
+   the commit:
+   ```sh
+   go run ./tools/versions port -src <ImmutableStack> -ref origin/beta
+   ```
+   It rewrites `versions/port_main.json` and `versions/port_expo.json`: commit, subject, port date,
+   toolchain pins, tools, hex and npm requirements. Review the diff and add by hand any pin the
+   scanner missed (one written through a variable it doesn't know). Change `PNPM_VERSION` by hand
+   when the bundled pnpm moves (and read PNPM.md).
 4. **Verify the output.** Run `go test ./...`. Then compare against the TS tool: init a project with each tool and run the same command sequence. `git diff --no-index` between the two projects should show only timestamps.
    ```sh
    immutable -init cmp_ts -sqlite -cache && cd cmp_ts_umbrella && immutable -gen_channel room
    imm_stack_install -init cmp_go -sqlite && cd cmp_go_umbrella && imm_stack_install -gen_channel room
    ```
 5. **Rebuild the bundles.** Before you do, read [PNPM.md](PNPM.md) if `pnpm_version` changed or anything touching pnpm, the store or the installer changed. After rebuilding, run its verification checklist on a fresh tool home. The second run of anything hides first-run problems.
+   Every rebuild rewrites its platform's entry in `versions/bundle_main.json`; commit it (rule 9).
    Run the manual "Build bundle" workflow once per platform. It builds the TS tool at the new commit, runs init and uploads `imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256` to the rolling `bundles` release, replacing the old asset with no git history. See [RELEASING.md](RELEASING.md). A local `go run ./tools/bundler -out dist` builds the same bundle on the matching OS.
-6. **Commit**, using the message `Port ImmutableStack beta <short sha>`.
+6. **Commit**, using the message `Port ImmutableStack beta <short sha>`, with the `versions/` changes.
 
 ## Command checklist
 
-Mark each command when its Go port matches the TS output for the `PORT_SOURCE` commit.
+Mark each command when its Go port matches the TS output for the `versions/port_main.json` commit.
 
 | TS command | Go | Status |
 |---|---|---|

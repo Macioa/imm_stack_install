@@ -2,8 +2,10 @@
 # Builds imm_stack_devkit_windows_amd64.tar.gz (+ .sha256) from the official Windows installers
 # for the apps in ImmutableStack's scripts/dev_kit.md. File names must match internal/devkit Items.
 # Usage: tools/devkit/pack.sh <out dir>
+# Writes versions/devkit.json (this platform) at the end; commit it with the rebuild.
 # Publish: gh release upload bundles <out>/imm_stack_devkit_windows_amd64.tar.gz{,.sha256} --clobber
 set -eu
+repo=$(cd "$(dirname "$0")/../.." && pwd)
 out=$(cd "${1:?out dir}" && pwd)
 work="$out/devkit"
 rm -rf "$work" && mkdir -p "$work" && cd "$work"
@@ -23,3 +25,6 @@ name=imm_stack_devkit_windows_amd64.tar.gz
 tar -czf "$out/$name" claude.exe DockerDesktopInstaller.exe dbeaver-ce-setup.exe PostmanSetup.exe GitHubDesktopSetup.exe
 cd "$out" && sha256sum "$name" > "$name.sha256"
 echo "claude $v" && ls -la "$out/$name"
+
+# Record this platform's dev kit versions (run from the repo root)
+cd "$repo" && go run ./tools/versions devkit -dir "$out"

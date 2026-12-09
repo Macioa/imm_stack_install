@@ -67,7 +67,7 @@ func init() {
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)
 	Register("-toolchain-path", "-toolchain-path   Print the bundled toolchain bin dirs, one per line (for PATH)", runToolchainPath)
-	Register("-devkit", "-devkit [-url <bundle base url>]   Download the dev kit installers (Windows) and pick which to install, in the terminal or the browser page", devkit.Run)
+	Register("-devkit", "-devkit [-url <bundle base url>] | -devkit -delete   Download all dev kit installers (Windows) at once, then install each one you pick, in the terminal or the browser page; -delete removes the downloads", devkit.Run)
 	Register("-mcp", "-mcp   Run the Immutable MCP server on stdio (registered with agents by -install)", mcp.Run)
 	Register("-version", "-version   Print version and ported ImmutableStack commit", runVersion)
 }
@@ -116,8 +116,8 @@ func runToolchainPath([]string) error {
 	return nil
 }
 
-// PortCommit is set at release time from PORT_SOURCE with -ldflags.
-var PortCommit = "see PORT_SOURCE"
+// PortCommit is set at release time from versions/port_main.json with -ldflags.
+var PortCommit = "see versions/port_main.json"
 
 func runVersion([]string) error {
 	fmt.Printf("imm_stack_install %s (ImmutableStack beta %s)\n", Version, PortCommit)

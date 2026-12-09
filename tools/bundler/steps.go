@@ -2,7 +2,6 @@ package main
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -16,45 +15,44 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
+
+	"github.com/Macioa/imm_stack_install/internal/versions"
 )
 
 const sentinel = "zqx_sentinel"
 
-// readPortSource parses KEY=VALUE lines (repo, branch, commit).
-func readPortSource(file string) (map[string]string, error) {
-	f, err := os.Open(file)
+// readVersions is versions.sh plus the port-only pnpm pin from port_main.json.
+func readVersions(file string, port versions.Port) (map[string]string, error) {
+	out, err := versions.ReadVersionsSh(file)
 	if err != nil {
-		return nil, fmt.Errorf("run from the repo root (PORT_SOURCE missing): %w", err)
+		return nil, err
 	}
-	defer f.Close()
-	out := map[string]string{}
-	s := bufio.NewScanner(f)
-	for s.Scan() {
-		line := strings.TrimSpace(s.Text())
-		if k, v, ok := strings.Cut(line, "="); ok && !strings.HasPrefix(line, "#") {
-			out[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
-		}
+	if p := port.Toolchain["PNPM_VERSION"]; p != "" {
+		out["PNPM_VERSION"] = p
 	}
 	return out, nil
 }
 
-var versionLine = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
-
-func readVersions(file string) (map[string]string, error) {
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
+// recordBundle writes this platform's bundle_main.json entry: the resolved hex and npm versions
+// of every TS init run (mix.lock, pnpm-lock.yaml), the toolchain pins and the archive checksum.
+func recordBundle(runs, out, commit string, pins map[string]string) error {
+	name := fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	sum, _ := os.ReadFile(filepath.Join(out, name+".sha256"))
+	entry := versions.Bundle{Source: commit, BuiltAt: time.Now().UTC().Format(time.RFC3339), Archive: name,
+		Toolchain: pins, Hex: map[string]string{}, Npm: map[string]string{}}
+	if f := strings.Fields(string(sum)); len(f) > 0 {
+		entry.SHA256 = f[0]
 	}
-	out := map[string]string{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if m := versionLine.FindStringSubmatch(strings.TrimRight(line, "\r")); m != nil {
-			out[m[1]] = strings.Trim(m[2], `"' `)
-		}
+	for _, variant := range []string{"postgres", "sqlite"} {
+		u := filepath.Join(runs, variant, sentinel+"_umbrella")
+		entry.Hex = versions.Merge(entry.Hex, versions.MixLock(filepath.Join(u, "mix.lock")))
+		entry.Npm = versions.Merge(entry.Npm, versions.PnpmLock(filepath.Join(u, "apps", "pnpm-lock.yaml")))
 	}
-	if pnpm, _ := readPortSource("PORT_SOURCE"); pnpm["pnpm_version"] != "" {
-		out["PNPM_VERSION"] = pnpm["pnpm_version"]
+	if len(entry.Hex) == 0 || len(entry.Npm) == 0 {
+		return fmt.Errorf("no resolved versions found under %s (mix.lock or pnpm-lock.yaml moved?)", runs)
 	}
-	return out, nil
+	return versions.SetEntry(".", versions.BundleMain, versions.Platform(), entry)
 }
 
 func checkout(source map[string]string, dir string) (string, error) {

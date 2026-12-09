@@ -1,6 +1,6 @@
 # imm_stack_install
 
-This is a Go port and installer for the [Immutable Stack](https://github.com/Macioa/ImmutableStack), tracking the `beta` branch at the commit in `PORT_SOURCE`.
+This is a Go port and installer for the [Immutable Stack](https://github.com/Macioa/ImmutableStack), tracking the `beta` branch at the commit in `versions/port_main.json`.
 
 ## Install
 

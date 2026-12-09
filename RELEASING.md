@@ -13,7 +13,7 @@ The repo is public at `Macioa/imm_stack_install`.
   3. the `bundle_url` setting (`imm_stack_install -settings bundle_url: https://...`)
   4. `DefaultBaseURL` in `internal/install/install.go`: `https://github.com/Macioa/imm_stack_install/releases/download/bundles`
 
-- **The dev kit** (`imm_stack_devkit_windows_amd64.tar.gz` and `.sha256`, also on `bundles`). The official Windows installers for the apps in ImmutableStack's `scripts/dev_kit.md` (Claude Code, Docker Desktop, DBeaver Community, Postman, GitHub Desktop). `-devkit` downloads it in place of the bundle. Rebuild it with `tools/devkit/pack.sh <out dir>` and upload both files with `--clobber`; the file names must match `Items` in `internal/devkit`.
+- **The dev kit** (`imm_stack_devkit_windows_amd64.tar.gz` and `.sha256`, also on `bundles`). The official Windows installers for the apps in ImmutableStack's `scripts/dev_kit.md` (Claude Code, Docker Desktop, DBeaver Community, Postman, GitHub Desktop). `-devkit` downloads it in place of the bundle. Rebuild it with `tools/devkit/pack.sh <out dir>`, commit the `versions/devkit.json` it rewrites, and upload both files with `--clobber`; the file names must match `Items` in `internal/devkit`.
 
 ## Building and publishing bundles
 
@@ -34,7 +34,7 @@ go run ./tools/bundler -out dist
 gh release upload bundles dist/imm_stack_bundle_<os>_<arch>.tar.gz dist/imm_stack_bundle_<os>_<arch>.tar.gz.sha256 --clobber
 ```
 
-After publishing, run the checklist in [PNPM.md](PNPM.md) against the published bundle with a fresh tool home.
+Each build rewrites its platform's entry in `versions/bundle_main.json`; commit it. After publishing, run the checklist in [PNPM.md](PNPM.md) against the published bundle with a fresh tool home.
 
 ## Tool releases
 

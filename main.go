@@ -1,4 +1,4 @@
-// imm_stack_install: Go port and installer for the Immutable Stack (see PORT_SOURCE).
+// imm_stack_install: Go port and installer for the Immutable Stack (see versions/port_main.json).
 package main
 
 import (

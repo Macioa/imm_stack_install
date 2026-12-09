@@ -1,7 +1,9 @@
-// Package devkit is -devkit: in place of the usual install it downloads the dev kit archive
-// (the Windows installers for the apps in ImmutableStack's scripts/dev_kit.md) from the bundles
-// release, then lists each app in the terminal and on the browser page, each with an install
-// button. Picking one runs its installer; the user finishes it in the installer's own window.
+// Package devkit is -devkit. It never runs the main install. It downloads the whole dev kit
+// archive (the Windows installers for the apps in ImmutableStack's scripts/dev_kit.md) from the
+// bundles release at once, then lists each app in the terminal and on the browser page with its
+// own install button. Each install runs on its own, only when picked; the user finishes it in the
+// installer's own window. "Delete downloads" (d, the page button, or -devkit -delete) removes the
+// downloaded installers. Versions are recorded in versions/devkit.json.
 package devkit
 
 import (
@@ -20,19 +22,22 @@ import (
 )
 
 // Item is one app in the archive. Args are the installer's args (none: its own setup window).
+// Source is where tools/devkit/pack.sh downloads it.
 type Item struct {
-	ID, Name, File string
-	Args           []string
+	ID, Name, File, Source string
+	Args                   []string
 }
 
 // Items follows scripts/dev_kit.md. tools/devkit/pack.sh builds the archive with these files.
 var Items = []Item{
-	{"claude", "Claude Code", "claude.exe", []string{"install"}},
-	{"docker", "Docker Desktop", "DockerDesktopInstaller.exe", nil},
-	{"dbeaver", "DBeaver Community", "dbeaver-ce-setup.exe", nil},
-	{"postman", "Postman", "PostmanSetup.exe", nil},
-	{"github", "GitHub Desktop", "GitHubDesktopSetup.exe", nil},
+	{"claude", "Claude Code", "claude.exe", "https://downloads.claude.ai/claude-code-releases/<latest>/win32-x64/claude.exe", []string{"install"}},
+	{"docker", "Docker Desktop", "DockerDesktopInstaller.exe", "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe", nil},
+	{"dbeaver", "DBeaver Community", "dbeaver-ce-setup.exe", "https://dbeaver.io/files/dbeaver-ce-latest-x86_64-setup.exe", nil},
+	{"postman", "Postman", "PostmanSetup.exe", "https://dl.pstmn.io/download/latest/win64", nil},
+	{"github", "GitHub Desktop", "GitHubDesktopSetup.exe", "https://central.github.com/deployments/desktop/desktop/latest/win32", nil},
 }
+
+const deleteID = "devkit__delete"
 
 func ArchiveName() string {
 	return fmt.Sprintf("imm_stack_devkit_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
@@ -41,14 +46,17 @@ func ArchiveName() string {
 func Dir() string { return filepath.Join(home.Downloads(), "devkit") }
 
 func Run(args []string) error {
-	if runtime.GOOS != "windows" {
-		return fmt.Errorf("-devkit has Windows installers only for now")
-	}
 	base := install.BaseURL()
 	for i, a := range args {
-		if a == "-url" && i+1 < len(args) {
+		switch {
+		case a == "-delete":
+			return Delete()
+		case a == "-url" && i+1 < len(args):
 			base = strings.TrimRight(args[i+1], "/")
 		}
+	}
+	if runtime.GOOS != "windows" {
+		return fmt.Errorf("-devkit has Windows installers only for now")
 	}
 	if page, err := progress.StartWeb("Immutable Stack dev kit"); err == nil && page != "" {
 		fmt.Println("  dev kit page " + page)
@@ -61,54 +69,105 @@ func Run(args []string) error {
 	return err
 }
 
-// pick serves the list until every app ran or the terminal answers "q" (or closes).
-func pick() {
-	wg, mu, started := sync.WaitGroup{}, sync.Mutex{}, map[string]bool{}
-	start := func(it Item) {
-		mu.Lock()
-		defer mu.Unlock()
-		if started[it.ID] {
-			return
-		}
-		started[it.ID] = true
-		wg.Add(1)
-		go func() { defer wg.Done(); installOne(it) }()
+// Delete removes the downloaded installers (installed apps stay installed).
+func Delete() error {
+	if err := os.RemoveAll(Dir()); err != nil {
+		return err
 	}
+	fmt.Println("  deleted dev kit downloads in " + Dir())
+	return nil
+}
+
+// picker tracks which installs started; deleted stops new ones once the downloads are gone.
+type picker struct {
+	mu      sync.Mutex
+	wg      sync.WaitGroup
+	started map[string]bool
+	deleted bool
+}
+
+func (p *picker) start(it Item) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.started[it.ID] || p.deleted {
+		return
+	}
+	p.started[it.ID] = true
+	p.wg.Add(1)
+	go func() {
+		defer p.wg.Done()
+		if !installOne(it) {
+			p.mu.Lock()
+			p.started[it.ID] = false // Retry
+			p.mu.Unlock()
+		}
+	}()
+}
+
+// remove waits for running installers, then deletes the downloads and greys out the rest.
+func (p *picker) remove() {
+	p.mu.Lock()
+	p.deleted = true
+	p.mu.Unlock()
+	p.wg.Wait()
+	if err := Delete(); err != nil {
+		fmt.Println("  delete failed: " + err.Error())
+		return
+	}
+	progress.ChoiceStatus(deleteID, "Delete downloads", "Deleted", true)
+	for _, it := range Items {
+		if !p.started[it.ID] {
+			progress.ChoiceStatus("devkit_"+it.ID, it.Name+" (download deleted)", "Install", true)
+		}
+	}
+}
+
+// pick serves the list until the terminal answers "q" (or stdin closes).
+func pick() {
+	p := &picker{started: map[string]bool{}}
 	for _, it := range Items {
 		progress.Choice("devkit_"+it.ID, it.Name, "Install")
 		go func() {
 			for range progress.Answers("devkit_" + it.ID) {
-				start(it)
+				p.start(it)
 			}
 		}()
 	}
+	progress.Choice(deleteID, "Delete downloads", "Delete")
+	go func() {
+		for range progress.Answers(deleteID) {
+			p.remove()
+		}
+	}()
 	fmt.Println("\nDev kit (also on the browser page):")
 	for i, it := range Items {
 		fmt.Printf("  %d) %s\n", i+1, it.Name)
 	}
-	fmt.Println("Install which? Numbers separated by commas, a for all, q when done.")
+	fmt.Println("Install which? Numbers separated by commas, a for all, d to delete the downloads, q when done.")
 	for line := range progress.Lines() {
 		switch l := strings.ToLower(line); l {
 		case "q", "quit", "done":
-			wg.Wait()
+			p.wg.Wait()
 			return
+		case "d", "delete":
+			p.remove()
 		case "a", "all":
 			for _, it := range Items {
-				start(it)
+				p.start(it)
 			}
 		default:
 			for _, n := range strings.Split(l, ",") {
 				if i, err := strconv.Atoi(strings.TrimSpace(n)); err == nil && i >= 1 && i <= len(Items) {
-					start(Items[i-1])
+					p.start(Items[i-1])
 				}
 			}
 		}
-		fmt.Println("More? (numbers, a, or q when done)")
+		fmt.Println("More? (numbers, a, d, or q when done)")
 	}
-	wg.Wait()
+	p.wg.Wait()
 }
 
-func installOne(it Item) {
+func installOne(it Item) bool {
 	id := "devkit_" + it.ID
 	progress.ChoiceStatus(id, it.Name, "Installing…", true)
 	fmt.Println("  running " + it.Name + " installer")
@@ -117,8 +176,9 @@ func installOne(it Item) {
 	if err := cmd.Run(); err != nil {
 		fmt.Println("  " + it.Name + " installer: " + err.Error())
 		progress.ChoiceStatus(id, it.Name+" (failed: "+err.Error()+")", "Retry", false)
-		return
+		return false
 	}
 	fmt.Println("  " + it.Name + " installed")
 	progress.ChoiceStatus(id, it.Name, "Installed", true)
+	return true
 }

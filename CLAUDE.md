@@ -33,12 +33,48 @@ before touching pnpm, the store or the installer.
    Go binary itself (no Node, Express or Go on the user's machine) and shows the ImmutableStack
    logo. `IMM_STACK_NO_BROWSER=1` or `CI` skips the page; the terminal bars always show. `-install`
    is the reference use.
+9. **Track every dependency version in `versions/`, and update it in the same commit as the change.**
+   Five JSON files, one owner each (details in "Versions" below). "Every dependency" means all of
+   them: toolchain pins (`versions.sh` plus the port-only `PNPM_VERSION`), CLI tools (AgentSync,
+   graphify, oxfmt, create-vite, create-expo-app, ...), every hex package and every npm package.
+   Go modules are not part of ImmutableStack: manage them in `go.mod` like any app, never in
+   `versions/`. A record left behind its source is a bug.
+   - **On every port:** `go run ./tools/versions port -src <ImmutableStack> -ref <commit>` rewrites
+     `port_main.json` and `port_expo.json`. Then read the diff: the scanner only sees literal pins in
+     the TS sources, so add by hand any pin written another way and say so in the commit.
+   - **On every bundle rebuild:** `tools/bundler` rewrites its platform's entry in `bundle_main.json`
+     (resolved versions from the init runs' `mix.lock` and `pnpm-lock.yaml`). Commit that file for
+     each platform rebuilt; a CI build's entry must be copied back from its run. The mobile bundle
+     writes `bundle_expo.json` the same way once it exists.
+   - **On every dev kit rebuild:** `tools/devkit/pack.sh` rewrites its platform's entry in
+     `devkit.json` (each installer's version, source and sha256). Commit it.
+
+## Versions
+
+| File | What it holds | Written by |
+|---|---|---|
+| `versions/port_main.json` | What the ported ImmutableStack commit declares for the main stack: repo, branch, commit, subject, port date, toolchain pins, tools, hex and npm requirements | `tools/versions port`, on every port. The bundler and `release.yml` read the commit from it |
+| `versions/port_expo.json` | The same commit's declarations for mobile (Expo) apps: `add_mobile` sources only | `tools/versions port`, on every port |
+| `versions/bundle_main.json` | One entry per OS/arch: what the main bundle actually holds (source commit, build time, archive, sha256, toolchain, resolved hex and npm) | `tools/bundler`, on every bundle build |
+| `versions/bundle_expo.json` | The same for the mobile bundle; `{}` until it exists | The mobile bundler (planned) |
+| `versions/devkit.json` | One entry per OS/arch: the dev kit archive and each installer's version, source and sha256 | `tools/devkit/pack.sh`, on every dev kit rebuild |
+
+A bundle entry whose `source` differs from `port_main.json`'s `commit` is stale and needs a rebuild.
+`"unverified"` marks a value nobody has checked yet.
 
 ## Port-only commands
 
 - `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify and its skill per agent, registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
 - `-mcp` is a Go port of ImmutableStack's `mcp/` (stdio). `internal/mcp/tools.json` is copied verbatim from `mcp/tools.json`; re-copy it when that changes.
-- `-devkit` downloads the dev kit archive (Windows only) and lists each app with an install button, in the terminal and on the progress page.
+- `-devkit` is separate from the main install (`internal/devkit`), Windows only for now:
+  - It never runs or needs the main install, and downloads nothing before `-devkit` runs.
+  - It downloads the whole dev kit archive at once (with rule 8 progress), then lists every app.
+  - Each app installs on its own, only when picked, from the terminal (numbers, `a` for all) or its
+    Install button on the browser page. Nothing installs automatically; each installer runs in its
+    own window and a failed one can be retried.
+  - "Delete downloads" (`d` in the terminal, the page button, or `-devkit -delete`) removes the
+    downloaded installers after running installers finish. Installed apps stay installed.
+  - Rebuild the archive with `tools/devkit/pack.sh` (rule 9) when an app or its version changes.
 
 ## Planned (not built yet)
 
@@ -49,7 +85,7 @@ before touching pnpm, the store or the installer.
 
 ## Status
 
-- Re-ported to the `beta` commit in `PORT_SOURCE` (2026-12-09). Bundles still need a rebuild for that commit (init and cached add_ui/add_auth output changed). Check with step 1 of UPDATING.md
+- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-09). Bundles still need a rebuild for that commit (init and cached add_ui/add_auth output changed). Check with step 1 of UPDATING.md
   before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
 - `v0.1.0` is the latest tool release. Commits after it (default bundle URL) are untagged; the user
   said not yet to `v0.1.1`. Don't tag without asking.
