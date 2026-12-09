@@ -2,7 +2,6 @@
   "repo": "https://github.com/Macioa/ImmutableStack.git",
   "branch": "beta",
   "commit": "f5213aca6fe815dda7bfe1813f383ddf1ee474b6",
-  "subject": "dev kit: specify DBeaver Community",
   "ported_at": "2026-12-09",
   "toolchain": {},
   "tools": {

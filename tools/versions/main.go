@@ -90,7 +90,6 @@ func port(args []string) error {
 	if err != nil {
 		return fmt.Errorf("rev-parse %s: %w", *ref, err)
 	}
-	subject, _ := git(*src, "log", "-1", "--format=%s", commit)
 	dir, cleanup, err := tree(*src, commit)
 	defer cleanup()
 	if err != nil {
@@ -113,7 +112,7 @@ func port(args []string) error {
 		}
 	}
 	base := versions.Port{Repo: or(prev.Repo, "https://github.com/Macioa/ImmutableStack.git"), Branch: or(prev.Branch, "beta"),
-		Commit: commit, Subject: subject, PortedAt: time.Now().Format("2006-01-02")}
+		Commit: commit, PortedAt: time.Now().Format("2006-01-02")}
 	mainRec, expoRec := base, base
 	mainRec.Toolchain, mainRec.Tools, mainRec.Hex, mainRec.Npm = toolchain, toolsMain, hexMain, npmMain
 	expoRec.Toolchain, expoRec.Tools, expoRec.Hex, expoRec.Npm = map[string]string{}, toolsExpo, hexExpo, npmExpo

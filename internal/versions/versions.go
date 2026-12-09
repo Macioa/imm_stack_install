@@ -32,7 +32,6 @@ type Port struct {
 	Repo      string            `json:"repo"`
 	Branch    string            `json:"branch"`
 	Commit    string            `json:"commit"`
-	Subject   string            `json:"subject"`
 	PortedAt  string            `json:"ported_at"`
 	Toolchain map[string]string `json:"toolchain"` // versions.sh, plus PNPM_VERSION (port-only pin)
 	Tools     map[string]string `json:"tools"`     // CLI tools the stack installs (agentsync, graphify, oxfmt, ...)
@@ -95,7 +94,7 @@ func ReadPort(root, name string) (Port, error) {
 
 // Source is the repo/branch/commit map the bundler and snapshot manifest use.
 func (p Port) Source() map[string]string {
-	return map[string]string{"repo": p.Repo, "branch": p.Branch, "commit": p.Commit, "subject": p.Subject}
+	return map[string]string{"repo": p.Repo, "branch": p.Branch, "commit": p.Commit}
 }
 
 // SetEntry replaces one platform's entry in a per-platform record (bundle_*.json, devkit.json).

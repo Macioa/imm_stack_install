@@ -55,7 +55,7 @@ to Go files one to one.
    ```sh
    go run ./tools/versions port -src <ImmutableStack> -ref origin/beta
    ```
-   It rewrites `versions/port_main.json` and `versions/port_expo.json`: commit, subject, port date,
+   It rewrites `versions/port_main.json` and `versions/port_expo.json`: commit, port date,
    toolchain pins, tools, hex and npm requirements. Review the diff and add by hand any pin the
    scanner missed (one written through a variable it doesn't know). Change `PNPM_VERSION` by hand
    when the bundled pnpm moves (and read PNPM.md).
