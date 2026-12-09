@@ -58,9 +58,13 @@ func Run(o Opts) error {
 	if base == "" {
 		base = BaseURL()
 	}
-	skip := o.AgentsOnly || (!o.Force && Installed())
+	installed := Installed()
+	skip := o.AgentsOnly || (!o.Force && installed && Current(base+"/"+BundleName(), home.Root()))
 	if skip && !o.AgentsOnly {
-		fmt.Println("Already installed at " + home.Root() + " (use -force to reinstall)")
+		fmt.Println("Already installed and current at " + home.Root() + " (use -force to reinstall)")
+	}
+	if !skip && installed && !o.Force {
+		fmt.Println("Installed bundle is out of date; updating")
 	}
 	if page, err := progress.StartWeb("Immutable Stack install"); err != nil {
 		fmt.Println("  progress page unavailable: " + err.Error())
@@ -103,6 +107,7 @@ func download(src, base string) error {
 		_ = os.RemoveAll(staging)
 		return fmt.Errorf("checksum mismatch for %s: got %s want %s", BundleName(), got, want)
 	}
+	_ = os.WriteFile(stampFile(staging), []byte(want), 0o644)
 	return swap(staging)
 }
 

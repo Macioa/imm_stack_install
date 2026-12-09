@@ -30,7 +30,8 @@ type Item struct {
 
 // Items follows scripts/dev_kit.md. tools/devkit/pack.sh builds the archive with these files.
 var Items = []Item{
-	{"claude", "Claude Code", "claude.exe", "https://downloads.claude.ai/claude-code-releases/<latest>/win32-x64/claude.exe", []string{"install"}},
+	{"claude", "Claude Code (CLI)", "claude.exe", "https://downloads.claude.ai/claude-code-releases/<latest>/win32-x64/claude.exe", []string{"install"}},
+	{"claude_desktop", "Claude Desktop", "ClaudeSetup.exe", "https://downloads.claude.ai/releases/win32/x64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.exe", nil},
 	{"docker", "Docker Desktop", "DockerDesktopInstaller.exe", "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe", nil},
 	{"dbeaver", "DBeaver Community", "dbeaver-ce-setup.exe", "https://dbeaver.io/files/dbeaver-ce-latest-x86_64-setup.exe", nil},
 	{"postman", "Postman", "PostmanSetup.exe", "https://dl.pstmn.io/download/latest/win64", nil},
@@ -61,7 +62,12 @@ func Run(args []string) error {
 	if page, err := progress.StartWeb("Immutable Stack dev kit"); err == nil && page != "" {
 		fmt.Println("  dev kit page " + page)
 	}
-	err := install.Unpack(base+"/"+ArchiveName(), Dir(), "  downloading dev kit")
+	src, err := base+"/"+ArchiveName(), error(nil)
+	if install.Current(src, Dir()) {
+		fmt.Println("  dev kit already downloaded and current")
+	} else {
+		err = install.Unpack(src, Dir(), "  downloading dev kit")
+	}
 	if err == nil {
 		pick()
 	}

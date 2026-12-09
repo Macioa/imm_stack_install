@@ -2,24 +2,31 @@
   "meta": {
     "description": "The dev kit: per OS/arch, the archive -devkit downloads and the official installer of each app in it (ImmutableStack scripts/dev_kit.md).",
     "last_run": {
-      "windows_amd64": "2026-12-09T16:56:08Z"
+      "windows_amd64": "2026-12-09T19:51:55Z"
     }
   },
   "platforms": {
     "windows_amd64": {
       "meta": {
-        "built_at": "2026-12-09T16:56:08Z",
+        "built_at": "2026-12-09T19:51:38Z",
         "archive": "imm_stack_devkit_windows_amd64.tar.gz",
-        "sha256": "cee1aff75217fc84b9cbeb1d54486cc00035d3c105b95a1af10aeb56fdc225bd",
-        "size": 1371087435
+        "sha256": "a0083b4799936500abbc30bb9302edfe5212580a00ece2b7e46cab535b50565f",
+        "size": 1656228750
       },
       "apps": {
         "claude": {
-          "name": "Claude Code",
+          "name": "Claude Code (CLI)",
           "file": "claude.exe",
           "version": "2.1.340.0",
           "source": "https://downloads.claude.ai/claude-code-releases/<latest>/win32-x64/claude.exe",
           "sha256": "6466721a0dc2f6829ae84018084f825e8ea91c24b6a98b22e64fd85cbbaa2a6b"
+        },
+        "claude_desktop": {
+          "name": "Claude Desktop",
+          "file": "ClaudeSetup.exe",
+          "version": "18.19841.1",
+          "source": "https://downloads.claude.ai/releases/win32/x64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.exe",
+          "sha256": "6d49474f17c8b6ce3ea6583ec70c5f2dfa0a4b0eaeb40d2120eecead92510ee6"
         },
         "dbeaver": {
           "name": "DBeaver Community",

@@ -2,7 +2,7 @@
   "meta": {
     "repo": "https://github.com/Macioa/ImmutableStack.git",
     "branch": "beta",
-    "commit": "f5213aca6fe815dda7bfe1813f383ddf1ee474b6",
+    "commit": "71f00681f8064645c06e462797c04213dbb0c04f",
     "description": "Mobile (Expo) apps that -add_mobile adds: the create-expo-app version and template they are scaffolded from, and the npm deps they pin. Kept out of the main bundle.",
     "ported_at": "2026-12-09"
   },

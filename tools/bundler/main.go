@@ -49,6 +49,10 @@ func build(src, out, work string, keep bool) error {
 	dirs := layout(staging)
 	if _, statErr := os.Stat(filepath.Join(work, "src", ".git")); src == "" && statErr == nil {
 		src = filepath.Join(work, "src")
+		// A kept clone moves to the ported commit; nothing newer is fetched than that commit
+		if err := sh(src, nil, "git fetch origin "+source["branch"], "git checkout --detach "+source["commit"]); err != nil {
+			return err
+		}
 	}
 	if src == "" {
 		if src, err = checkout(source, filepath.Join(work, "src")); err != nil {

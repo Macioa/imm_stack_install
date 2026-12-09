@@ -49,6 +49,24 @@ before touching pnpm, the store or the installer.
    - **On every dev kit rebuild:** `tools/devkit/pack.sh` rewrites its platform's entry in
      `devkit.json` (each installer's version, source and sha256). Commit it.
 
+10. **Rebuild or download only what is missing or out of date. Never go fishing for updates.**
+   - **Bundle:** rebuild a platform's bundle only when the declared versions (`port_main.json`
+     without `meta`) differ from what that bundle was built from. Compare with
+     `go run ./tools/versions port -ref <bundle meta.source>`. If they are the same, don't rebuild
+     and don't ask; say it's current. When a rebuild is needed, run `tools/bundler -keep` so the
+     clone, mise toolchains and pnpm cache are reused. Only the deps whose declarations changed
+     get resolved again.
+   - **Pins are hard.** `PNPM_VERSION` and every toolchain pin are exact versions; never `latest`
+     or a range. Don't bump a pin, re-resolve deps or check for newer versions without the user's
+     consent.
+   - **Dev kit:** `tools/devkit/pack.sh` downloads only installers that are missing (reuse
+     `<out>/devkit` or `-from ~/.imm_stack_install/downloads/devkit`, checked against
+     `devkit.json`). A newer version of an app already in the kit is a prompt to the user, never an
+     automatic download; with their OK, run `UPDATE="<id> ..." pack.sh`. A new app gets a pinned URL
+     and sha256 where its vendor publishes one (Claude Desktop: the winget manifest).
+   - **Users:** `-install` and `-devkit` re-download only when nothing is installed or the published
+     `.sha256` differs from the stamp of what is installed (`install.Current`).
+
 ## Versions
 
 | File | What it holds | Written by |
@@ -71,6 +89,7 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 - `-devkit` is separate from the main install (`internal/devkit`), Windows only for now:
   - It never runs or needs the main install, and downloads nothing before `-devkit` runs.
   - It downloads the whole dev kit archive at once (with rule 8 progress), then lists every app.
+    A kit already downloaded and current is not downloaded again (rule 10).
   - Each app installs on its own, only when picked, from the terminal (numbers, `a` for all) or its
     Install button on the browser page. Nothing installs automatically; each installer runs in its
     own window and a failed one can be retried.
