@@ -39,10 +39,10 @@ func readVersions(file string, port versions.Port) (map[string]string, error) {
 func recordBundle(runs, out, commit string, pins map[string]string) error {
 	name := fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	sum, _ := os.ReadFile(filepath.Join(out, name+".sha256"))
-	entry := versions.Bundle{Source: commit, BuiltAt: time.Now().UTC().Format(time.RFC3339), Archive: name,
+	entry := versions.Bundle{Meta: versions.BundleMeta{Source: commit, BuiltAt: time.Now().UTC().Format(time.RFC3339), Archive: name},
 		Toolchain: pins, Hex: map[string]string{}, Npm: map[string]string{}}
 	if f := strings.Fields(string(sum)); len(f) > 0 {
-		entry.SHA256 = f[0]
+		entry.Meta.SHA256 = f[0]
 	}
 	for _, variant := range []string{"postgres", "sqlite"} {
 		u := filepath.Join(runs, variant, sentinel+"_umbrella")

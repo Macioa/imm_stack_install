@@ -58,14 +58,15 @@ func TestLockfiles(t *testing.T) {
 
 func TestSetEntryKeepsOtherPlatforms(t *testing.T) {
 	root := t.TempDir()
-	if err := SetEntry(root, BundleMain, "linux_amd64", Bundle{Source: "a"}); err != nil {
+	if err := SetEntry(root, BundleMain, "linux_amd64", Bundle{Meta: BundleMeta{Source: "a"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetEntry(root, BundleMain, "windows_amd64", Bundle{Source: "b"}); err != nil {
+	if err := SetEntry(root, BundleMain, "windows_amd64", Bundle{Meta: BundleMeta{Source: "b"}}); err != nil {
 		t.Fatal(err)
 	}
-	all := map[string]Bundle{}
-	if err := Read(root, BundleMain, &all); err != nil || all["linux_amd64"].Source != "a" || all["windows_amd64"].Source != "b" {
+	all := Platforms[Bundle]{}
+	err := Read(root, BundleMain, &all)
+	if err != nil || all.Platforms["linux_amd64"].Meta.Source != "a" || all.Platforms["windows_amd64"].Meta.Source != "b" || all.Meta.Description == "" || all.Meta.LastRun["windows_amd64"] == "" {
 		t.Errorf("entries: %v %v", all, err)
 	}
 }
@@ -75,23 +76,34 @@ func TestCommittedRecords(t *testing.T) {
 	root := filepath.Join("..", "..")
 	for _, name := range []string{PortMain, PortExpo} {
 		p, err := ReadPort(root, name)
-		if err != nil || len(p.Commit) != 40 {
-			t.Errorf("%s: commit %q err %v", name, p.Commit, err)
+		if err != nil || len(p.Meta.Commit) != 40 || p.Meta.Description == "" {
+			t.Errorf("%s: meta %+v err %v", name, p.Meta, err)
 		}
 	}
 	main, _ := ReadPort(root, PortMain)
 	if main.Toolchain["PNPM_VERSION"] == "" || len(main.Hex) == 0 || len(main.Npm) == 0 {
 		t.Errorf("port_main.json is missing pins: %+v", main)
 	}
-	bundles := map[string]Bundle{}
-	devkits := map[string]DevkitEntry{}
+	bundles := Platforms[Bundle]{}
+	devkits := Platforms[DevkitEntry]{}
 	if err := Read(root, BundleMain, &bundles); err != nil {
 		t.Error(err)
 	}
-	if err := Read(root, BundleExpo, &map[string]Bundle{}); err != nil {
+	if err := Read(root, BundleExpo, &Platforms[Bundle]{}); err != nil {
 		t.Error(err)
 	}
 	if err := Read(root, Devkit, &devkits); err != nil {
 		t.Error(err)
+	}
+	for name, desc := range map[string]string{BundleMain: bundles.Meta.Description, Devkit: devkits.Meta.Description} {
+		if desc != Descriptions[name] {
+			t.Errorf("%s meta.description differs from versions.Descriptions", name)
+		}
+	}
+	if w := bundles.Platforms["windows_amd64"]; w.Meta.Source == "" || len(w.Hex) == 0 {
+		t.Errorf("bundle_main.json windows_amd64: %+v", w.Meta)
+	}
+	if w := devkits.Platforms["windows_amd64"]; w.Meta.SHA256 == "" || len(w.Apps) == 0 {
+		t.Errorf("devkit.json windows_amd64: %+v", w.Meta)
 	}
 }

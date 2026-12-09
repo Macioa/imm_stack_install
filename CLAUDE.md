@@ -53,13 +53,15 @@ before touching pnpm, the store or the installer.
 
 | File | What it holds | Written by |
 |---|---|---|
-| `versions/port_main.json` | What the ported ImmutableStack commit declares for the main stack: repo, branch, commit, description, port date, toolchain pins, tools, hex and npm requirements | `tools/versions port`, on every port. The bundler and `release.yml` read the commit from it |
-| `versions/port_expo.json` | The same commit's declarations for mobile (Expo) apps: `add_mobile` sources only | `tools/versions port`, on every port |
-| `versions/bundle_main.json` | One entry per OS/arch: what the main bundle actually holds (source commit, build time, archive, sha256, toolchain, resolved hex and npm) | `tools/bundler`, on every bundle build |
-| `versions/bundle_expo.json` | The same for the mobile bundle; `{}` until it exists | The mobile bundler (planned) |
-| `versions/devkit.json` | One entry per OS/arch: the dev kit archive and each installer's version, source and sha256 | `tools/devkit/pack.sh`, on every dev kit rebuild |
+| `versions/port_main.json` | What the ported ImmutableStack commit declares for the main stack. `meta`: repo, branch, commit, description, `ported_at`. Then toolchain pins, tools, hex and npm requirements | `tools/versions port`, on every port. The bundler and `release.yml` read `meta.commit` |
+| `versions/port_expo.json` | The same commit's declarations for mobile (Expo) apps: `add_mobile` sources only. Same `meta` | `tools/versions port`, on every port |
+| `versions/bundle_main.json` | `meta`: description, `last_run` per OS/arch. `platforms`: per OS/arch, what the main bundle actually holds. Entry `meta`: source commit, build time, archive, sha256; then toolchain, resolved hex and npm | `tools/bundler`, on every bundle build (its OS/arch only) |
+| `versions/bundle_expo.json` | The same for the mobile bundle; `platforms` is empty until it exists | The mobile bundler (planned) |
+| `versions/devkit.json` | `meta`: description, `last_run` per OS/arch. `platforms`: per OS/arch, entry `meta` (build time, archive, sha256, size) and `apps` (each installer's version, source and sha256) | `tools/devkit/pack.sh`, on every dev kit rebuild (its OS/arch only) |
 
-A bundle entry whose `source` differs from `port_main.json`'s `commit` is stale and needs a rebuild.
+Every record keeps what identifies it in a `meta` node with a last run date: `ported_at` for the
+port records, and `last_run` with one date per OS/arch for records each OS/arch builds on its own.
+A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit` is stale.
 `"unverified"` marks a value nobody has checked yet.
 
 ## Port-only commands

@@ -39,7 +39,7 @@ to Go files one to one.
 1. **See what changed since the last port.**
    ```sh
    git -C <ImmutableStack> fetch origin beta
-   C=$(jq -r .commit versions/port_main.json)
+   C=$(jq -r .meta.commit versions/port_main.json)
    git -C <ImmutableStack> log --oneline $C..origin/beta
    git -C <ImmutableStack> diff --stat $C..origin/beta -- commands generators injectors composite readers utils scripts mcp
    ```

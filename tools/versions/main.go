@@ -111,11 +111,11 @@ func port(args []string) error {
 			toolsMain[string(m[1])] = "unpinned (latest at install)"
 		}
 	}
-	base := versions.Port{Repo: or(prev.Repo, "https://github.com/Macioa/ImmutableStack.git"), Branch: or(prev.Branch, "beta"),
-		Commit: commit, PortedAt: time.Now().Format("2006-01-02")}
+	base := versions.Port{Meta: versions.PortMeta{Repo: or(prev.Meta.Repo, "https://github.com/Macioa/ImmutableStack.git"),
+		Branch: or(prev.Meta.Branch, "beta"), Commit: commit, PortedAt: time.Now().Format("2006-01-02")}}
 	mainRec, expoRec := base, base
-	mainRec.Description = "Main stack: the pinned toolchain (Erlang, Elixir, Node, pnpm, AgentSync), the CLI tools init runs, the hex deps of the Phoenix umbrella and the npm deps of its React/Vite UI."
-	expoRec.Description = "Mobile (Expo) apps that -add_mobile adds: the create-expo-app version and template they are scaffolded from, and the npm deps they pin. Kept out of the main bundle."
+	mainRec.Meta.Description ="Main stack: the pinned toolchain (Erlang, Elixir, Node, pnpm, AgentSync), the CLI tools init runs, the hex deps of the Phoenix umbrella and the npm deps of its React/Vite UI."
+	expoRec.Meta.Description ="Mobile (Expo) apps that -add_mobile adds: the create-expo-app version and template they are scaffolded from, and the npm deps they pin. Kept out of the main bundle."
 	mainRec.Toolchain, mainRec.Tools, mainRec.Hex, mainRec.Npm = toolchain, toolsMain, hexMain, npmMain
 	expoRec.Toolchain, expoRec.Tools, expoRec.Hex, expoRec.Npm = map[string]string{}, toolsExpo, hexExpo, npmExpo
 	if err := versions.Write(".", versions.PortMain, mainRec); err != nil {
@@ -178,7 +178,8 @@ func devkitCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	entry := versions.DevkitEntry{BuiltAt: time.Now().UTC().Format(time.RFC3339), Archive: devkit.ArchiveName(), SHA256: sum, Size: size, Apps: map[string]versions.App{}}
+	entry := versions.DevkitEntry{Apps: map[string]versions.App{},
+		Meta: versions.DevkitMeta{BuiltAt: time.Now().UTC().Format(time.RFC3339), Archive: devkit.ArchiveName(), SHA256: sum, Size: size}}
 	for _, it := range devkit.Items {
 		path := filepath.Join(*dir, "devkit", it.File)
 		appSum, _, err := fileSHA(path)
