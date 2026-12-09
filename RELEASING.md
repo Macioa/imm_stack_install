@@ -13,6 +13,8 @@ The repo is public at `Macioa/imm_stack_install`.
   3. the `bundle_url` setting (`imm_stack_install -settings bundle_url: https://...`)
   4. `DefaultBaseURL` in `internal/install/install.go`: `https://github.com/Macioa/imm_stack_install/releases/download/bundles`
 
+- **The dev kit** (`imm_stack_devkit_windows_amd64.tar.gz` and `.sha256`, also on `bundles`). The official Windows installers for the apps in ImmutableStack's `scripts/dev_kit.md` (Claude Code, Docker Desktop, DBeaver Community, Postman, GitHub Desktop). `-devkit` downloads it in place of the bundle. Rebuild it with `tools/devkit/pack.sh <out dir>` and upload both files with `--clobber`; the file names must match `Items` in `internal/devkit`.
+
 ## Building and publishing bundles
 
 Run the manual "Build bundle" workflow once per platform. It uploads straight to the `bundles` release.

@@ -34,6 +34,12 @@ before touching pnpm, the store or the installer.
    logo. `IMM_STACK_NO_BROWSER=1` or `CI` skips the page; the terminal bars always show. `-install`
    is the reference use.
 
+## Port-only commands
+
+- `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify and its skill per agent, registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
+- `-mcp` is a Go port of ImmutableStack's `mcp/` (stdio). `internal/mcp/tools.json` is copied verbatim from `mcp/tools.json`; re-copy it when that changes.
+- `-devkit` downloads the dev kit archive (Windows only) and lists each app with an install button, in the terminal and on the progress page.
+
 ## Planned (not built yet)
 
 - **Separate mobile bundle.** Tools and deps used only by React Native / Expo / mobile testing go
