@@ -1,6 +1,7 @@
 package genfile
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/dlclark/regexp2"
@@ -29,7 +30,7 @@ func ReadAllTypes(content string, dict map[string]string) Types {
 	return out
 }
 
-var genTypeRe = fsgen.MustRe(`(interface\s+)(\w+)(\s+extends\s+GenType\<\{\s+)([^\>]*?)(\s+\}\>\s*\{\})`, "g")
+var genTypeRe = fsgen.MustRe(`(interface\s+)(\w+)(\s+extends\s+GenType\<\{\s+)([\s\S]*?)(\s+\}\>\s*\{\})`, "g")
 var initialRe = fsgen.MustRe(`(interface\s+)(InitialAppState)(\s+extends\s+AppState\s*\{\s*)([^\>]*?)(\s*\}\s+\w+)`, "g")
 
 func genTypes(content string, dict map[string]string) Types {
@@ -68,13 +69,35 @@ func interpret(name, definition string, dict map[string]string) *TypeDict {
 	each(pairRe, s, func(m *regexp2.Match) {
 		key := m.GroupByNumber(1).String()
 		value := strings.TrimSpace(m.GroupByNumber(2).String())
-		ts := value
-		if v, ok := dict[value]; ok {
-			ts = v
-		}
+		ts := tsType(value, dict)
 		t.EX = set(t.EX, key, value)
 		t.TS = set(t.TS, key, ts)
 	})
+	return t
+}
+
+var arrayRe = regexp.MustCompile(`^array(?:<\s*(\w+)\s*>)?$`)
+
+// ArrayInner ports arrayInner: array<integer> -> integer, a bare array -> string; "" for other types.
+func ArrayInner(t string) string {
+	m := arrayRe.FindStringSubmatch(t)
+	switch {
+	case m == nil:
+		return ""
+	case m[1] == "":
+		return "string"
+	}
+	return m[1]
+}
+
+// tsType ports tsType: the TypeScript type of a genfile type, array<integer> -> number[].
+func tsType(t string, dict map[string]string) string {
+	if inner := ArrayInner(t); inner != "" {
+		return tsType(inner, dict) + "[]"
+	}
+	if v, ok := dict[t]; ok && v != "" {
+		return v
+	}
 	return t
 }
 

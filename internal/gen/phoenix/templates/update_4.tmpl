@@ -1,17 +1,16 @@
 
 def update_${genName}(attrs) when is_map(attrs) do
-  id = MapUtil.get(attrs, :id)
+  case MapUtil.get(attrs, :id) do
+    nil -> create_${genName}(attrs)
+    id -> id |> get_${genName}() |> update_found_${genName}(attrs)
+  end
+end
 
-  if id == nil do
-    create_${genName}(attrs)
-  else
-    case get_${genName}(id) do
-      nil ->
-        {:error, :not_found}
+defp update_found_${genName}(nil, _attrs), do: {:error, :not_found}
 
-      ${genName} ->
-        changeset = change_${genName}(${genName}, attrs)
-        if changeset.valid?, do: Repo.update(changeset), else: {:error, changeset}
-    end
+defp update_found_${genName}(${genName}, attrs) do
+  case change_${genName}(${genName}, attrs) do
+    %{valid?: true} = changeset -> Repo.update(changeset)${broadcast(dict, "updated")}
+    changeset -> {:error, changeset}
   end
 end

@@ -1,5 +1,7 @@
 
   def create_${genName}(${genName}_params) when is_map(${genName}_params) do
-    changeset = change_${genName}(${genName}_params)
-    if changeset.valid?, do: Repo.insert(changeset), else: {:error, changeset}
+    case change_${genName}(${genName}_params) do
+      %{valid?: true} = changeset -> Repo.insert(changeset)${broadcast(dict, "created")}
+      changeset -> {:error, changeset}
+    end
   end

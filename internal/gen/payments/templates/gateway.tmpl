@@ -53,12 +53,19 @@ defmodule ${Web}.Payments.Gateway do
               {:ok, subscription_status()} | {:error, term()}
   @callback refund(provider :: String.t(), payment_id :: String.t(), tenant :: String.t()) :: :ok | {:error, term()}
 
+  @doc "The configured gateway adapter (:payments_gateway), MishkaPay by default"
   def impl, do: Application.get_env(:${BillingApp}, :payments_gateway, ${Web}.Payments.Gateway.MishkaPay)
 
+  @doc "Provider ids the adapter can check out with"
   def providers, do: impl().providers()
+  @doc "Opens a provider checkout for the request and answers its id and url"
   def checkout(request), do: impl().checkout(request)
+  @doc "Reads a checkout's current state from the provider with the tenant's keys"
   def fetch_checkout(provider, id, tenant), do: impl().fetch_checkout(provider, id, tenant)
+  @doc "Reads a subscription's status and periods from the provider with the tenant's keys"
   def fetch_subscription(provider, id, tenant), do: impl().fetch_subscription(provider, id, tenant)
+  @doc "Cancels a subscription at the provider with the tenant's keys"
   def cancel_subscription(provider, id, tenant), do: impl().cancel_subscription(provider, id, tenant)
+  @doc "Refunds a provider payment with the tenant's keys"
   def refund(provider, id, tenant), do: impl().refund(provider, id, tenant)
 end

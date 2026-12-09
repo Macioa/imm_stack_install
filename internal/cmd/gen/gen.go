@@ -64,13 +64,16 @@ func genReact(g genfile.Generator, types genfile.Types) error {
 			func() (string, error) { return react.AddReducerToGlobal(g) },
 			func() (string, error) { return "", react.GenEntityStore(g, types) })
 	}
-	if gen.DemoComponents && gen.StateSlice != nil && gen.Requests != nil {
+	if gen.DemoComponents && gen.StateSlice != nil && (gen.Requests != nil || gen.LiveRequests != nil) {
 		steps = append(steps, func() (string, error) { return "", react.GenDemoComponents(g, types) })
 	}
 	if gen.Requests != nil {
 		steps = append(steps,
 			func() (string, error) { return react.GenEntityRequests(g) },
 			func() (string, error) { return react.GenEntityApiResponse(g) })
+	}
+	if gen.LiveRequests != nil && gen.StateSlice != nil {
+		steps = append(steps, func() (string, error) { return react.GenEntityLiveRequests(g) })
 	}
 	return cmdutil.Parallel(steps...)
 }
@@ -105,25 +108,46 @@ func genPhx(g genfile.Generator, types genfile.Types) error {
 			}
 		}
 	}
-	if gen.HttpController == nil {
+	if gen.HttpController != nil {
+		err := cmdutil.Parallel(
+			func() (string, error) { return phoenix.GenPhxController(g) },
+			func() (string, error) { return phoenix.GenJsonHandler(g, types) },
+			func() (string, error) { return phoenix.InjectRouter(g) },
+		)
+		if err != nil {
+			return err
+		}
+	}
+	if gen.Live == nil {
 		return nil
 	}
-	return cmdutil.Parallel(
-		func() (string, error) { return phoenix.GenPhxController(g) },
-		func() (string, error) { return phoenix.GenJsonHandler(g, types) },
-		func() (string, error) { return phoenix.InjectRouter(g) },
-	)
+	// After InjectRouter: both edit the router. The stream sends the API's JSON, so live writes it too.
+	steps := []cmdutil.Step{
+		func() (string, error) { return phoenix.GenPhxLive(g) },
+		func() (string, error) { return phoenix.InjectLiveRouter(g) },
+	}
+	if gen.HttpController == nil {
+		steps = append(steps, func() (string, error) { return phoenix.GenJsonHandler(g, types) })
+	}
+	return cmdutil.Parallel(steps...)
 }
 
 // requireAuthForTags: tags are not checked against the database (they may be added later), only
 // that the auth app exists.
 func requireAuthForTags(g genfile.Generator) error {
-	if g.Generate.HttpController == nil || len(g.Generate.HttpController.AuthTags) == 0 {
+	tags := []string{}
+	if g.Generate.HttpController != nil {
+		tags = append(tags, g.Generate.HttpController.AuthTags...)
+	}
+	if g.Generate.Live != nil {
+		tags = append(tags, g.Generate.Live.AuthTags...)
+	}
+	if len(tags) == 0 {
 		return nil
 	}
 	if _, err := os.Stat(g.App.AuthAppDir); err == nil {
 		return nil
 	}
-	tags, _ := json.Marshal(g.Generate.HttpController.AuthTags)
-	return fmt.Errorf("auth_tags %s need the auth app: run immutable -add_auth first", tags)
+	raw, _ := json.Marshal(tags)
+	return fmt.Errorf("auth_tags %s need the auth app: run immutable -add_auth first", raw)
 }

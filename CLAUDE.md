@@ -43,7 +43,7 @@ before touching pnpm, the store or the installer.
 
 ## Status
 
-- Re-ported to the `beta` commit in `PORT_SOURCE` (2026-12-06). Check with step 1 of UPDATING.md
+- Re-ported to the `beta` commit in `PORT_SOURCE` (2026-12-09). Bundles still need a rebuild for that commit (init and cached add_ui/add_auth output changed). Check with step 1 of UPDATING.md
   before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
 - `v0.1.0` is the latest tool release. Commits after it (default bundle URL) are untagged; the user
   said not yet to `v0.1.1`. Don't tag without asking.

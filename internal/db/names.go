@@ -70,3 +70,12 @@ func MainMigrationDirFlag(a appdata.AppData) string {
 	}
 	return " --migration-dir ../" + a.AppNameSnake + "_db/priv/repo/migrations"
 }
+
+// MainMigrationDir: the same folder as a path from the umbrella, for files written without phx generators.
+func MainMigrationDir(a appdata.AppData) string {
+	dir := DbNames(a, a.AppNameSnake, nil).DbDir
+	if _, err := os.Stat(dir); err == nil {
+		return filepath.Join(dir, "priv/repo/migrations")
+	}
+	return filepath.Join(a.LibDir, "priv/repo/migrations")
+}

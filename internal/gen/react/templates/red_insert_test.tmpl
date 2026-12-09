@@ -1,0 +1,8 @@
+it("insert${pluralUpperCamel} adds at the start, then replaces in place", () => {
+  const first = ${singleUpperCamel}Factory({ id: 1 }),
+    second = ${singleUpperCamel}Factory({ id: 2 }),
+    added = ${singleLowerCamel}Slice.reducer(initial${appstate}State, insert${pluralUpperCamel}({ ${pluralLowerCamel}: [first, second], at: 0 })),
+    replaced = ${singleLowerCamel}Slice.reducer(added, insert${pluralUpperCamel}({ ${pluralLowerCamel}: [{ ...first }] }));
+  expect(added.${pluralLowerCamel}).toEqual([second, first]);
+  expect(replaced.${pluralLowerCamel}).toEqual([second, first]);
+});

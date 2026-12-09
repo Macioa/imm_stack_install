@@ -1,0 +1,8 @@
+it("mount${pluralUpperCamel} keeps unchanged records by reference", () => {
+  const same = ${singleUpperCamel}Factory({ id: 1 }),
+    changed = ${singleUpperCamel}Factory({ id: 2 }),
+    before = ${singleLowerCamel}Slice.reducer(initial${appstate}State, set${pluralUpperCamel}([same, changed])),
+    after = ${singleLowerCamel}Slice.reducer(before, mount${pluralUpperCamel}([{ ...same }, ${singleUpperCamel}Factory({ id: 2 })]));
+  expect(after.${pluralLowerCamel}[0]).toBe(before.${pluralLowerCamel}[0]);
+  expect(after.${pluralLowerCamel}).toHaveLength(2);
+});

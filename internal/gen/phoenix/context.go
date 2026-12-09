@@ -101,7 +101,11 @@ func snake(camel string) string {
 func contextDict(g genfile.Generator) tmpl.Vars {
 	n := g.Name
 	camel := g.Generate.Context.Name
-	return tmpl.Vars{
+	live := ""
+	if g.Generate.Live != nil {
+		live = "true"
+	}
+	dict := tmpl.Vars{
 		"camelName":       camel,
 		"genName":         n.SingleSnake,
 		"context":         camel,
@@ -109,7 +113,10 @@ func contextDict(g genfile.Generator) tmpl.Vars {
 		"pluralNameCamel": n.PluralUpperCamel,
 		"AppNameCamel":    g.App.AppNameCamel,
 		"genCamelName":    n.SingleUpperCamel,
+		"live":            live,
 	}
+	// The ${broadcast(...)} and ${live_pubsub(dict)} expressions the templates hold
+	return tmpl.Merge(dict, liveVars(dict), tmpl.Vars{"live_pubsub(dict)": livePubsub(dict)})
 }
 
 // GenPhxContext ports gen_phx_context.
