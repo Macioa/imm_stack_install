@@ -29,14 +29,15 @@ const (
 
 // Port is what one ImmutableStack commit declares: toolchain pins, tools and package requirements.
 type Port struct {
-	Repo      string            `json:"repo"`
-	Branch    string            `json:"branch"`
-	Commit    string            `json:"commit"`
-	PortedAt  string            `json:"ported_at"`
-	Toolchain map[string]string `json:"toolchain"` // versions.sh, plus PNPM_VERSION (port-only pin)
-	Tools     map[string]string `json:"tools"`     // CLI tools the stack installs (agentsync, graphify, oxfmt, ...)
-	Hex       map[string]string `json:"hex"`       // requirement as written in the generators
-	Npm       map[string]string `json:"npm"`
+	Repo        string            `json:"repo"`
+	Branch      string            `json:"branch"`
+	Commit      string            `json:"commit"`
+	Description string            `json:"description"` // what this record covers, in plain words
+	PortedAt    string            `json:"ported_at"`
+	Toolchain   map[string]string `json:"toolchain"` // versions.sh, plus PNPM_VERSION (port-only pin)
+	Tools       map[string]string `json:"tools"`     // CLI tools the stack installs (agentsync, graphify, oxfmt, ...)
+	Hex         map[string]string `json:"hex"`       // requirement as written in the generators
+	Npm         map[string]string `json:"npm"`
 }
 
 // Bundle is what one built bundle actually holds, resolved from its lockfiles.

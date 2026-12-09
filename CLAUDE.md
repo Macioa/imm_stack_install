@@ -53,7 +53,7 @@ before touching pnpm, the store or the installer.
 
 | File | What it holds | Written by |
 |---|---|---|
-| `versions/port_main.json` | What the ported ImmutableStack commit declares for the main stack: repo, branch, commit, port date, toolchain pins, tools, hex and npm requirements | `tools/versions port`, on every port. The bundler and `release.yml` read the commit from it |
+| `versions/port_main.json` | What the ported ImmutableStack commit declares for the main stack: repo, branch, commit, description, port date, toolchain pins, tools, hex and npm requirements | `tools/versions port`, on every port. The bundler and `release.yml` read the commit from it |
 | `versions/port_expo.json` | The same commit's declarations for mobile (Expo) apps: `add_mobile` sources only | `tools/versions port`, on every port |
 | `versions/bundle_main.json` | One entry per OS/arch: what the main bundle actually holds (source commit, build time, archive, sha256, toolchain, resolved hex and npm) | `tools/bundler`, on every bundle build |
 | `versions/bundle_expo.json` | The same for the mobile bundle; `{}` until it exists | The mobile bundler (planned) |
