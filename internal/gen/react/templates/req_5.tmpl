@@ -6,7 +6,5 @@ const create${singleUpperCamel} = (${singleLowerCamel}: Partial<${singleUpperCam
         method: "POST",
         body: JSON.stringify(${singleLowerCamel}),
       },
-      // Only a single entity is selected; a batch request answers with an array
-      callback: (res: any) =>
-        Array.isArray(res.data) ? null : dispatch(set${singleUpperCamel}(res.data)),
+      callback: dispatchSingle(dispatch, set${singleUpperCamel}),
     }, dispatch) as Promise<${singleUpperCamel}Response>;

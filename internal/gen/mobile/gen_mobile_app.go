@@ -73,6 +73,13 @@ func tsconfig(a appdata.AppData) string {
 
 type mobileFile struct{ dir, name, content string }
 
+// appTsxVars: App.tsx's module name carries the app folder (@module my_app_mobile/App).
+func appTsxVars(a appdata.AppData, n MobileNames) tmpl.Vars {
+	v := tmpl.FromApp(a)
+	v["app"] = n.App
+	return v
+}
+
 func mobileFiles(a appdata.AppData, n MobileNames) []mobileFile {
 	d := n.Dir
 	return []mobileFile{
@@ -85,7 +92,7 @@ func mobileFiles(a appdata.AppData, n MobileNames) []mobileFile {
 		{d, ".env", render("dot_env", nil)},
 		{d, "tsconfig.json", tsconfig(a)},
 		{d, ".gitignore", render("gitignore", nil)},
-		{filepath.Join(d, "src"), "App.tsx", render("app_tsx", tmpl.FromApp(a))},
+		{filepath.Join(d, "src"), "App.tsx", render("app_tsx", appTsxVars(a, n))},
 		{filepath.Join(d, "src", "components"), "Panel.tsx", render("panel_tsx", nil)},
 	}
 }

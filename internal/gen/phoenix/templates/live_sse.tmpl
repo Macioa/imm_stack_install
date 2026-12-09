@@ -1,0 +1,22 @@
+defmodule ${WebModule}.${singleUpperCamel}Live.SSE do
+  @moduledoc """
+  Streams \`${singleUpperCamel}Live.Stream\`'s \`:${pluralSnake}\` to the React UI through \`${WebModule}.LiveSSE\`.
+
+  ## Examples
+
+      get("/${singleSnake}", ${singleUpperCamel}Live.SSE, []) # in the router's /sse scope
+  """
+  use Plug.Builder
+
+  alias ${AppNameCamel}.${contextName}
+  alias ${WebModule}.LiveSSE
+  alias ${WebModule}.${singleUpperCamel}JSON
+  alias ${WebModule}.${singleUpperCamel}Live.Stream, as: Callbacks
+
+${authPlug}
+  plug(:mount)
+
+  @doc "Sends the ${pluralSnake}, then every change until the client leaves."
+  def mount(conn, _opts),
+    do: LiveSSE.run(conn, Callbacks, :${pluralSnake}, &${singleUpperCamel}JSON.transform/1, &${contextName}.unsubscribe_${pluralSnake}/0)
+end

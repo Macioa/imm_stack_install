@@ -1,0 +1,9 @@
+it("remove${pluralUpperCamel} drops the records by id", () => {
+  const kept = ${singleUpperCamel}Factory({ id: 1 }),
+    gone = ${singleUpperCamel}Factory({ id: 2 }),
+    state = ${singleLowerCamel}Slice.reducer(
+      ${singleLowerCamel}Slice.reducer(initial${appstate}State, set${pluralUpperCamel}([kept, gone])),
+      remove${pluralUpperCamel}(["2"]),
+    );
+  expect(state.${pluralLowerCamel}).toEqual([kept]);
+});

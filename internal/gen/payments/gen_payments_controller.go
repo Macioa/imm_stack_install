@@ -15,6 +15,7 @@ func ApiAuth(web, authWeb string) string {
 func GenPaymentsController(d PaymentsAppData) ([]string, error) {
 	return generateAll("gen_payments_controller", []genFile{
 		{d.ControllersDir, "payments_json_controller.ex", render("controller", vars(d))},
+		{d.ControllersDir, "api_schemas.ex", render("api_schemas", vars(d))},
 		{filepath.Join(d.ControllersDir, "../plugs"), "api_auth.ex", ApiAuth(d.Web, d.AuthWeb)},
 	})
 }

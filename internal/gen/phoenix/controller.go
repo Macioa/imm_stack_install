@@ -10,9 +10,7 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
-	"github.com/Macioa/imm_stack_install/internal/logx"
 	"github.com/Macioa/imm_stack_install/internal/mark"
-	"github.com/Macioa/imm_stack_install/internal/run"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
@@ -78,7 +76,7 @@ func GenPhxController(g genfile.Generator) (string, error) {
 
 // GenJsonHandler ports gen_json_handler.ts.
 func GenJsonHandler(g genfile.Generator, types genfile.Types) (string, error) {
-	if g.Generate.HttpController == nil {
+	if g.Generate.HttpController == nil && g.Generate.Live == nil {
 		return "", nil
 	}
 	n, t := g.Name, g.Target
@@ -91,8 +89,9 @@ func GenJsonHandler(g genfile.Generator, types genfile.Types) (string, error) {
 		keys = append(keys, f.Key+": Map.get("+n.SingleSnake+", :"+f.Key+")")
 	}
 	content := render("json_handler", tmpl.Merge(tmpl.FromNames(n), tmpl.Vars{
-		"WebModule":  t.WebModule,
-		"renderKeys": strings.Join(keys, ",\n      "),
+		"WebModule":    t.WebModule,
+		"AppNameCamel": g.App.AppNameCamel,
+		"renderKeys":   strings.Join(keys, ",\n      "),
 	}))
 	return fsgen.Generate(filepath.Join(t.WebDir, "lib/"+t.WebLib+"/controllers"), n.SingleSnake+"_json.ex",
 		mark.Mark(content, n.SingleSnake, "JSON_HANDLER", "EX"), "gen_json_handler")
@@ -187,25 +186,6 @@ func schemaFile(g genfile.Generator) string {
 
 // SchemaExists ports schema_exists.
 func SchemaExists(g genfile.Generator) bool { _, err := os.Stat(schemaFile(g)); return err == nil }
-
-// GenSchema ports gen_schema: mix phx.gen.schema unless the schema is kept.
-func GenSchema(g genfile.Generator, types genfile.Types) (string, error) {
-	if SchemaExists(g) {
-		logx.Log(2, "YELLOW", "Schema "+g.Generate.Schema+" already exists, keeping it and its migration. Add a migration for any field changes.")
-		return "", nil
-	}
-	var src []genfile.Field
-	if t := firstType(types, "Schema", "ImmutableGlobal"); t != nil {
-		src = t.EX
-	}
-	cmd := "cd apps/" + filepath.Base(g.App.WebDir) + " && mix phx.gen.schema " + g.Generate.Schema + " " + g.Generate.DatabaseTable
-	for _, f := range src {
-		cmd += " " + f.Key + ":" + f.Value
-	}
-	cmd += g.Target.MigrationDirFlag + " --no-prompts"
-	logx.Log(2, "BLUE", "Generating Phoenix Schema and Migrations for "+g.Generate.Schema)
-	return run.Shell(g.App.UmbrellaDir, cmd, run.Opts{Caller: "gen_schema"})
-}
 
 // jsonString is JSON.stringify: no HTML escaping.
 func jsonString(v any) string {

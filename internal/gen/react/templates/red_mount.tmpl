@@ -1,0 +1,3 @@
+mount${pluralUpperCamel}(state: ${appstate}, action: PayloadAction<${singleUpperCamel}[]>) {
+          state.${pluralLowerCamel} = reconcile(state.${pluralLowerCamel}, action.payload);
+        }

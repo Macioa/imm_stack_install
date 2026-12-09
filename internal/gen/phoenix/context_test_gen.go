@@ -104,8 +104,13 @@ var uuids = [2]string{`"6f1d1b8e-2c1a-4b6e-9a3f-1d2c3b4a5e01"`, `"6f1d1b8e-2c1a-
 
 // literals ports attrs.ts literals: [valid, update] Elixir literals for a field type.
 func literals(t string) [2]string {
+	// A list of the inner type's literals: array<integer> -> [1], [2]
+	if inner := genfile.ArrayInner(t); inner != "" {
+		l := literals(inner)
+		return [2]string{"[" + l[0] + "]", "[" + l[1] + "]"}
+	}
 	switch t {
-	case "integer":
+	case "integer", "id":
 		return [2]string{"1", "2"}
 	case "float":
 		return [2]string{"1.0", "2.0"}
@@ -123,9 +128,7 @@ func literals(t string) [2]string {
 		return [2]string{"~U[2024-01-01 10:00:00Z]", "~U[2024-01-02 10:00:00Z]"}
 	case "map", "json":
 		return [2]string{`%{"key" => "1"}`, `%{"key" => "2"}`}
-	case "array":
-		return [2]string{`["1"]`, `["2"]`}
-	case "id", "uuid", "binary_id":
+	case "uuid", "binary_id":
 		return uuids
 	default:
 		return [2]string{`"1"`, `"2"`}

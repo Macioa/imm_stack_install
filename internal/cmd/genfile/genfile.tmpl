@@ -93,8 +93,17 @@ const Immutable: ImmutableGenerator = {
     },
     schema: "${singleUpperCamel}",
     databaseTable: "${pluralSnake}",
+    live: {
+      auth_tags: [],
+      created: "insert_at_start",
+      updated: "insert",
+      deleted: "delete",
+    },
 
     // FRONT END
+    liveRequests: {
+      name: "use${singleUpperCamel}Live",
+    },
     requests: {
       requestFunctions: [
         "request${singleUpperCamel} = (${pluralLowerCamel}: ${singleUpperCamel}[], dispatch: Dispatch)",
@@ -145,10 +154,12 @@ type time = string & { __brand: "time" };
 type naive_datetime = string & { __brand: "naive_datetime" };
 type utc_datetime = string & { __brand: "utc_datetime" };
 type binary = string & { __brand: "binary" };
-type array = any[] & { __brand: "array" };
+type text = string & { __brand: "text" };
+// array<string>, array<integer>, ...: an Ecto {:array, inner}; the inner type defaults to string
+type array<T = string> = T[] & { __brand: "array" };
 type map = object & { __brand: "map" };
 type json = object & { __brand: "json" };
-type id = string & { __brand: "id" };
+type id = number & { __brand: "id" };
 type uuid = string & { __brand: "uuid" };
 type binary_id = string & { __brand: "binary_id" };
 
@@ -193,7 +204,8 @@ interface AllowedTypes {
     | naive_datetime
     | utc_datetime
     | binary
-    | array
+    | text
+    | array<any>
     | map
     | json
     | id
@@ -212,20 +224,50 @@ interface ImmutableGenerator {
   api?: string;
   db?: string;
   ui?: string[];
-  generate: {
-    requests?: ImmutableRequests;
-    stateSlice?: ImmutableStateSlice;
-    http_controller?: ImmutableController;
-    channel_controller?: string;
-    context?: ImmutableContext;
-    databaseTable?: string;
-    schema?: string;
-    tstype?: string;
-    appstate?: string;
-    factory?: boolean;
-    demoComponents?: boolean;
-    test?: boolean;
-  };
+  generate: ImmutableGenerate;
+}
+
+interface ImmutableGenerateBase {
+  requests?: ImmutableRequests;
+  stateSlice?: ImmutableStateSlice;
+  http_controller?: ImmutableController;
+  channel_controller?: string;
+  context?: ImmutableContext;
+  databaseTable?: string;
+  schema?: string;
+  tstype?: string;
+  appstate?: string;
+  factory?: boolean;
+  demoComponents?: boolean;
+  test?: boolean;
+}
+
+type ImmutableGenerate = ImmutableGenerateBase &
+  (
+    | { live?: never; liveRequests?: never }
+    | { live: ImmutableLive; context: ImmutableContext; schema: string; liveRequests?: never }
+    | {
+        live: ImmutableLive;
+        context: ImmutableContext;
+        schema: string;
+        liveRequests: ImmutableLiveRequests;
+        stateSlice: ImmutableStateSlice;
+        tstype: string;
+        appstate: string;
+      }
+  );
+
+type ImmutableLiveInsert = "insert" | "insert_at_start" | "insert_at_end";
+
+interface ImmutableLive {
+  auth_tags?: string[];
+  created?: ImmutableLiveInsert;
+  updated?: ImmutableLiveInsert;
+  deleted?: "delete";
+}
+
+interface ImmutableLiveRequests {
+  name: "use${singleUpperCamel}Live";
 }
 
 interface ImmutableController {
@@ -262,4 +304,6 @@ export type {
   ImmutableController,
   ImmutableRequests,
   ImmutableStateSlice,
+  ImmutableLive,
+  ImmutableLiveRequests,
 };

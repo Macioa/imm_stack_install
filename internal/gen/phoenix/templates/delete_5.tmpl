@@ -1,8 +1,10 @@
 
     def delete_${genName}(id) when is_binary(id) do
-      case get_${genName}(id) do
-        nil -> {:error, :not_found}
-        ${genName} -> Repo.delete!(${genName})
+      from(b in ${genCamelName}, where: b.id == ^id, select: b)
+      |> Repo.delete_all()
+      |> case do
+        {1, [${genName}]} -> ${genName}${broadcast(dict, "deleted")}
+        {0, []} -> {:error, :not_found}
       end
     end
     

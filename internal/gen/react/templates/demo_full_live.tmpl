@@ -1,0 +1,47 @@
+/**
+ * Demo page for ${singleUpperCamel}: ${rest_desc}, kept live by server pushes.
+ *
+ * @module components/${singleLowerCamel}
+ * @example
+ * \`\`\`tsx
+ * import { ${singleUpperCamel}Demo } from "./components/${singleLowerCamel}";
+ * <${singleUpperCamel}Demo />;
+ * \`\`\`
+ */
+import ${rest_react}{ useCallback } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import type { Dispatch } from "redux";
+import type { ${singleUpperCamel} as ${singleUpperCamel}T } from "../../state/${singleUpperCamel}";
+import { select${singleUpperCamel}, select${pluralUpperCamel}, set${singleUpperCamel} } from "../../state/${singleUpperCamel}";
+${rest_req_import}import { ${hook} } from "../../requests/${singleUpperCamel}Live";
+${rest_create_import}import { ${pluralUpperCamel} } from "./list";
+import { ${singleUpperCamel} } from "./show";
+${rest_run_import}import "../styles.css";
+
+export const ${singleUpperCamel}Demo = () => {
+  const dispatch = useDispatch<Dispatch>(),
+    ${singleLowerCamel} = useSelector(select${singleUpperCamel}),
+    ${pluralLowerCamel} = useSelector(select${pluralUpperCamel}),
+    connected = ${hook}(dispatch),
+    onSelect = useCallback((t: ${singleUpperCamel}T) => dispatch(set${singleUpperCamel}(t)), [dispatch])${rest_handlers};
+
+  return (
+    <div className="demo-grid">
+      ${rest_create}
+      <div className="demo-column">
+        <h3 className="section-label">Selected ${singleUpperCamel}</h3>
+        <${singleUpperCamel} ${singleLowerCamel}={${singleLowerCamel}} />
+        <div className="section-row">
+          <h3 className="section-label">
+            All ${pluralUpperCamel} <span className="muted">{connected ? "live" : "connecting…"}</span>
+          </h3>
+        </div>
+        ${rest_error}
+        <${pluralUpperCamel}
+          ${pluralLowerCamel}={${pluralLowerCamel}}
+          onSelect={onSelect}${rest_delete}
+        />
+      </div>
+    </div>
+  );
+};

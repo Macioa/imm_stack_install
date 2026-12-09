@@ -1,9 +1,7 @@
 
       <label htmlFor="${singleLowerCamel}-${name}">${name}</label>
-      <input
+      <${input.tag}
         id="${singleLowerCamel}-${name}"
-        type="${JsToInputType[type as keyof typeof JsToInputType] || "text"}"
-        name="${name}"
-        value={${singleLowerCamel}?.${name} ?? ""}
+        name="${name}"${inputAttrs(name, input)}
         onChange={onChange}
       />

@@ -13,8 +13,10 @@ ${header}
     timestamps(type: :utc_datetime)
   end
 
+  @doc "The statuses a purchase can have"
   def statuses, do: @statuses
 
+  @doc "Casts and validates a purchase for a billing account and plan"
   def changeset(purchase, attrs) do
     purchase
     |> cast(attrs, [:user_id, :tenant_id, :provider, :status, :billing_account_id, :plan_id])

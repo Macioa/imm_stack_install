@@ -10,6 +10,7 @@ defmodule ${Web}.PaymentsJSONController do
   use ${Web}, :controller
 
   alias ${Web}.Payments
+  alias ${Web}.ApiSchemas
 
   @plan_fields ~w(id name description price currency coverage active billing_account_id metadata)a
   @subscription_plan_fields @plan_fields ++ ~w(interval interval_count trial_days)a
@@ -17,8 +18,85 @@ defmodule ${Web}.PaymentsJSONController do
   @subscription_fields ~w(id status current_period_start current_period_end cancel_at_period_end trial_end billing_account_id user_id inserted_at)a
   @purchase_fields ~w(id status billing_account_id user_id inserted_at)a
 
+  # The billing account a listing is for, sent as ?account_id=
+  @account_param [
+    %{name: "account_id", in: "query", required: true, schema: %{type: "string", format: "uuid"}}
+  ]
+
+  # Bodies built inline here, declared for mix swagger.update
+  @doc false
+  def __openapi__,
+    do: %{
+      providers: %{responses: %{200 => ApiSchemas.data(%{type: "array", items: %{type: "string"}})}},
+      plans: %{
+        parameters: @account_param,
+        responses: %{
+          200 =>
+            ApiSchemas.data(%{
+              type: "object",
+              required: ["subscription_plans", "purchase_plans"],
+              properties: %{
+                subscription_plans: %{type: "array", items: ApiSchemas.subscription_plan()},
+                purchase_plans: %{type: "array", items: ApiSchemas.plan()}
+              }
+            })
+        }
+      },
+      create_plan: %{
+        request: %{
+          type: "object",
+          required: ["kind", "account_id", "plan"],
+          properties: %{
+            kind: %{type: "string", enum: ["subscription", "purchase"]},
+            account_id: %{type: "string", format: "uuid"},
+            plan: ApiSchemas.plan_attrs()
+          }
+        },
+        responses: %{
+          201 =>
+            ApiSchemas.data(
+              Map.put(ApiSchemas.subscription_plan(), :required, ApiSchemas.plan().required),
+              "A purchase plan has no interval, interval_count or trial_days"
+            )
+        }
+      },
+      entitlements: %{
+        parameters: @account_param,
+        responses: %{
+          200 =>
+            ApiSchemas.data(%{
+              type: "object",
+              required: ["subscriptions", "purchases"],
+              properties: %{
+                subscriptions: %{type: "array", items: ApiSchemas.subscription()},
+                purchases: %{type: "array", items: ApiSchemas.purchase()}
+              }
+            })
+        }
+      },
+      index: %{parameters: @account_param, responses: %{200 => ApiSchemas.data(%{type: "array", items: ApiSchemas.payment()})}},
+      checkout: %{
+        request: %{
+          type: "object",
+          required: ["account_id", "plan_kind", "plan_id"],
+          properties: %{
+            account_id: %{type: "string", format: "uuid"},
+            plan_kind: %{type: "string", enum: ["subscription", "purchase"]},
+            plan_id: %{type: "string", format: "uuid"},
+            provider: %{type: "string", default: "stripe", description: "One of GET /api/payments/providers"},
+            success_url: %{type: "string", format: "uri"},
+            cancel_url: %{type: "string", format: "uri"}
+          }
+        },
+        responses: %{201 => ApiSchemas.data(ApiSchemas.payment())}
+      },
+      show: %{responses: %{200 => ApiSchemas.data(ApiSchemas.payment())}}
+    }
+
+  @doc "GET /api/payments/providers: the payment provider ids checkout accepts."
   def providers(conn, _params), do: json(conn, %{data: Payments.Gateway.providers()})
 
+  @doc "GET /api/payments/plans?account_id=: the account's subscription and purchase plans."
   def plans(conn, %{"account_id" => account_id}) do
     with :ok <- authorize(conn, account_id) do
       json(conn, %{
@@ -30,6 +108,7 @@ defmodule ${Web}.PaymentsJSONController do
     end
   end
 
+  @doc "POST /api/payments/plans: adds a subscription or purchase plan to an account the user manages."
   def create_plan(conn, %{"kind" => kind, "account_id" => account_id, "plan" => attrs}) do
     with :ok <- authorize(conn, account_id),
          {:ok, plan} <- Payments.create_plan(kind, account_id, attrs) do
@@ -41,6 +120,7 @@ defmodule ${Web}.PaymentsJSONController do
     end
   end
 
+  @doc "GET /api/payments/entitlements?account_id=: the active subscriptions and paid purchases covering the account."
   def entitlements(conn, %{"account_id" => account_id}) do
     with :ok <- authorize(conn, account_id) do
       %{subscriptions: subscriptions, purchases: purchases} = Payments.entitlements(account_id)
@@ -56,12 +136,14 @@ defmodule ${Web}.PaymentsJSONController do
 
   defp with_plan(record, fields, plan_fields), do: record |> Map.take(fields) |> Map.put(:plan, Map.take(record.plan, plan_fields))
 
+  @doc "GET /api/payments?account_id=: the account's payments, newest first."
   def index(conn, %{"account_id" => account_id}) do
     with :ok <- authorize(conn, account_id) do
       json(conn, %{data: Enum.map(Payments.list_payments(account_id), &Map.take(&1, @payment_fields))})
     end
   end
 
+  @doc "POST /api/payments/checkout: starts a checkout for a plan and answers the pending payment with its checkout url."
   def checkout(conn, params) do
     params = Map.put(params, "origin", origin(conn))
 
@@ -76,6 +158,7 @@ defmodule ${Web}.PaymentsJSONController do
     end
   end
 
+  @doc "GET /api/payments/:id: the payment, synced again from its provider."
   def show(conn, %{"id" => id}) do
     with %{} = payment <- Payments.get_payment(id),
          :ok <- authorize(conn, Payments.account_id(payment.billing_account_id)),
