@@ -51,8 +51,11 @@ func readVersions(file string) (map[string]string, error) {
 			out[m[1]] = strings.Trim(m[2], `"' `)
 		}
 	}
-	if pnpm, _ := readPortSource("PORT_SOURCE"); pnpm["pnpm_version"] != "" {
-		out["PNPM_VERSION"] = pnpm["pnpm_version"]
+	pins, _ := readPortSource("PORT_SOURCE")
+	for _, k := range []string{"pnpm_version", "immgit_version"} {
+		if pins[k] != "" {
+			out[strings.ToUpper(k)] = pins[k]
+		}
 	}
 	return out, nil
 }
@@ -68,7 +71,7 @@ func checkout(source map[string]string, dir string) (string, error) {
 }
 
 // toolchain installs pinned Erlang, Elixir and Node with mise into a private data dir and
-// copies them into the bundle; pnpm and agentsync install with the bundled npm.
+// copies them into the bundle; pnpm and agentsync install with the bundled npm, immgit from its release.
 func toolchain(v map[string]string, d dirsT) error {
 	data := filepath.Join(filepath.Dir(d.root), "mise")
 	// MISE_ERLANG_VERSION: mise checks elixir's erlang dependency against the selected erlang,
@@ -97,6 +100,9 @@ func toolchain(v map[string]string, d dirsT) error {
 		return err
 	}
 	tenv := toolEnv(d)
+	if err := installImmgit(v["IMMGIT_VERSION"], filepath.Join(d.toolchain, "bin")); err != nil {
+		return err
+	}
 	if err := installPnpm(v["PNPM_VERSION"], filepath.Join(d.toolchain, "pnpm")); err != nil {
 		return err
 	}

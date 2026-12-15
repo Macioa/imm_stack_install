@@ -1,6 +1,6 @@
 // Package install streams the prebuilt bundle into the tool home with a progress bar.
 //
-// The bundle is one tar.gz per OS/arch: toolchain (Erlang, Elixir, Node, pnpm, agentsync),
+// The bundle is one tar.gz per OS/arch: toolchain (Erlang, Elixir, Node, pnpm, agentsync, immgit),
 // hex/mix homes, mix deps, prebuilt dep beams, the pnpm store and the init snapshot.
 // It is extracted while it downloads, so nothing is written to disk twice.
 package install
@@ -120,6 +120,9 @@ func swap(staging string) error {
 	go os.RemoveAll(old)
 	if err := progress.Step("  relocating toolchain", Relocate); err != nil {
 		return err
+	}
+	if err := progress.Step("  installing immgit", LinkImmgit); err != nil {
+		fmt.Println("Note: immgit was not installed (needed by the MCP git tool when gitDom is set):" + err.Error())
 	}
 	if err := progress.Step("  priming the package store", Prime); err != nil {
 		fmt.Println("Note: priming the pnpm store failed, the first -init will be slower: " + err.Error())

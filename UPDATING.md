@@ -47,7 +47,7 @@ to Go files one to one.
    - Generator and injector changes used by post-init commands: port the same diff into the matching Go file. Keep the template text byte-identical.
    - A new `commands/immutable_*.ts`: add a package, then a `Register` call in `internal/commands`. Add it to the checklist below.
    - `scripts/versions.sh` changes need no Go change. The bundler reads it.
-3. **Update `PORT_SOURCE`** with the new `commit`, `subject` and `ported_at`.
+3. **Update `PORT_SOURCE`** with the new `commit`, `subject` and `ported_at`. Set `immgit_version` to the latest [ImmGit release](https://github.com/Macioa/ImmGit/releases) (`gh release list -R Macioa/ImmGit`).
 4. **Verify the output.** Run `go test ./...`. Then compare against the TS tool: init a project with each tool and run the same command sequence. `git diff --no-index` between the two projects should show only timestamps.
    ```sh
    immutable -init cmp_ts -sqlite -cache && cd cmp_ts_umbrella && immutable -gen_channel room

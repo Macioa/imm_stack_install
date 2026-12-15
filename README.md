@@ -28,7 +28,7 @@ imm_stack_install -init my_app -sqlite
 
 ## What it does
 
-- `-install` streams a prebuilt bundle into `~/.imm_stack_install`, showing a progress bar. The bundle holds Erlang, Elixir, Node, pnpm, agentsync, hex/mix deps, prebuilt dep beams, the pnpm store and the cached init output.
+- `-install` streams a prebuilt bundle into `~/.imm_stack_install`, showing a progress bar. The bundle holds Erlang, Elixir, Node, pnpm, agentsync, immgit, hex/mix deps, prebuilt dep beams, the pnpm store and the cached init output. `-install` also copies `immgit` next to the `imm_stack_install` binary, so it is on PATH.
 - `-init` copies the cached init output and rewrites the project name and paths in it. It takes the same flags as `immutable -init`. Deps come from the cache, so nothing compiles or downloads.
 - The post-init commands are Go ports. They read and modify a live Phoenix app, so they still work after you have written your own code.
 
