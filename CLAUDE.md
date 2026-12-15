@@ -34,6 +34,12 @@ before touching pnpm, the store or the installer.
    logo. `IMM_STACK_NO_BROWSER=1` or `CI` skips the page; the terminal bars always show. `-install`
    is the reference use.
 
+9. **The bundle ships immgit and `-install` puts it on PATH.** The ImmutableStack MCP git tool runs
+   `immgit` when the `gitDom` setting is set, so every install needs it. The bundler downloads the
+   [ImmGit](https://github.com/Macioa/ImmGit) release pinned by `immgit_version` in `PORT_SOURCE`
+   into `toolchain/bin` (first on PATH for every command the tool runs); `-install` copies it next to
+   the `imm_stack_install` binary. Bump the pin to the latest ImmGit release with each re-port.
+
 ## Planned (not built yet)
 
 - **Separate mobile bundle.** Tools and deps used only by React Native / Expo / mobile testing go

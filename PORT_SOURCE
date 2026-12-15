@@ -6,3 +6,5 @@ subject=Merge pull request #55 from Macioa/open_api_spex_auth_tags
 ported_at=2026-12-06
 # Extra pin not in versions.sh: the pnpm the bundle ships
 pnpm_version=12.23.0
+# Extra pin: the ImmGit release the bundle ships (immgit, run by the ImmutableStack MCP git tool)
+immgit_version=v0.1.2
