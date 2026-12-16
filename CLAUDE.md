@@ -98,6 +98,8 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
   - "Delete downloads" (`d` in the terminal, the page button, or `-devkit -delete`) removes the
     downloaded installers after running installers finish. Installed apps stay installed.
   - Rebuild the archive with `tools/devkit/pack.sh` (rule 9) when an app or its version changes.
+- Clean up (`internal/cleanup`) removes the dev kit downloads and install leftovers (`.partial` staging dirs,
+  the previous install kept as `.old`). It never removes the toolchain, snapshot, stores or installed apps.
 
 9. **The bundle ships immgit and `-install` puts it on PATH.** The ImmutableStack MCP git tool runs
    `immgit` when the `gitDom` setting is set, so every install needs it. The bundler downloads the
