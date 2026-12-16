@@ -1,5 +1,5 @@
 // Package agents is the -install step that sets up coding agents: it finds Claude Code and
-// Cursor, installs graphify and its skill for each, registers this binary's MCP server (-mcp)
+// Cursor, installs graphify (its per-project skill install runs in -init), registers this binary's MCP server (-mcp)
 // with each, checks the bundled AgentSync and saves the found agents as the "agents" setting.
 // When neither agent is found it asks (terminal and a pop up on the progress page) for the
 // folder one is installed in. Every step is soft: a failure is reported, never fatal.
@@ -129,7 +129,6 @@ func Setup() {
 	soft("  agentsync (bundled)", checkAgentsync)
 	soft("  graphify", installGraphify)
 	for _, a := range found {
-		soft("  graphify skill for "+a.ID, func() error { return run("graphify", "install", "--platform", a.ID) })
 		soft("  immutable MCP server for "+a.ID, func() error { return registerMCP(a) })
 	}
 	_ = settings.Update(map[string]string{"agents": strings.Join(ids, ",")})

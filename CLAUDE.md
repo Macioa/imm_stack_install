@@ -84,7 +84,7 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 
 ## Port-only commands
 
-- `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify and its skill per agent, registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
+- `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify (not its skill: `graphify <agent> install` is per project, so `-init` runs it in the new project), registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
 - `-mcp` is a Go port of ImmutableStack's `mcp/` (stdio). `internal/mcp/tools.json` is copied verbatim from `mcp/tools.json`; re-copy it when that changes.
 - `-devkit` is separate from the main install (`internal/devkit`), Windows only for now:
   - It never runs or needs the main install, and downloads nothing before `-devkit` runs.
