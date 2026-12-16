@@ -108,11 +108,12 @@ jobs:
           t -release prod
           echo "Commands over 10 s: $slow" >> "$summary"
 
-      # The optional mobile tools from the terminal: y to mobile, n to the dev kit (Windows asks both)
+      # The optional mobile tools from the terminal. A runner has no Claude Code or Cursor, so the
+      # first answer skips the agent folder question; then y to mobile, n to the dev kit (Windows).
       - name: Mobile tools and add_mobile
         run: |
           set -o pipefail
-          printf 'y\nn\n' | "$BIN" -install | tee mobile.log
+          printf '\ny\nn\n' | "$BIN" -install | tee mobile.log
           test -f "$IMM_STACK_HOME/mobile/.archive_sha256"
           cd "$PROJ/cisqlite_umbrella"
           start=$(date +%s)
