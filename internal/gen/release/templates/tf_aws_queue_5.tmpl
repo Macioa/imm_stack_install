@@ -1,0 +1,9 @@
+resource "aws_iam_role_policy" "publish_${hclName}" {
+  # imm_queue calls CreateQueue and SetQueueAttributes on its first publish
+  name = "publish-${q.id}"
+  role = aws_iam_role.task.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["sqs:SendMessage", "sqs:GetQueueUrl", "sqs:GetQueueAttributes", "sqs:CreateQueue", "sqs:SetQueueAttributes"], Resource = ${queueRef}.arn }]
+  })
+}

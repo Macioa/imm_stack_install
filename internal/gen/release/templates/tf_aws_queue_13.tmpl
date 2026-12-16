@@ -1,0 +1,52 @@
+resource "aws_secretsmanager_secret" "${db.app}_proxy" {
+  count = var.db_proxy ? 1 : 0
+  name  = "${name}"
+}
+
+resource "aws_secretsmanager_secret_version" "${db.app}_proxy" {
+  count         = var.db_proxy ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.${db.app}_proxy[0].id
+  secret_string = jsonencode({ username = "postgres", password = local.db_passwords["${db.app}"] })
+}
+
+resource "aws_iam_role" "${db.app}_proxy" {
+  count = var.db_proxy ? 1 : 0
+  name  = "${name}"
+  assume_role_policy = ${assumeRole}
+}
+
+resource "aws_iam_role_policy" "${db.app}_proxy" {
+  count = var.db_proxy ? 1 : 0
+  role  = aws_iam_role.${db.app}_proxy[0].id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = aws_secretsmanager_secret.${db.app}_proxy[0].arn }]
+  })
+}
+
+resource "aws_db_proxy" "${db.app}" {
+  count                  = var.db_proxy ? 1 : 0
+  name                   = "${name}"
+  engine_family          = "POSTGRESQL"
+  role_arn               = aws_iam_role.${db.app}_proxy[0].arn
+  vpc_subnet_ids         = local.subnet_ids
+  vpc_security_group_ids = [aws_security_group.app.id]
+  require_tls            = true
+  auth {
+    auth_scheme = "SECRETS"
+    iam_auth    = "DISABLED"
+    secret_arn  = aws_secretsmanager_secret.${db.app}_proxy[0].arn
+  }
+}
+
+resource "aws_db_proxy_default_target_group" "${db.app}" {
+  count         = var.db_proxy ? 1 : 0
+  db_proxy_name = aws_db_proxy.${db.app}[0].name
+}
+
+resource "aws_db_proxy_target" "${db.app}" {
+  count                  = var.db_proxy ? 1 : 0
+  db_proxy_name          = aws_db_proxy.${db.app}[0].name
+  target_group_name      = aws_db_proxy_default_target_group.${db.app}[0].name
+  db_instance_identifier = aws_db_instance.${db.app}.identifier
+}

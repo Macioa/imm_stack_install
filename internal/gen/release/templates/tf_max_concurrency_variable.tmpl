@@ -1,0 +1,5 @@
+# Concurrent ${name} calls at most (the queue's max_concurrency)
+variable "${name}_max_concurrency" {
+  type    = number
+  default = ${maxConcurrency}
+}

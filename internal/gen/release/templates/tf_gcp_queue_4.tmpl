@@ -1,0 +1,20 @@
+# Named by the queue id, as imm_queue finds it
+resource "google_pubsub_topic" "${hclName}" {
+  name       = "${q.id}"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_pubsub_topic" "${hclName}_dlq" {
+  name       = "${q.id}-dlq"
+  depends_on = [google_project_service.apis]
+}
+
+# Holds dead letters until someone reads them: a topic without a subscription drops them
+resource "google_pubsub_subscription" "${hclName}_dlq" {
+  name                       = "${q.id}-dlq"
+  topic                      = google_pubsub_topic.${hclName}_dlq.id
+  message_retention_duration = "604800s"
+  expiration_policy {
+    ttl = ""
+  }
+}

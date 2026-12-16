@@ -1,0 +1,86 @@
+${header}
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+${INFISICAL_PROVIDER}
+  }
+}
+
+variable "region" {
+  type    = string
+  default = "us-east-1"
+}
+
+# Empty: the account's default VPC
+variable "vpc_id" {
+  type    = string
+  default = null
+}
+
+# Empty: the subnets of that VPC
+variable "subnet_ids" {
+  type    = list(string)
+  default = null
+}
+
+# Public IPs only when the subnets have no NAT and the tasks must pull images themselves
+variable "assign_public_ip" {
+  type    = bool
+  default = false
+}
+
+${webIngressVariable}${SECRET_VARIABLES}
+${queueVariables}
+${infisical}
+
+provider "aws" {
+  region = var.region
+}
+
+data "aws_vpc" "default" {
+  count   = var.vpc_id == null ? 1 : 0
+  default = true
+}
+
+data "aws_subnets" "default" {
+  count = var.subnet_ids == null ? 1 : 0
+  filter {
+    name   = "vpc-id"
+    values = [local.vpc_id]
+  }
+}
+
+locals {
+  vpc_id     = var.vpc_id != null ? var.vpc_id : data.aws_vpc.default[0].id
+  subnet_ids = var.subnet_ids != null ? var.subnet_ids : data.aws_subnets.default[0].ids
+}
+
+${dbPasswords}
+
+${ecsClusterAndRole}# Components and databases reach each other inside the VPC
+resource "aws_security_group" "app" {
+  name   = "${releaseResource}"
+  vpc_id = local.vpc_id
+  ingress {
+    from_port = 0
+    to_port   = 0
+    protocol  = "-1"
+    self      = true
+  }${webIngress}
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_db_subnet_group" "app" {
+  name       = "${releaseResource}"
+  subnet_ids = local.subnet_ids
+}
+
+${resources}

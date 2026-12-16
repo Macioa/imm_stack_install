@@ -140,7 +140,7 @@ func TestReleaseRun(t *testing.T) {
 	}
 	for _, cloud := range Clouds {
 		res, err := Run(a, cloud, []string{"web", "auth_db"}, cloud, "android")
-		if err != nil || len(res.Files) != 2 {
+		if err != nil || len(res.Files) != 3 {
 			t.Fatal(cloud, err, res)
 		}
 		tf, _ := os.ReadFile(res.Files[1])

@@ -1,0 +1,9 @@
+resource "aws_iam_role" "task" {
+  name = "${releaseResource}-task"
+  assume_role_policy = ${assumeRole}
+}
+
+resource "aws_cloudwatch_log_group" "tasks" {
+  name              = "/ecs/${releaseResource}"
+  retention_in_days = 14
+}

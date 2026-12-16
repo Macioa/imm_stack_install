@@ -92,7 +92,7 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-add_queue` | `internal/cmd/addqueue` | ported (files match TS; profiled) |
 | `-add_worker` | `internal/cmd/addworker` | ported (files match TS; profiled) |
 | `-add_payments` | `internal/cmd/addpayments` | ported (runs offline; not compared byte for byte) |
-| `-release` | `internal/cmd/release` | ported (unit tested; not compared byte for byte) |
+| `-release` | `internal/cmd/release` | ported to a4a7c71 incl. process_on queues, per-cloud `main.tf` and `.auto.tfvars` (dockerfile, `main.tf` and tfvars match TS for all components, gcp, aws, azure and single components; `.immutable_history_*.json` nests its folder keys) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported (installs online until the mobile bundle exists; not compared) |
 
 ## Intentional differences from the TS tool

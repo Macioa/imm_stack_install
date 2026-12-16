@@ -1,0 +1,9 @@
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.tasks.name
+          awslogs-region        = var.region
+          awslogs-stream-prefix = "${component.name}"
+        }
+      }

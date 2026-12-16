@@ -1,0 +1,83 @@
+resource "google_service_account" "${sa}" {
+  account_id = "${accountId}"
+}
+
+resource "google_service_account" "${worker.name}_push" {
+  account_id = "${pushAccountId}"
+}
+
+resource "google_cloud_run_v2_service" "${worker.name}" {
+  name       = "${envAppComponent}"
+  location   = var.region
+  ingress    = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  depends_on = [google_project_service.apis]
+  template {
+    service_account = google_service_account.${sa}.email
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.${worker.name}_max_concurrency
+    }
+    containers {
+      image = "\${local.registry}/${worker.name}:\${var.image_tag}"
+      ports {
+        container_port = ${CONTAINER_PORT}
+      }
+      startup_probe {
+        http_get {
+          path = "/healthz"
+        }
+      }
+${env}
+    }
+${VPC_ACCESS}
+  }
+}
+
+resource "google_cloud_run_v2_service_iam_member" "${worker.name}_invoker" {
+  name     = google_cloud_run_v2_service.${worker.name}.name
+  location = google_cloud_run_v2_service.${worker.name}.location
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:\${google_service_account.${worker.name}_push.email}"
+}
+
+# Pub/Sub signs each push with the push account's token
+resource "google_service_account_iam_member" "${worker.name}_push_token" {
+  service_account_id = google_service_account.${worker.name}_push.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = local.pubsub_agent
+}
+
+resource "google_pubsub_subscription" "${worker.name}" {
+  name                 = "${subscriptionName}"
+  topic                = ${topicRef}.id
+  ack_deadline_seconds = 600
+  push_config {
+    push_endpoint = google_cloud_run_v2_service.${worker.name}.uri
+    oidc_token {
+      service_account_email = google_service_account.${worker.name}_push.email
+    }
+  }
+  dead_letter_policy {
+    dead_letter_topic     = ${topicRefDlq}.id
+    max_delivery_attempts = 5
+  }
+}
+
+resource "google_pubsub_subscription_iam_member" "${worker.name}_consume" {
+  subscription = google_pubsub_subscription.${worker.name}.name
+  role         = "roles/pubsub.subscriber"
+  member       = "serviceAccount:\${google_service_account.${sa}.email}"
+}
+
+# Pub/Sub moves failed messages: it publishes to the dead-letter topic and acks here
+resource "google_pubsub_subscription_iam_member" "${worker.name}_dlq_ack" {
+  subscription = google_pubsub_subscription.${worker.name}.name
+  role         = "roles/pubsub.subscriber"
+  member       = local.pubsub_agent
+}
+
+resource "google_pubsub_topic_iam_member" "${worker.name}_dlq_publish" {
+  topic  = ${topicRefDlq}.name
+  role   = "roles/pubsub.publisher"
+  member = local.pubsub_agent
+}
