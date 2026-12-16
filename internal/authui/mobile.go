@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
@@ -16,37 +17,39 @@ import (
 //go:embed templates/*.tmpl
 var templates embed.FS
 
-var uiAuthRe = regexp.MustCompile(`<UserMenu|<SignIn`)
+var uiAuthRe = regexp.MustCompile(`connectAuth\(`)
 
-// UiHasAuth: a UI already wired for auth renders the UserMenu (or a mobile app the SignIn panel) in its App.
+// UiHasAuth: a UI or mobile app already wired for auth connects its own store to it (uiStore);
+// the UserMenu and SignIn live on the shared Home pages, so they can't tell one app from another.
 func UiHasAuth(uiDir string) bool {
-	raw, err := os.ReadFile(filepath.Join(uiDir, "src/App.tsx"))
+	raw, err := os.ReadFile(filepath.Join(uiDir, "src/store/index.tsx"))
 	return err == nil && uiAuthRe.Match(raw)
 }
 
-func mobileSignIn(dir string) error {
+// mobileSignIn: one copy in lib/typescript for every mobile app; kept when there.
+func mobileSignIn(a appdata.AppData) error {
 	raw, err := templates.ReadFile("templates/sign_in.tsx.tmpl")
 	if err != nil {
 		return err
 	}
-	_, err = fsgen.Generate(filepath.Join(dir, "src", "components"), "SignIn.tsx", tmpl.Must(string(raw), tmpl.Vars{}), "add_auth_mobile_sign_in")
+	_, err = fsgen.GenerateOnce(filepath.Join(a.TypescriptDir, "components", "mobile"), "SignIn.tsx", tmpl.Must(string(raw), tmpl.Vars{}), "add_auth_mobile_sign_in")
 	return err
 }
 
-// mobileApp: the Account panel under Status on the app's main screen.
-func mobileApp(dir string) error {
-	return injectOnce(filepath.Join(dir, "src/App.tsx"), "<SignIn", []fsgen.Injection{
-		{Kind: fsgen.After, Pattern: `import \{ Panel \} from "\.\/components\/Panel";`, Content: "\nimport { SignIn } from \"./components/SignIn\";"},
-		{Kind: fsgen.After, Pattern: `<Connection \/>\s*<\/Panel>`, Content: "\n          <Panel title=\"Account\">\n            <SignIn />\n          </Panel>"},
+// mobileApp: the Account panel under Status on the shared main screen every mobile app renders; added once.
+func mobileApp(a appdata.AppData) error {
+	return injectOnce(filepath.Join(a.TypescriptDir, "components/Home.native.tsx"), "<SignIn", []fsgen.Injection{
+		{Kind: fsgen.After, Pattern: `import \{ Panel \} from "\.\/mobile\/Panel";`, Content: "\nimport { SignIn } from \"./mobile/SignIn\";"},
+		{Kind: fsgen.After, Pattern: `<Connection \/>\s*<\/Panel>`, Content: "\n      <Panel title=\"Account\">\n        <SignIn />\n      </Panel>"},
 	}, "add_auth_mobile_app")
 }
 
 // mobileEnv: the shared requests read VITE_UI_AUTH_URL; Metro inlines it from EXPO_PUBLIC_AUTH_URL.
-func mobileEnv(dir string, port int) error {
+func mobileEnv(dir string, a appdata.AppData, port int) error {
 	if port == 0 {
 		port = 4001
 	}
-	if err := injectOnce(filepath.Join(dir, "babel_import_meta_env.js"), "VITE_UI_AUTH_URL", []fsgen.Injection{
+	if err := injectOnce(filepath.Join(a.AppDir, "babel_import_meta_env.js"), "VITE_UI_AUTH_URL", []fsgen.Injection{
 		{Kind: fsgen.After, Pattern: `VITE_UI_SOCKET_URL: process\.env\.EXPO_PUBLIC_SOCKET_URL,`, Content: "\n  VITE_UI_AUTH_URL: process.env.EXPO_PUBLIC_AUTH_URL,"},
 	}, "add_auth_mobile_env"); err != nil {
 		return err
@@ -57,12 +60,12 @@ func mobileEnv(dir string, port int) error {
 }
 
 // addToMobile: a mobile app shares the UIs' store setup, but signs in through a React Native panel.
-func addToMobile(dir string, port int) error {
+func addToMobile(dir string, a appdata.AppData, port int) error {
 	for _, s := range []func() error{
 		func() error { return uiStore(dir) },
-		func() error { return mobileSignIn(dir) },
-		func() error { return mobileApp(dir) },
-		func() error { return mobileEnv(dir, port) },
+		func() error { return mobileSignIn(a) },
+		func() error { return mobileApp(a) },
+		func() error { return mobileEnv(dir, a, port) },
 	} {
 		if err := s(); err != nil {
 			return err

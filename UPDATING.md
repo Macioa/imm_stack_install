@@ -86,7 +86,7 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-gen` | `internal/cmd/gen` | ported to f5213ac incl. `live`/`liveRequests`, `array<T>`, static schema/migration (unit tested; not yet compared with TS: bundle predates beta init) |
 | `-add_api` | `internal/cmd/addapi` | ported (21/21 files match TS, random keys aside) |
 | `-add_ui` | `internal/cmd/addui` | ported (all files match TS, project paths aside) |
-| `-add_auth` | `internal/cmd/addauth` | ported (155/155 files match TS, secrets, ids and migration timestamps aside) |
+| `-add_auth` | `internal/cmd/addauth` | injectors ported to a4a7c71: every existing file add_auth edits matches TS after formatting (config root/test/dev/docker/prod/runtime, accounts and security runtime config, web mix/router/endpoint/user_socket, UI store, shared Home.tsx, main.tsx, package.json, api_spec, custom compiler), secrets aside. Remaining diffs come from add_api/add_db/release ports (components entry, prod/runtime auth config, imm_dep_manager tag). New files not compared: the bundle predates a4a7c71. Mobile wiring unit-untested |
 | `-add_db` | `internal/cmd/adddb` | ported (files TS fully wrote match; profiled) |
 | `-add_queue` | `internal/cmd/addqueue` | ported (files match TS; profiled) |
 | `-add_worker` | `internal/cmd/addworker` | ported (files match TS; profiled) |
