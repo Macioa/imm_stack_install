@@ -32,7 +32,7 @@ func trimEnd(s string) string { return strings.TrimRightFunc(s, unicode.IsSpace)
 var (
 	q            = regexp.QuoteMeta
 	appsListRe   = regexp.MustCompile(`apps:\s*\[([^\]]*)\]`)
-	testAliasRe  = regexp.MustCompile(`\btest: \["ecto\.create`)
+	testAliasRe  = regexp.MustCompile(`"test\.db": \[`)
 	setupRe      = regexp.MustCompile(`(\n(\s*)setup: \["deps\.get"[^\]]*\])`)
 	quietRe      = regexp.MustCompile(`("ecto\.(?:create|migrate) --quiet[^"]*)"`)
 	depsOpenRe   = regexp.MustCompile(`(defp deps do\s*\n\s*\[)`)
@@ -48,12 +48,23 @@ var (
 	phxEndRe     = regexp.MustCompile(`(<!-- phoenix:phoenix-end -->)(\r?\n)`)
 )
 
-const testAlias = `test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]`
+// testAlias: mix test runs only tests that need no database. An app's test.db alias creates and
+// migrates each database its tests use, named with -r, then runs every test, :db ones included.
+const testAlias = `"test.db": [fn _ -> System.put_env("IMM_TEST_DB", "true") end, "ecto.create --quiet", "ecto.migrate --quiet", "test --include db"]`
+
+var preferredEnvsRe = regexp.MustCompile(`preferred_envs: \[`)
+
+func withTestDbEnv(content string) string {
+	if strings.Contains(content, `"test.db": :test`) {
+		return content
+	}
+	return components.ReplaceFirst(preferredEnvsRe, content, `preferred_envs: ["test.db": :test, `)
+}
 
 // inject_db_to_umbrella_mix: apps: [:my_app, :my_app_web] gets the database app.
 func InjectDbToUmbrellaMix(d DbAppData) (string, error) {
 	return injectIf(filepath.Join(d.UmbrellaDir, "mix.exs"), func(content string) string {
-		return components.ReplaceFirstFunc(appsListRe, content, func(g []string) string {
+		return components.ReplaceFirstFunc(appsListRe, withTestDbEnv(content), func(g []string) string {
 			if strings.Contains(g[1], ":"+d.OtpApp) {
 				return g[0]
 			}
@@ -251,26 +262,38 @@ func InjectDbConnections(d DbAppData) error {
 
 // --- the main database also brings what phx.new adds with Ecto ---
 
-func sandboxLine(repo string) string { return "Ecto.Adapters.SQL.Sandbox.mode(" + repo + ", :manual)" }
+// sandboxBlock: the sandbox starts only when :db tests run (mix test.db), so mix test needs no database.
+func sandboxBlock(repo string) string {
+	return "\nif :db in ExUnit.configuration()[:include] do\n  Ecto.Adapters.SQL.Sandbox.mode(" + repo + ", :manual)\nend\n"
+}
 
 func withSandbox(repo string) func(string) string {
 	return func(content string) string {
-		if strings.Contains(content, sandboxLine(repo)) {
+		if strings.Contains(content, "Sandbox.mode("+repo+",") {
 			return content
 		}
-		return components.ReplaceFirstFunc(exunitRe, content, func(g []string) string { return g[1] + sandboxLine(repo) + "\n" })
+		return components.ReplaceFirstFunc(exunitRe, content, func(g []string) string { return g[1] + sandboxBlock(repo) })
 	}
 }
 
-func withConnCaseSandbox(appCamel string) func(string) string {
+var usingQuoteRe = regexp.MustCompile(`  using do\n    quote do\n`)
+
+func withConnCaseDb(appCamel string) func(string) string {
 	return func(content string) string {
 		if strings.Contains(content, "DataCase.setup_sandbox") {
 			return content
 		}
+		content = components.ReplaceFirst(usingQuoteRe, content, "  using opts do\n    db = Keyword.get(opts, :db, true)\n\n    quote do\n      if unquote(db), do: @moduletag(:db)\n\n")
 		return components.ReplaceFirstFunc(setupTagsRe, content, func(_ []string) string {
-			return "setup tags do\n    " + appCamel + ".DataCase.setup_sandbox(tags)\n"
+			return "setup tags do\n    if tags[:db], do: " + appCamel + ".DataCase.setup_sandbox(tags)\n"
 		})
 	}
+}
+
+var errorJSONConnCaseRe = regexp.MustCompile(`(use \w+\.ConnCase, async: true)\n`)
+
+func withErrorJsonNoDb(content string) string {
+	return components.ReplaceFirstFunc(errorJSONConnCaseRe, content, func(g []string) string { return g[1] + ", db: false\n" })
 }
 
 func withRepoStatus(otpApp string) func(string) string {
@@ -346,7 +369,8 @@ func InjectMainDbExtras(d DbAppData) error {
 		{agents, withEctoRules, "inject_db_agents_rules"},
 		{filepath.Join(d.LibDir, "test/test_helper.exs"), withSandbox(d.Repo), "inject_db_sandbox"},
 		{filepath.Join(d.WebDir, "test/test_helper.exs"), withSandbox(d.Repo), "inject_db_sandbox"},
-		{filepath.Join(d.WebDir, "test/support/conn_case.ex"), withConnCaseSandbox(d.AppNameCamel), "inject_db_conn_case"},
+		{filepath.Join(d.WebDir, "test/support/conn_case.ex"), withConnCaseDb(d.AppNameCamel), "inject_db_conn_case"},
+		{filepath.Join(d.WebDir, "test", web, "controllers", "error_json_test.exs"), withErrorJsonNoDb, "inject_db_error_json_test"},
 		{filepath.Join(d.WebDir, "lib", web, "endpoint.ex"), withRepoStatus(d.OtpApp), "inject_db_repo_status"},
 	}
 	steps := []cmdutil.Step{}

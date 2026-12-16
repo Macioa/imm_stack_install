@@ -7,13 +7,50 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/run"
 )
 
 const mishkaPay = `{:mishka_pay, "~> 0.0.4"}`
+
+// optionalDepsNotInstalled: mishka_pay calls Ash and Oban, which it lists as optional and the
+// project does not install. The umbrella's deps.compile alias marks those modules as known-missing,
+// so compiling mishka_pay prints no undefined-module warnings.
+const optionalDepsNotInstalled = `
+  @optional_deps_not_installed [
+    Ash.Domain.Info,
+    MishkaPay.Ash,
+    MishkaPay.Ash.Resource.Info,
+    Oban
+  ]
+
+  defp no_warn_optional_deps(_args),
+    do: Code.put_compiler_option(:no_warn_undefined, @optional_deps_not_installed)
+`
+
+const depsCompileAlias = "      \"deps.compile\": [&no_warn_optional_deps/1, \"deps.compile\"],\n"
+
+var aliasesStart = regexp.MustCompile(`(\n  defp aliases do\s*\n\s*\[\s*\n)`)
+
+func withQuietOptionalDeps(content string) string {
+	if strings.Contains(content, "no_warn_optional_deps") {
+		return content
+	}
+	return components.ReplaceFirstFunc(aliasesStart, content, func(g []string) string {
+		return optionalDepsNotInstalled + g[1] + depsCompileAlias
+	})
+}
+
+func addPaymentsQuietOptionalDeps(d PaymentsAppData) (string, error) {
+	return fsgen.Inject(filepath.Join(d.UmbrellaDir, "mix.exs"), []fsgen.Injection{{Kind: fsgen.Replace, Fn: withQuietOptionalDeps}},
+		fsgen.InjectOpts{Caller: "add_payments_quiet_optional_deps"})
+}
+
 const depsStart = `(defp deps do\s*\[\s*\n)`
 
 // editOnce ports edit_once: skipped when marker is there; an error when the JS anchor is missing.
@@ -70,6 +107,9 @@ func AddPaymentsMixDependency(d PaymentsAppData) ([]string, error) {
 			return nil, err
 		}
 	}
+	if _, err := addPaymentsQuietOptionalDeps(d); err != nil {
+		return nil, err
+	}
 	if len(mishka) > 0 {
 		if _, err := run.Shell(d.UmbrellaDir, "mix deps.get", run.Opts{Caller: "add_payments_mix_dependency"}); err != nil {
 			return nil, err
@@ -109,7 +149,7 @@ func routes(web string) string {
   # Plans, checkout, payments and entitlements (immutable -add_payments): signed in with an auth token
   pipeline :payments_api do
     plug(:accepts, ["json"])
-    plug(` + web + `.Plugs.ApiAuth)
+    plug(` + AuthAPI.ApiNameCamel + `.Plugs.ApiAuth)
   end
 
   scope "/api/payments", ` + web + ` do
@@ -133,15 +173,13 @@ func AddPaymentsRouter(d PaymentsAppData) ([]string, error) {
 }
 
 const rootConfig = `
-# Payments (immutable -add_payments): mishka_pay's providers, and a folder per environment for
-# mishka_installer's plugin registry
+# Payments (immutable -add_payments): mishka_pay's providers
 config :mishka_pay, providers: [MishkaPay.Providers.Stripe, MishkaPay.Providers.PayPal]
 
 # mishka_pay's money library: exchange rates are not used
 config :ex_money, auto_start_exchange_rate_service: false
 
 config :mishka_installer, MishkaInstaller.MnesiaRepo,
-  mnesia_dir: Path.expand("../.mnesia/#{config_env()}", __DIR__),
   essential: [MishkaInstaller.Event.Event, MishkaInstaller.Installer.Installer]
 `
 
@@ -149,6 +187,19 @@ func AddPaymentsConfig(d PaymentsAppData) ([]string, error) {
 	return formatted(editOnce(filepath.Join(d.UmbrellaDir, "config", "config.exs"), "config :mishka_pay",
 		`(\n# Import environment specific config)|(\nimport_config "#\{config_env\(\)\}\/config.exs")`,
 		func(m string) string { return rootConfig + m }, "add_payments_config"))
+}
+
+// runtimeMnesia: mishka_installer's Mnesia folder, one per node name. Mnesia ties its files to the
+// node that made them, so a named node or a release never opens another node's files.
+const runtimeMnesia = `
+mnesia_dir_for_this_node = Path.expand("../.mnesia/#{config_env()}/#{node()}", __DIR__)
+config :mishka_installer, MishkaInstaller.MnesiaRepo, mnesia_dir: mnesia_dir_for_this_node
+`
+
+func AddPaymentsRuntimeConfig(d PaymentsAppData) ([]string, error) {
+	return formatted(editOnce(filepath.Join(d.UmbrellaDir, "config", "runtime.exs"), "MishkaInstaller.MnesiaRepo",
+		`(import Config\n)`,
+		func(m string) string { return m + runtimeMnesia }, "add_payments_runtime_config"))
 }
 
 // --- utils/config_paths.ts ---
@@ -193,14 +244,13 @@ var paymentGroups = []keyGroup{
 	}, [][2]string{{"client_id", ""}, {"secret", ""}, {"webhook_id", ""}, {"live", ""}}},
 }
 
-func keysHeader(env, title string) string {
+func keysHeader(appName, env, title string) string {
 	return "import Config\n\n# " + title + " keys for the " + env + ` environment.
 #
-# A value written here always wins. A blank value falls back to its environment
-# variable, named <GROUP>_<KEY> (e.g. EMAIL_API_KEY), when :allow_env_keys is on
-# in config/` + env + `/config.exs (on by default outside prod). Paste each value
-# between the quotes. Never commit real secrets.
-# A feature whose keys are blank is switched off.
+# Compiled into ` + names.ToUpperCamel(appName) + `.Secrets at build time, never read by the running app. Resolved once,
+# when the app compiles: the environment variable <GROUP>_<KEY> (e.g. EMAIL_API_KEY), then the
+# value written here, then Infisical. Paste each value between the quotes. Never commit real
+# secrets. A feature whose keys are blank is switched off.
 `
 }
 
@@ -222,7 +272,7 @@ func keysFile(appName, env, category, title string, groups []keyGroup) string {
 	for _, g := range groups {
 		blocks = append(blocks, groupBlock(g))
 	}
-	return keysHeader(env, title) + "\nconfig :" + appName + ", :keys,\n  " + category + ": [\n" + strings.Join(blocks, ",\n\n") + "\n  ]\n"
+	return keysHeader(appName, env, title) + "\nconfig :" + appName + ", :keys,\n  " + category + ": [\n" + strings.Join(blocks, ",\n\n") + "\n  ]\n"
 }
 
 // Never overwrite a keys file: it may already hold pasted secrets

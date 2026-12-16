@@ -32,7 +32,7 @@ const statusText = {
   joining: "Joining channel…",
 };
 
-// Keeps the last 20 broadcasts
+/** Keeps the last 20 broadcasts */
 const keepLast = (body: string) => (prev: Message[]) => [
   ...prev.slice(-19),
   { id: performance.now(), body },

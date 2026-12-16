@@ -12,3 +12,10 @@ func TestWithComponent(t *testing.T) {
 		t.Fatalf("dup added: %q", got)
 	}
 }
+
+func TestUiActionDoc(t *testing.T) {
+	want := "  @doc \"Serves the shop_ui UI: its built index.html, a redirect to its own server, or 404.\"\n  def shop_ui(conn, _params), do: serve_ui(conn, \"shop_ui\")\n"
+	if got := uiAction("shop_ui", "shop_ui"); got != want {
+		t.Fatalf("got %q", got)
+	}
+}

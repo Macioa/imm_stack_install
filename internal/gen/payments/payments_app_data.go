@@ -23,6 +23,7 @@ type PaymentsAppData struct {
 	AuthWeb        string
 	AuthRepo       string
 	BillingDir     string
+	DbDir          string
 	PaymentsDir    string
 	ControllersDir string
 	TestDir        string
@@ -56,6 +57,7 @@ func Data(a api.ApiAppData) PaymentsAppData {
 		AuthWeb:        AuthAPI.ApiNameCamel,
 		AuthRepo:       a.AuthRepo,
 		BillingDir:     billingDir,
+		DbDir:          dbDir,
 		PaymentsDir:    filepath.Join(billingDir, "lib", billingApp, "payments"),
 		ControllersDir: filepath.Join(billingDir, "lib", billingApp, "controllers"),
 		TestDir:        filepath.Join(billingDir, "test", "payments"),

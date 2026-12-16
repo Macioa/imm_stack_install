@@ -1,8 +1,12 @@
 defmodule ${ApiNameCamel}.ConnCase do
   use ExUnit.CaseTemplate
 
-  using do
+  using opts do
+    db = Keyword.get(opts, :db, true)
+
     quote do
+      if unquote(db), do: @moduletag(:db)
+
       import Plug.Conn
       import Phoenix.ConnTest
       alias ${ApiNameCamel}.Router.Helpers, as: Routes

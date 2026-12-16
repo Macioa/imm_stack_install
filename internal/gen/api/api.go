@@ -52,12 +52,13 @@ func randHex(n int) string {
 
 func vars(a ApiAppData) tmpl.Vars {
 	return tmpl.Merge(tmpl.FromApp(a.AppData), tmpl.Vars{
-		"ApiNameSnake": a.ApiNameSnake,
-		"ApiNameCamel": a.ApiNameCamel,
-		"apiAppName":   a.Name(),
-		"port":         strconv.Itoa(a.ApiPort),
-		"portEnv":      a.ApiPortEnv,
-		"signingKey":   randHex(8),
+		"ApiNameSnake":  a.ApiNameSnake,
+		"ApiNameCamel":  a.ApiNameCamel,
+		"apiAppName":    a.Name(),
+		"port":          strconv.Itoa(a.ApiPort),
+		"portEnv":       a.ApiPortEnv,
+		"signingKey":    randHex(8),
+		"encryptionKey": randHex(8),
 		// fallback_controller_content(ApiNameCamel, { html: false })
 		"WebModule": a.ApiNameCamel,
 		"views":     "json: " + a.ApiNameCamel + ".ErrorJSON",
@@ -91,7 +92,7 @@ func files(a ApiAppData) []file {
 }
 
 func generate(a ApiAppData, f file) (string, error) {
-	content := "ExUnit.start()"
+	content := "ExUnit.start(exclude: [:db])"
 	if f.tmpl != "" {
 		content = render(f.tmpl, vars(a))
 	}
@@ -129,6 +130,11 @@ func AddApi(a ApiAppData, opts ...Opts) error {
 	if _, err := InjectSwaggerRoute(a, sw); err != nil {
 		return err
 	}
+	if JoinExistingAuthApp != nil && exists(a.AuthAppDir) {
+		if err := JoinExistingAuthApp(a.AppData, a.ApiNameSnake); err != nil {
+			return err
+		}
+	}
 	// The release config, after the API config writes config.exs
 	if _, err := components.InjectComponentToConfig(a.AppData, a.ApiNameSnake, a.Name(), ""); err != nil {
 		return err
@@ -145,6 +151,15 @@ func AddApi(a ApiAppData, opts ...Opts) error {
 	return nil
 }
 
+// JoinExistingAuthApp ports add_auth_app_auth(apiAppData, ApiNameSnake): an API added after
+// add_auth goes behind the auth app. The auth package sets it (it imports this package).
+var JoinExistingAuthApp func(a appdata.AppData, name string) error
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return path != "" && err == nil
+}
+
 // Opts ports add_api's options: KeepPackages is movePackages: false, for a caller that adds
 // packages to the new app itself and moves them after (add_auth).
 type Opts struct{ KeepPackages bool }
@@ -157,6 +172,7 @@ func Inject(a ApiAppData) error {
 		func() (string, error) { return injectConfig(a) },
 		func() (string, error) { return injectDevConfig(a) },
 		func() (string, error) { return injectRuntimeConfig(a) },
+		func() (string, error) { return injectProdConfig(a) },
 	); err != nil {
 		return err
 	}
@@ -293,7 +309,7 @@ func injectRuntimeConfig(a ApiAppData) (string, error) {
 	block := "\n# " + a.ApiNameSnake + " endpoint (immutable -add_api): its own port, whether it runs alone or with web\nconfig :" + app + ", " + endpoint +
 		",\n  http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: String.to_integer(System.get_env(\"" + a.ApiPortEnv + "\", \"" + strconv.Itoa(a.ApiPort) + "\"))]\n\n" +
 		"if System.get_env(\"PHX_SERVER\"), do: config(:" + app + ", " + endpoint + ", server: true)\n" +
-		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", secret_key_base: System.fetch_env!(\"SECRET_KEY_BASE\"))\n"
+		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", secret_key_base: " + a.AppNameCamel + ".Secrets.env(\"SECRET_KEY_BASE\") || raise(\"SECRET_KEY_BASE was not set when this release was built\"))\n"
 	return fsgen.Inject(filepath.Join(a.UmbrellaDir, "config/runtime.exs"), []fsgen.Injection{
 		{Kind: fsgen.Replace, Fn: func(c string) string {
 			if strings.Contains(c, a.ApiNameCamel+".Endpoint,") {
@@ -306,6 +322,17 @@ func injectRuntimeConfig(a ApiAppData) (string, error) {
 			return c[:loc[1]] + block + c[loc[1]:]
 		}},
 	}, fsgen.InjectOpts{Caller: "inject_api_to_runtime_config"})
+}
+
+// injectProdConfig ports inject_api_to_prod_config: the API app is HTTPS-only in prod, force_ssl
+// on its endpoint and Secure session cookies (the endpoint reads :secure_cookies at compile time).
+func injectProdConfig(a ApiAppData) (string, error) {
+	n := a.Name()
+	marker := "config :" + n + ", " + a.ApiNameCamel + ".Endpoint,\n  force_ssl:"
+	block := "\n" + marker + " [\n    rewrite_on: [:x_forwarded_proto],\n    exclude: [hosts: [\"localhost\", \"127.0.0.1\"]]\n  ]\n\nconfig :" + n + ", :secure_cookies, true\n"
+	return fsgen.InjectOnce(filepath.Join(a.UmbrellaDir, "config", "prod", "config.exs"), marker, []fsgen.Injection{
+		{Kind: fsgen.Replace, Fn: func(c string) string { return strings.TrimRight(c, " \t\r\n") + "\n" + block }},
+	}, fsgen.InjectOpts{Caller: "inject_api_to_prod_config"})
 }
 
 var depLineRe = regexp.MustCompile(`(?m)^\s*(\{:[a-z0-9_]+,[^\n]*\}),?\s*$`)

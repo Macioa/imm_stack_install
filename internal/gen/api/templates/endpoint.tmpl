@@ -19,7 +19,9 @@ defmodule ${ApiNameCamel}.Endpoint do
     store: :cookie,
     key: "_${apiAppName}_key",
     signing_salt: "${signingKey}",
-    same_site: "Lax"
+    encryption_salt: "${encryptionKey}",
+    same_site: "Lax",
+    secure: Application.compile_env(:${apiAppName}, :secure_cookies, false)
   ]
 
   socket("/live", Phoenix.LiveView.Socket,
@@ -59,7 +61,6 @@ defmodule ${ApiNameCamel}.Endpoint do
   plug(Plug.Session, @session_options)
   plug(${ApiNameCamel}.Router)
 
-  # Read at runtime: the origins follow PORT, which can differ from when this was compiled
-  @doc "The CORS origins allowed by this endpoint, from the CORSPlug config."
+  @doc "The CORS origins allowed by this endpoint, read at runtime from the CORSPlug config so they follow PORT."
   def cors_origins, do: Application.get_env(:${AppNameSnake}, CORSPlug)[:origin]
 end

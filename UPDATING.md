@@ -82,15 +82,15 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-delete_repos` | `internal/cmd/deleterepos` | ported |
 | `-genfile` | `internal/cmd/genfile` | ported to a4a7c71 (genfile matches TS byte for byte, incl. `tenant:`) |
 | `-gentemplate` | `internal/cmd/gentemplate` | ported to a4a7c71 (template text matches TS; log spacing differs) |
-| `-gen_channel` | `internal/cmd/genchannel` | ported (7/7 files match TS) |
+| `-gen_channel` | `internal/cmd/genchannel` | ported to a4a7c71 (all files match TS) |
 | `-gen` | `internal/cmd/gen` | ported to a4a7c71 incl. `tenant`, live access tests, add_api request base (all generated files match TS for plain, tenant, live+array, add_api+add_db and add_api tenant entities; marker ids, migration timestamps and the history log aside) |
-| `-add_api` | `internal/cmd/addapi` | ported (21/21 files match TS, random keys aside) |
-| `-add_ui` | `internal/cmd/addui` | ported (all files match TS, project paths aside) |
+| `-add_api` | `internal/cmd/addapi` | ported to a4a7c71 (files match TS, random keys aside; README row and docker files come from `sync_docker`, not yet ported) |
+| `-add_ui` | `internal/cmd/addui` | ported to a4a7c71 (edits match TS, project paths aside; new files from the bundle cache) |
 | `-add_auth` | `internal/cmd/addauth` | injectors ported to a4a7c71: every existing file add_auth edits matches TS after formatting (config root/test/dev/docker/prod/runtime, accounts and security runtime config, web mix/router/endpoint/user_socket, UI store, shared Home.tsx, main.tsx, package.json, api_spec, custom compiler), secrets aside. Remaining diffs come from add_api/add_db/release ports (components entry, prod/runtime auth config, imm_dep_manager tag). New files not compared: the bundle predates a4a7c71. Mobile wiring unit-untested |
-| `-add_db` | `internal/cmd/adddb` | ported (files TS fully wrote match; profiled) |
-| `-add_queue` | `internal/cmd/addqueue` | ported (files match TS; profiled) |
-| `-add_worker` | `internal/cmd/addworker` | ported (files match TS; profiled) |
-| `-add_payments` | `internal/cmd/addpayments` | ported (runs offline; not compared byte for byte) |
+| `-add_db` | `internal/cmd/adddb` | ported to a4a7c71 (files match TS, README row and docker files aside) |
+| `-add_queue` | `internal/cmd/addqueue` | ported to a4a7c71 (files match TS, README row and docker files aside) |
+| `-add_worker` | `internal/cmd/addworker` | ported to a4a7c71 incl. `-process_on`/`-env` (files match TS, README row and docker files aside) |
+| `-add_payments` | `internal/cmd/addpayments` | ported to a4a7c71 (files match TS after a TS `-add_auth`, README row, docker files and migration timestamp aside) |
 | `-release` | `internal/cmd/release` | ported to a4a7c71 incl. process_on queues, per-cloud `main.tf` and `.auto.tfvars` (dockerfile, `main.tf` and tfvars match TS for all components, gcp, aws, azure and single components; `.immutable_history_*.json` nests its folder keys) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported to a4a7c71 (all add_mobile files match TS on a Postgres project; README app row and compose files come from `release.SyncDocker`, still behind TS) |
 | `-secure_genfile` | `internal/cmd/securegenfile` | ported (template matches TS byte for byte) |

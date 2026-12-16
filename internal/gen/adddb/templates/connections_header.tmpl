@@ -2,7 +2,7 @@ import Config
 
 # ${title} connection settings for the ${env} environment.
 #
-# A value written here always wins. A blank value is filled from Infisical on start, as
-# <GROUP>_<KEY> (e.g. cluster: [hosts: ""] -> CLUSTER_HOSTS), then from the environment
-# variable of the same name, then from the built-in default. Pulled values stay in memory.
+# Compiled into ${appCamel}.Secrets at build time, never read by the running app. Resolved once,
+# when the app compiles: the environment variable <GROUP>_<KEY> (e.g. cluster: [hosts: ""] ->
+# CLUSTER_HOSTS), then the value written here, then Infisical, then the built-in default.
 # mix infisical.add_local_keys pushes the values written here. Never commit real passwords.
