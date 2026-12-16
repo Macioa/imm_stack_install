@@ -71,6 +71,7 @@ type Generator struct {
 	RawName  string          `json:"name"`
 	Api      string          `json:"api"`
 	Db       string          `json:"db"`
+	Tenant   bool            `json:"tenant"`
 	Ui       StringList      `json:"ui"`
 	UiPath   string          `json:"ui_path"` // legacy: one UI dir
 	Generate Generate        `json:"generate"`

@@ -1,0 +1,27 @@
+defmodule Mix.Tasks.${AppNameCamel}.PurgeAccount do
+  @shortdoc "Deletes every row that belongs to an account"
+  @moduledoc """
+  Deletes the rows of an account in every tenant entity. Run it after deleting an account
+  outside the UI.
+
+  ## Examples
+
+      mix ${AppNameSnake}.purge_account 601d74e4-a8d3-4b6e-8365-eddb4c893327
+  """
+  use Mix.Task
+
+  @requirements ["app.start"]
+
+  @doc "Purges the account and prints how many rows each entity lost."
+  @impl true
+  def run([id]) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> id |> ${AppNameCamel}.Tenancy.purge_account() |> Enum.each(&print/1)
+      :error -> Mix.raise("#{id} is not an account id")
+    end
+  end
+
+  def run(_args), do: Mix.raise("Usage: mix ${AppNameSnake}.purge_account ID")
+
+  defp print({schema, count}), do: Mix.shell().info("#{inspect(schema)}: #{count}")
+end

@@ -72,10 +72,6 @@ func handledEventClauses(live genfile.Live, plural, schema string) string {
 // GenPhxLive ports gen_phx_live: <Entity>Live.Stream and <Entity>Live.SSE.
 func GenPhxLive(g genfile.Generator) (string, error) {
 	n, t, live := g.Name, g.Target, *g.Generate.Live
-	signIn := ""
-	if t.Api != "web" {
-		signIn = t.WebModule + ".Plugs.ApiAuth"
-	}
 	vars := tmpl.Vars{
 		"AppNameCamel":        g.App.AppNameCamel,
 		"WebModule":           t.WebModule,
@@ -84,7 +80,7 @@ func GenPhxLive(g genfile.Generator) (string, error) {
 		"pluralSnake":         n.PluralSnake,
 		"contextName":         g.Generate.Context.Name,
 		"handledEventClauses": handledEventClauses(live, n.PluralSnake, n.SingleUpperCamel),
-		"authPlug":            authPlug(live.AuthTags, signIn),
+		"authPlug":            authPlug(live.AuthTags),
 	}
 	dir := filepath.Join(t.WebDir, "lib/"+t.WebLib+"/live/"+n.SingleSnake+"_live")
 	a, err := fsgen.Generate(dir, "stream.ex", render("live_stream", vars), "gen_phx_live")
@@ -104,11 +100,9 @@ var (
 func sseRouterBlock(web string, signIn bool) string {
 	plug := ""
 	if signIn {
-		plug = "\n    plug(" + web + ".Plugs.ApiAuth)"
+		plug = "\n    plug(" + authWeb + ".Plugs.ApiAuth)"
 	}
-	return "pipeline :sse do\n    plug(:sse_token)" + plug + "\n  end\n\n  defp sse_token(conn, _opts) do\n" +
-		"    case fetch_query_params(conn).query_params do\n      %{\"token\" => token} -> put_req_header(conn, \"authorization\", \"Bearer \" <> token)\n" +
-		"      _params -> conn\n    end\n  end\n\n  scope \"/sse\", " + web + " do\n    pipe_through(:sse)\n  end\n\n  "
+	return "pipeline :sse do" + plug + "\n  end\n\n  scope \"/sse\", " + web + " do\n    pipe_through(:sse)\n  end\n\n  "
 }
 
 // sseScopeMatch finds SSE_SCOPE, whose lookahead (?=\s*\n) Go's regexp lacks.
@@ -138,7 +132,7 @@ func InjectLiveRouter(g genfile.Generator) (string, error) {
 		if m == nil {
 			return content
 		}
-		block := "  " + sseRouterBlock(t.WebModule, t.Api == "web" && authErr == nil)
+		block := "  " + sseRouterBlock(t.WebModule, authErr == nil)
 		return content[:m[0]] + block + strings.TrimLeft(content[m[0]:m[1]], " \t\r\n") + content[m[1]:]
 	}
 	return fsgen.Inject(file, []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(content string) string {

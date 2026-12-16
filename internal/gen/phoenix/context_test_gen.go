@@ -81,11 +81,21 @@ func GenPhxContextTest(g genfile.Generator, types genfile.Types) (string, error)
 		"genLowerSnakePlural": n.PluralSnake,
 	}
 	vars := tmpl.Merge(dict, tmpl.Vars{
-		"AppNameCamel":                      g.App.AppNameCamel,
-		"genCamelName":                      n.SingleUpperCamel,
-		"module_attrs(fields)":              moduleAttrs(fields),
-		"gen_api_tests(apiFunctions, dict)": genApiTests(g.Generate.Context.ApiFunctions, dict, dict["genCamelName"]), // not in the test dict, so the TS marks with "",
+		"AppNameCamel":                             g.App.AppNameCamel,
+		"genCamelName":                             n.SingleUpperCamel,
+		"module_attrs(fields)":                     moduleAttrs(fields),
+		"gen_api_tests(apiFunctions, dict)":        genApiTests(g.Generate.Context.ApiFunctions, dict, dict["genCamelName"]), // not in the test dict, so the TS marks with "",
+		`tenant ? tenant_setup(AppNameCamel) : ""`: "",
+		`tenant ? tenant_tests(tenantNames) : ""`:  "",
 	})
+	if g.Tenant {
+		// A tenant entity's tests run in an account; they use the repo directly, so they hold
+		// whichever context functions the genfile asks for
+		vars[`tenant ? tenant_setup(AppNameCamel) : ""`] = render("t_tenant_setup", tmpl.Vars{"AppNameCamel": g.App.AppNameCamel})
+		vars[`tenant ? tenant_tests(tenantNames) : ""`] = render("t_tenant_tests", tmpl.Vars{
+			"AppNameCamel": g.App.AppNameCamel, "schema": n.SingleUpperCamel, "one": n.SingleSnake, "many": n.PluralSnake,
+		})
+	}
 	return fsgen.Generate(filepath.Join(g.App.LibDir, "/test/"), snake(camel)+"_test.exs",
 		render("t_index_4", vars), "gen_phx_contex_test")
 }

@@ -1,0 +1,48 @@
+defmodule ${AppNameCamel}Web.TenancyController do
+  @moduledoc """
+  Purges the rows of a deleted account. An account that still exists answers 409, so no one can
+  empty a live one.
+
+  ## Examples
+
+      delete("/tenancy/:id", TenancyController, :delete)
+  """
+  use ${AppNameCamel}Web, :controller
+
+  alias ${AppNameCamel}.Tenancy
+  alias ${auth}.Accounts
+
+  @doc false
+  def __openapi__,
+    do: %{
+      delete: %{
+        responses: %{
+          200 => %{
+            type: "object",
+            required: ["data"],
+            properties: %{
+              data: %{type: "object", additionalProperties: %{type: "integer"}}
+            }
+          }
+        }
+      }
+    }
+
+  @doc "DELETE /api/tenancy/:id: deletes the rows of an account that no longer exists."
+  def delete(conn, %{"id" => id}) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> purge(conn, id, Accounts.account_exists?(id))
+      :error -> conn |> put_status(:bad_request) |> json(%{error: "Invalid account"})
+    end
+  end
+
+  defp purge(conn, _id, true),
+    do: conn |> put_status(:conflict) |> json(%{error: "account_exists"})
+
+  defp purge(conn, id, false) do
+    counts =
+      Map.new(Tenancy.purge_account(id), fn {schema, count} -> {inspect(schema), count} end)
+
+    json(conn, %{data: counts})
+  end
+end

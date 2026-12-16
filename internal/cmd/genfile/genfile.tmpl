@@ -13,7 +13,8 @@
 
 interface ImmutableGlobal
   extends GenType<{
-//    * ${singleUpperCamel} * 
+/**    * ${singleUpperCamel} * 
+ */
     example1: integer;
     example2: string;
     example3: float;
@@ -51,6 +52,7 @@ const Immutable: ImmutableGenerator = {
   // Where the code goes. Leave a value empty for its default.
   api: "", // web API from add_api (default: web, the main web app)
   db: "", // database from add_db (default: the main database)
+  tenant: false, // true: each row belongs to one account. Needs add_auth, and no live or liveRequests
   ui: [], // UI or mobile app names whose store gets the reducer (default: every UI and mobile app)
   generate: {
     // BACK END
@@ -78,15 +80,15 @@ const Immutable: ImmutableGenerator = {
       apiFunctions: [
         "create_${genName}(attrs) when is_list(attrs)",
         "create_${genName}(${genName}_params) when is_map(${genName}_params)",
-        "delete_${genName}(${pluralLowerCamel}) when is_list(${pluralLowerCamel})",
+        "delete_${genName}(${pluralSnake}) when is_list(${pluralSnake})",
         "delete_${genName}(${genName}_params) when is_map(${genName}_params)",
         "delete_${genName}(id) when is_binary(id)",
-        "get_${genName}!(${pluralLowerCamel}) when is_list(${pluralLowerCamel})",
+        "get_${genName}!(${pluralSnake}) when is_list(${pluralSnake})",
         "get_${genName}!(${genName}_params) when is_map(${genName}_params)",
         "get_${genName}!(id) when is_binary(id)",
-        "list_${pluralLowerCamel}(page_query \\ %{})",
-        "list_${pluralLowerCamel}_by(entity_queries, page_queries \\ %{})",
-        "update_${genName}(${pluralLowerCamel}) when is_list(${pluralLowerCamel})",
+        "list_${pluralSnake}(page_query \\ %{})",
+        "list_${pluralSnake}_by(entity_queries, page_queries \\ %{})",
+        "update_${genName}(${pluralSnake}) when is_list(${pluralSnake})",
         "update_${genName}(attrs) when is_map(attrs)",
         // "custom_api_function(\${key: _value}) when is_binary('guard_clause')",
       ],
@@ -147,15 +149,18 @@ const Immutable: ImmutableGenerator = {
 type integer = number & { __brand: "integer" };
 type float = number & { __brand: "float" };
 type decimal = number & { __brand: "decimal" };
-// type string = string & { __brand: 'string'  };
-// type boolean = boolean & { __brand: 'boolean'  };
+/**
+ * type string = string & { __brand: 'string'  };
+ * type boolean = boolean & { __brand: 'boolean'  };
+ */
 type date = string & { __brand: "date" };
 type time = string & { __brand: "time" };
 type naive_datetime = string & { __brand: "naive_datetime" };
 type utc_datetime = string & { __brand: "utc_datetime" };
 type binary = string & { __brand: "binary" };
 type text = string & { __brand: "text" };
-// array<string>, array<integer>, ...: an Ecto {:array, inner}; the inner type defaults to string
+/** array<string>, array<integer>, ...: an Ecto {:array, inner}; the inner type defaults to string
+ */
 type array<T = string> = T[] & { __brand: "array" };
 type map = object & { __brand: "map" };
 type json = object & { __brand: "json" };
@@ -223,6 +228,7 @@ interface ImmutableGenerator {
   name: string;
   api?: string;
   db?: string;
+  tenant?: boolean;
   ui?: string[];
   generate: ImmutableGenerate;
 }

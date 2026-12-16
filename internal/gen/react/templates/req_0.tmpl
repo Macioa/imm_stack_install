@@ -9,7 +9,8 @@
  * \`\`\`
  */
 import type { Dispatch } from "redux";
-import { Request, dispatchSingle } from "./index";
+${requestImports}
 import { set${singleUpperCamel}, set${pluralUpperCamel} } from "../state/${singleUpperCamel}";
 import type { ${singleUpperCamel} } from "../state/${singleUpperCamel}";
 import type { ${singleUpperCamel}Response, Count${singleUpperCamel}Response } from "./${singleUpperCamel}Response";
+${constants}

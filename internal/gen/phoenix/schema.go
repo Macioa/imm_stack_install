@@ -20,6 +20,19 @@ type schemaField struct{ name, typ string }
 type schemaOptions struct {
 	binaryId      bool
 	timestampType string
+	tenantRepo    string
+}
+
+// tenantSchema ports tenant_schema: a tenant entity's account is set from the request by the
+// repo, never cast from its params. Returns the field, the changeset steps and the marker.
+func tenantSchema(singular string, o schemaOptions) (string, string, string) {
+	if o.tenantRepo == "" {
+		return "", "", ""
+	}
+	return "\n    field :account_id, :binary_id",
+		"\n    |> put_change(:account_id, " + singular + ".account_id || " + o.tenantRepo + ".get_account_id())" +
+			"\n    |> validate_required([:account_id], message: \"is required; sign in to an account (account_id in the access token)\")",
+		"\n  @doc false\n  def __tenant__, do: true\n"
 }
 
 var camelizeRe = regexp.MustCompile(`(^|_)([a-z0-9])`)
@@ -116,6 +129,7 @@ func atoms(fields []schemaField, required bool) string {
 func schemaContent(module, table string, fields []schemaField, o schemaOptions) string {
 	parts := strings.Split(module, ".")
 	singular := underscore(parts[len(parts)-1])
+	tenantField, tenantChange, tenantMarker := tenantSchema(singular, o)
 	primaryKey := ""
 	if o.binaryId {
 		primaryKey = "\n  @primary_key {:id, :binary_id, autogenerate: true}\n  @foreign_key_type :binary_id"
@@ -125,9 +139,10 @@ func schemaContent(module, table string, fields []schemaField, o schemaOptions) 
 		lines = append(lines, "    field :"+f.name+", "+schemaType(f.typ)+fieldDefault(f.typ, false))
 	}
 	return "defmodule " + module + " do\n  use Ecto.Schema\n  import Ecto.Changeset\n" + primaryKey +
-		"\n  schema \"" + table + "\" do\n" + strings.Join(lines, "\n") + "\n\n    " + timestamps(o) +
+		"\n  schema \"" + table + "\" do\n" + strings.Join(lines, "\n") + tenantField + "\n\n    " + timestamps(o) +
 		"\n  end\n\n  @doc false\n  def changeset(" + singular + ", attrs) do\n    " + singular +
-		"\n    |> cast(attrs, [" + atoms(fields, false) + "])\n    |> validate_required([" + atoms(fields, true) + "])\n  end\nend\n"
+		"\n    |> cast(attrs, [" + atoms(fields, false) + "])\n    |> validate_required([" + atoms(fields, true) + "])" + tenantChange +
+		"\n  end\n" + tenantMarker + "end\n"
 }
 
 // migrationContent ports priv/templates/phx.gen.schema/migration.exs.eex.
@@ -136,12 +151,16 @@ func migrationContent(repo, table string, fields []schemaField, o schemaOptions)
 	if o.binaryId {
 		primaryKey, tableOpts = "      add :id, :binary_id, primary_key: true\n", ", primary_key: false"
 	}
+	account, accountIndex := "", ""
+	if o.tenantRepo != "" {
+		account, accountIndex = "\n      add :account_id, :binary_id, null: false", "\n\n    create index(:"+table+", [:account_id])"
+	}
 	lines := []string{}
 	for _, f := range fields {
 		lines = append(lines, "      add :"+f.name+", "+migrationType(f.typ)+fieldDefault(f.typ, true))
 	}
 	return "defmodule " + repo + ".Migrations.Create" + camelize(table) + " do\n  use Ecto.Migration\n\n  def change do\n    create table(:" +
-		table + tableOpts + ") do\n" + primaryKey + strings.Join(lines, "\n") + "\n\n      " + timestamps(o) + "\n    end\n  end\nend\n"
+		table + tableOpts + ") do\n" + primaryKey + strings.Join(lines, "\n") + account + "\n\n      " + timestamps(o) + "\n    end" + accountIndex + "\n  end\nend\n"
 }
 
 // GenSchema ports gen_schema: writes the schema and migration unless the schema is kept.
@@ -158,6 +177,9 @@ func GenSchema(g genfile.Generator, types genfile.Types) (string, error) {
 	}
 	name, table := g.Generate.Schema, g.Generate.DatabaseTable
 	o := readSchemaOptions(g.App.UmbrellaDir, g.Target.WebLib)
+	if g.Tenant {
+		o.tenantRepo = g.Target.Db.Repo
+	}
 	logx.Log(2, "BLUE", "Generating Phoenix Schema and Migrations for "+name)
 	a, err := fsgen.Generate(filepath.Dir(schemaFile(g)), underscore(name)+".ex",
 		schemaContent(g.App.AppNameCamel+"."+name, table, fields, o), "gen_schema")
