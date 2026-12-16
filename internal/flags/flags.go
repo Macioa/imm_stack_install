@@ -4,12 +4,14 @@ package flags
 import "strings"
 
 type Flags struct {
-	DB      string // "postgres" | "sqlite"
-	Cache   bool
-	Quick   bool
-	Agents  []string
-	Aspects []string // add_db aspects: "time_series", "vector"
-	Cloud   string   // -cloud gcp|aws|azure (release)
+	DB        string // "postgres" | "sqlite"
+	Cache     bool
+	Quick     bool
+	Agents    []string
+	Aspects   []string // add_db aspects: "time_series", "vector"
+	Cloud     string   // -cloud gcp|aws|azure (release)
+	ProcessOn string   // -process_on lambda|cloud_run (add_worker)
+	Env       string   // -env <env> (add_worker -process_on)
 }
 
 func defaults() Flags { return Flags{DB: "postgres", Agents: []string{"claude"}, Aspects: []string{}} }
@@ -21,8 +23,10 @@ var boolFlags = map[string]func(*Flags){
 }
 
 var valueFlags = map[string]func(*Flags, string){
-	"-agents": func(f *Flags, v string) { f.Agents = splitAgents(v) },
-	"-cloud":  func(f *Flags, v string) { f.Cloud = strings.ToLower(strings.TrimSpace(v)) },
+	"-agents":     func(f *Flags, v string) { f.Agents = splitAgents(v) },
+	"-cloud":      func(f *Flags, v string) { f.Cloud = strings.ToLower(strings.TrimSpace(v)) },
+	"-process_on": func(f *Flags, v string) { f.ProcessOn = strings.ToLower(strings.TrimSpace(v)) },
+	"-env":        func(f *Flags, v string) { f.Env = strings.ToLower(strings.TrimSpace(v)) },
 }
 
 // add_db aspects add up: -time_series -vector
