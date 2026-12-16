@@ -25,6 +25,7 @@
   .tile { font:inherit; color:var(--fg); background:var(--card); border:1px solid transparent; border-radius:8px; padding:8px 10px; cursor:pointer; display:flex; align-items:center; gap:10px; text-align:left; }
   .tile:hover { border-color:var(--dl); } .tile svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   .tile span { display:block; } .tile .status { color:var(--mut); font-size:12px; }
+  body.closed .tile { opacity:.45; pointer-events:none; }
   .tile.busy, .tile.fin { cursor:default; border-color:transparent; } .tile.busy .status { color:var(--dl); } .tile.fin .status { color:var(--in); }
   dialog { background:var(--card); color:var(--fg); border:0; border-radius:12px; padding:20px; width:min(480px,90vw); box-shadow:0 10px 40px #0008; }
   dialog input { width:100%; box-sizing:border-box; margin:12px 0; padding:8px; font:inherit; border-radius:6px; border:1px solid var(--track); background:var(--bg); color:var(--fg); }
@@ -127,7 +128,12 @@
     Object.keys(all).forEach(id => { delete all[id]; delete rows[id]; });
     document.getElementById("success").hidden = false;
   }
-  es.onerror = () => { es.close(); if (!complete) status.textContent = "Disconnected (the install stopped)"; };
+  // The installer exited: its tiles can no longer do anything
+  es.onerror = () => {
+    es.close();
+    document.body.classList.add("closed");
+    status.textContent = complete ? "Installer closed. Run imm_stack_install -install again to use the tools below." : "Disconnected (the install stopped)";
+  };
 </script>
 </body>
 </html>
