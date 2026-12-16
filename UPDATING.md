@@ -27,8 +27,8 @@ End users need only the release binary. `-install` downloads everything else.
 | Post-init generators whose output depends on the live project (`-gen`, `-gen_channel`, `-genfile`, `-add_api`, `-gentemplate`) | Hand ports of the TS generators and injectors. Templates are copied verbatim into `.tmpl` files with `go run ./tools/tmplx`. | Port the TS diff (see below) |
 | `-add_ui`, `-add_auth` new files | Not ported as code. They depend only on names, ports and secrets, so the bundler runs the real TS command on the sentinel project. With `-add_ui zqxuiname` and `-add_auth 47913`, it caches the files each one creates (`snapshot/gens/<db>/<cmd>`), plus the listed files it regenerates whole. | Rebuild the bundle. If a TS generator starts overwriting another existing file, add that file to the `overwrites` list in `tools/bundler/steps.go`. |
 | `-add_ui`, `-add_auth` edits to existing files | Hand ports of their injectors (`internal/gen/ui`, `internal/gen/auth`, `internal/authui`), so they work on in-progress projects | Port the TS diff |
-| `internal/fsgen` | `generators/index.ts`, `injectors/index.ts`, `utils/format.ts` | Only when those change |
-| `internal/flags`, `names`, `appdata` | `utils/flags.ts`, `utils/string.ts`, `readers/get_app_data.ts` | Only when those change |
+| `internal/fsgen`, `internal/injshared` | `generators/index.ts`, `injectors/index.ts`, `utils/format.ts`, `utils/edit_once.ts`, `utils/brackets.ts`, `utils/read_file.ts`; `injectors/shared/*` | Only when those change |
+| `internal/flags`, `names`, `appdata`, `configpaths`, `gitrepo` | `utils/flags.ts`, `utils/comma_list.ts`, `utils/string.ts`, `readers/get_app_data.ts`, `utils/config_paths.ts`, `utils/git.ts` | Only when those change |
 
 The Go code mirrors the TS file names: `generators/gen_channel/gen_phx_channel.ts` becomes
 `internal/gen/channel/gen_phx_channel.go` and keeps the same function names, so a TS diff maps
@@ -92,7 +92,7 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-add_worker` | `internal/cmd/addworker` | ported (files match TS; profiled) |
 | `-add_payments` | `internal/cmd/addpayments` | ported (runs offline; not compared byte for byte) |
 | `-release` | `internal/cmd/release` | ported (unit tested; not compared byte for byte) |
-| `-add_mobile` | `internal/cmd/addmobile` | ported (installs online until the mobile bundle exists; not compared) |
+| `-add_mobile` | `internal/cmd/addmobile` | ported to a4a7c71 (all add_mobile files match TS on a Postgres project; README app row and compose files come from `release.SyncDocker`, still behind TS) |
 
 ## Intentional differences from the TS tool
 

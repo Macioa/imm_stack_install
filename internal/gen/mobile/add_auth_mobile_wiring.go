@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 )
 
@@ -21,31 +22,46 @@ func injectOnce(file, marker string, injections []fsgen.Injection, caller string
 	return fsgen.Inject(file, injections, fsgen.InjectOpts{Caller: caller})
 }
 
-// addAuthUiStore ports add_auth_ui_store (add_auth_ui_wiring.ts): the shared User slice.
+// addAuthUiStore ports add_auth_ui_store (add_auth_ui_wiring.ts): the shared User slice, and
+// the store connected to auth.
 func addAuthUiStore(dir string) (string, error) {
 	return injectOnce(filepath.Join(dir, "src/store/index.tsx"), "UserStore: UserReducer", []fsgen.Injection{
-		{Kind: fsgen.After, Pattern: `import type \{ RequestsStoreState \} from "@requests\/index";`, Content: "\nimport { UserReducer } from \"@state/User\";\nimport type { UserStoreState } from \"@state/User\";"},
+		{Kind: fsgen.After, Pattern: `import type \{ RequestsStoreState \} from "@requests\/index";`, Content: "\nimport { UserReducer } from \"@state/User\";\nimport type { UserStoreState } from \"@state/User\";\nimport { connectAuth } from \"@requests/User\";"},
 		{Kind: fsgen.After, Pattern: `requestsStore: RequestsStoreState;`, Content: "\n  UserStore: UserStoreState;"},
 		{Kind: fsgen.After, Pattern: `requestsStore: requestReducer,`, Content: "\n    UserStore: UserReducer,"},
+		{Kind: fsgen.Replace, Fn: connectStoreAuth},
 	}, "add_auth_ui_store")
 }
 
-func addAuthMobileSignIn(dir string) (string, error) {
-	return fsgen.Generate(filepath.Join(dir, "src", "components"), "SignIn.tsx", render("sign_in_tsx", nil), "add_auth_mobile_sign_in")
+var storeExport = fsgen.MustRe(`\nexport \{ (\w+Store) \};`, "")
+
+// connectStoreAuth ports connectStoreAuth: the access token lives in the store only; boot trades
+// the refresh cookie for one.
+func connectStoreAuth(content string) string {
+	return fsgen.JSReplace(storeExport, "", content, "\n// The access token lives in this store only; boot trades the refresh cookie for one\nconnectAuth($1);\n\nexport { $1 };")
 }
 
-func addAuthMobileApp(dir string) (string, error) {
-	return injectOnce(filepath.Join(dir, "src/App.tsx"), "<SignIn", []fsgen.Injection{
-		{Kind: fsgen.After, Pattern: `import \{ Panel \} from "\.\/components\/Panel";`, Content: "\nimport { SignIn } from \"./components/SignIn\";"},
-		{Kind: fsgen.After, Pattern: `<Connection \/>\s*<\/Panel>`, Content: "\n          <Panel title=\"Account\">\n            <SignIn />\n          </Panel>"},
+// addAuthMobileSignIn: one copy in lib/typescript for every mobile app; kept when there.
+func addAuthMobileSignIn(a appdata.AppData) (string, error) {
+	return fsgen.GenerateOnce(filepath.Join(a.TypescriptDir, "components", "mobile"), "SignIn.tsx", render("sign_in_tsx", nil), "add_auth_mobile_sign_in")
+}
+
+// addAuthMobileApp: the Account panel under Status on the shared main screen every mobile app
+// renders; added once.
+func addAuthMobileApp(a appdata.AppData) (string, error) {
+	return injectOnce(filepath.Join(a.TypescriptDir, "components/Home.native.tsx"), "<SignIn", []fsgen.Injection{
+		{Kind: fsgen.After, Pattern: `import \{ Panel \} from "\.\/mobile\/Panel";`, Content: "\nimport { SignIn } from \"./mobile/SignIn\";"},
+		{Kind: fsgen.After, Pattern: `<Connection \/>\s*<\/Panel>`, Content: "\n      <Panel title=\"Account\">\n        <SignIn />\n      </Panel>"},
 	}, "add_auth_mobile_app")
 }
 
-func addAuthMobileEnv(dir string, apiPort int) error {
+// addAuthMobileEnv: the shared requests read VITE_UI_AUTH_URL; Metro inlines it from
+// EXPO_PUBLIC_AUTH_URL. The Babel plugin is the one copy in apps/.
+func addAuthMobileEnv(a appdata.AppData, dir string, apiPort int) error {
 	if apiPort == 0 {
 		apiPort = 4001
 	}
-	if _, err := injectOnce(filepath.Join(dir, "babel_import_meta_env.js"), "VITE_UI_AUTH_URL", []fsgen.Injection{
+	if _, err := injectOnce(filepath.Join(a.AppDir, "babel_import_meta_env.js"), "VITE_UI_AUTH_URL", []fsgen.Injection{
 		{Kind: fsgen.After, Pattern: `VITE_UI_SOCKET_URL: process\.env\.EXPO_PUBLIC_SOCKET_URL,`, Content: "\n  VITE_UI_AUTH_URL: process.env.EXPO_PUBLIC_AUTH_URL,"},
 	}, "add_auth_mobile_env"); err != nil {
 		return err
@@ -56,17 +72,17 @@ func addAuthMobileEnv(dir string, apiPort int) error {
 	return err
 }
 
-// AddAuthToMobile ports add_auth_to_mobile (the MobileDirs branch of add_auth_to_ui).
-// apiPort 0 means the TS default, 4001.
-func AddAuthToMobile(dir string, apiPort int) error {
+// AddAuthToMobile ports add_auth_to_mobile (the MobileDirs branch of add_auth_to_ui) for the
+// mobile app in dir. apiPort 0 means the TS default, 4001.
+func AddAuthToMobile(a appdata.AppData, dir string, apiPort int) error {
 	if _, err := addAuthUiStore(dir); err != nil {
 		return err
 	}
-	if _, err := addAuthMobileSignIn(dir); err != nil {
+	if _, err := addAuthMobileSignIn(a); err != nil {
 		return err
 	}
-	if _, err := addAuthMobileApp(dir); err != nil {
+	if _, err := addAuthMobileApp(a); err != nil {
 		return err
 	}
-	return addAuthMobileEnv(dir, apiPort)
+	return addAuthMobileEnv(a, dir, apiPort)
 }

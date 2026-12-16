@@ -62,7 +62,7 @@ func Run(args []string) error {
 			return err
 		}
 		if authui.HasAuthUI(app) {
-			if err := mobile.AddAuthToMobile(n.Dir, 0); err != nil {
+			if err := mobile.AddAuthToMobile(app, n.Dir, 0); err != nil {
 				return err
 			}
 		}
