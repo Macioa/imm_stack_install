@@ -105,12 +105,15 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
    into `toolchain/bin` (first on PATH for every command the tool runs); `-install` copies it next to
    the `imm_stack_install` binary. Bump the pin to the latest ImmGit release with each re-port.
 
-## Planned (not built yet)
+## Mobile bundle
 
-- **Separate mobile bundle.** Tools and deps used only by React Native / Expo / mobile testing go
-  in their own archive (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release),
-  downloaded and installed only the first time `-add_mobile` runs. The main bundle must not carry
-  them. (`-add_mobile` itself is not ported yet.) Its download follows rule 8.
+- The pnpm packages only Expo / React Native / mobile testing use are in a separate
+  **mobile bundle** (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release, `internal/mobilekit`).
+  It downloads only when the user picks "Tools for mobile development" after `-install` (rule 8 progress,
+  rule 10: a current one is not downloaded again), and its files are merged into the tool's pnpm store,
+  so `-add_mobile` installs from disk. The main bundle must not carry them.
+  Build it with `go run ./tools/bundler -mobile` against a home installed from the current main bundle
+  (IMM_STACK_HOME): it packs the store files `-init` + `-add_mobile` add. Rebuild it after any main bundle rebuild.
 
 ## Status
 
