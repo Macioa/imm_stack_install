@@ -1,6 +1,7 @@
 // Command bundler builds the install bundle for the host OS/arch:
 //
 //	go run ./tools/bundler [-src <ImmutableStack checkout>] [-out dist] [-keep]
+//	go run ./tools/bundler -mobile [-bin <imm_stack_install>] [-out dist]   (mobile bundle, mobile.go)
 //
 // Steps (each logs; see UPDATING.md):
 //  1. check out ImmutableStack at versions/port_main.json's commit and build its TS tool
@@ -29,8 +30,14 @@ func main() {
 	out := flag.String("out", "dist", "output dir for the bundle")
 	work := flag.String("work", filepath.Join(os.TempDir(), "imm_stack_bundle"), "scratch dir")
 	keep := flag.Bool("keep", false, "keep the scratch dir")
+	mobile := flag.Bool("mobile", false, "build the mobile bundle instead (see mobile.go)")
+	bin := flag.String("bin", "", "-mobile: the imm_stack_install binary to run (default: built from this checkout)")
 	flag.Parse()
-	if err := build(*src, *out, *work, *keep); err != nil {
+	run := func() error { return build(*src, *out, *work, *keep) }
+	if *mobile {
+		run = func() error { return buildMobile(*bin, *out, filepath.Join(*work, "mobile")) }
+	}
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "bundler:", err)
 		os.Exit(1)
 	}
@@ -100,7 +107,7 @@ func build(src, out, work string, keep bool) error {
 		return err
 	}
 	step("packing")
-	if err := pack(staging, out); err != nil {
+	if err := pack(staging, out, fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)); err != nil {
 		return err
 	}
 	step("recording versions/" + versions.BundleMain)

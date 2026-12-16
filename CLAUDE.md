@@ -84,18 +84,31 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 
 ## Port-only commands
 
-- `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify and its skill per agent, registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
+- `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify (not its skill: `graphify <agent> install` is per project, so `-init` runs it in the new project), registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
+- When `-install` finishes with no failed step, the progress page swaps its download and install lists
+  for one success message. A run with a failed step (soft ones included) keeps the lists so the failure shows.
+- After a successful `-install` (not `-install -agents`), `internal/tools` offers optional tools. The terminal asks
+  "Install tools for mobile development?" and (Windows) "Download the dev kit and pick dev tools to install?"
+  (Enter or closed stdin is no, so scripted installs never wait). The progress page shows the same as an
+  Optional section of icon tiles: Tools for mobile development (the mobile bundle), Dev tools (downloads the
+  dev kit, then shows a tile per app; each click installs that one app) and Clean up. The process ends once
+  the terminal is answered and every started job finished. The success message sits above the tiles.
+  Tile icons are small inline SVGs (`icons` in `internal/progress/web.html`); Go passes only the icon's name.
+  Clean up waits for running dev kit installers, greys out their tiles and lets Dev tools download again.
+  Once the installer exits, the page greys out every tile and says to run `-install` again to use them.
 - `-mcp` is a Go port of ImmutableStack's `mcp/` (stdio). `internal/mcp/tools.json` is copied verbatim from `mcp/tools.json`; re-copy it when that changes.
 - `-devkit` is separate from the main install (`internal/devkit`), Windows only for now:
   - It never runs or needs the main install, and downloads nothing before `-devkit` runs.
   - It downloads the whole dev kit archive at once (with rule 8 progress), then lists every app.
     A kit already downloaded and current is not downloaded again (rule 10).
   - Each app installs on its own, only when picked, from the terminal (numbers, `a` for all) or its
-    Install button on the browser page. Nothing installs automatically; each installer runs in its
+    Install tile on the browser page. Nothing installs automatically; each installer runs in its
     own window and a failed one can be retried.
-  - "Delete downloads" (`d` in the terminal, the page button, or `-devkit -delete`) removes the
+  - "Delete downloads" (`d` in the terminal or `-devkit -delete`; the page has no delete tile, Clean up does it) removes the
     downloaded installers after running installers finish. Installed apps stay installed.
   - Rebuild the archive with `tools/devkit/pack.sh` (rule 9) when an app or its version changes.
+- Clean up (`internal/cleanup`) removes the dev kit downloads and install leftovers (`.partial` staging dirs,
+  the previous install kept as `.old`). It never removes the toolchain, snapshot, stores or installed apps.
 
 9. **The bundle ships immgit and `-install` puts it on PATH.** The ImmutableStack MCP git tool runs
    `immgit` when the `gitDom` setting is set, so every install needs it. The bundler downloads the
@@ -103,12 +116,15 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
    into `toolchain/bin` (first on PATH for every command the tool runs); `-install` copies it next to
    the `imm_stack_install` binary. Bump the pin to the latest ImmGit release with each re-port.
 
-## Planned (not built yet)
+## Mobile bundle
 
-- **Separate mobile bundle.** Tools and deps used only by React Native / Expo / mobile testing go
-  in their own archive (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release),
-  downloaded and installed only the first time `-add_mobile` runs. The main bundle must not carry
-  them. (`-add_mobile` itself is not ported yet.) Its download follows rule 8.
+- The pnpm packages only Expo / React Native / mobile testing use are in a separate
+  **mobile bundle** (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release, `internal/mobilekit`).
+  It downloads only when the user picks "Tools for mobile development" after `-install` (rule 8 progress,
+  rule 10: a current one is not downloaded again), and its files are merged into the tool's pnpm store,
+  so `-add_mobile` installs from disk. The main bundle must not carry them.
+  Build it with `go run ./tools/bundler -mobile` against a home installed from the current main bundle
+  (IMM_STACK_HOME): it packs the store files `-init` + `-add_mobile` add. Rebuild it after any main bundle rebuild.
 
 ## Status
 

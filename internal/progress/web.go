@@ -23,11 +23,13 @@ var logo []byte
 type State struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
-	Kind  string `json:"kind"` // "download", "install", "prompt" (text question) or "choice" (button)
+	Kind  string `json:"kind"` // "download", "install", "prompt" (text question) or "tool" (icon button)
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 	Text  string `json:"text"`
 	Fin   bool   `json:"fin"`
+	Group string `json:"group,omitempty"` // "tool": the tile grid it sits in ("optional" or "devtools")
+	Icon  string `json:"icon,omitempty"`  // "tool": the tile's icon name (an SVG in web.html)
 }
 
 // hub serves the progress page from inside the binary and streams bar states to it over
@@ -118,6 +120,10 @@ func Complete(err error) {
 	publish(State{ID: "_complete", Kind: "complete", Text: text, Fin: err == nil})
 	time.Sleep(time.Second)
 }
+
+// Success tells the page the install finished; with no failed bar it swaps its lists for the
+// success message.
+func Success() { publish(State{ID: "_success", Kind: "success", Fin: true}) }
 
 // Step shows one unit of work as an install bar that fills when fn returns.
 func Step(label string, fn func() error) error {

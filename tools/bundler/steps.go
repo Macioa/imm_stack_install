@@ -342,9 +342,8 @@ func writeBundleManifest(root string, source, versions map[string]string, key st
 }
 
 // pack streams staging into a tar.gz and writes its sha256 alongside.
-func pack(staging, out string) error {
+func pack(staging, out, name string) error {
 	_ = os.MkdirAll(out, 0o755)
-	name := fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	file := filepath.Join(out, name)
 	f, err := os.Create(file)
 	if err != nil {

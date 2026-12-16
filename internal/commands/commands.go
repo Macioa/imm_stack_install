@@ -4,6 +4,8 @@ package commands
 
 import (
 	"fmt"
+	"github.com/Macioa/imm_stack_install/internal/progress"
+	"github.com/Macioa/imm_stack_install/internal/tools"
 	"sort"
 	"strings"
 
@@ -110,7 +112,17 @@ func runInstall(args []string) error {
 			}
 		}
 	}
-	return install.Run(o)
+	if err := install.Run(o); err != nil || o.AgentsOnly {
+		return err
+	}
+	base := o.BaseURL
+	if base == "" {
+		base = install.BaseURL()
+	}
+	progress.Success()
+	tools.Offer(strings.TrimRight(base, "/"))
+	progress.Complete(nil)
+	return nil
 }
 
 func runToolchainPath([]string) error {
