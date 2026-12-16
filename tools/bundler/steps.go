@@ -96,6 +96,9 @@ func toolchain(v map[string]string, d dirsT) error {
 	if err := pruneErlang(filepath.Join(d.toolchain, "erlang")); err != nil {
 		return err
 	}
+	if err := checkToolchain(d.toolchain); err != nil {
+		return err
+	}
 	tenv := toolEnv(d)
 	if err := installImmgit(v["IMMGIT_VERSION"], filepath.Join(d.toolchain, "bin")); err != nil {
 		return err
@@ -546,6 +549,28 @@ func primeManifests(apps, dest string) error {
 		}
 		if err := copyFile(m, filepath.Join(dest, rel)); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkToolchain fails when a staged tool lacks its executables, so a broken mise install (kept by
+// -keep, with an emptied bin dir) can never be packed into a bundle.
+func checkToolchain(dir string) error {
+	ext := map[bool]string{true: ".exe", false: ""}[runtime.GOOS == "windows"]
+	bat := map[bool]string{true: ".bat", false: ""}[runtime.GOOS == "windows"]
+	node := filepath.Join(dir, "node", "bin", "node")
+	if runtime.GOOS == "windows" {
+		node = filepath.Join(dir, "node", "node.exe")
+	}
+	for _, f := range []string{
+		filepath.Join(dir, "erlang", "bin", "erl"+ext),
+		filepath.Join(dir, "elixir", "bin", "elixir"+bat),
+		filepath.Join(dir, "elixir", "bin", "mix"+bat),
+		node,
+	} {
+		if _, err := os.Stat(f); err != nil {
+			return fmt.Errorf("toolchain is missing %s (clear the mise installs under the work dir and rebuild): %w", f, err)
 		}
 	}
 	return nil
