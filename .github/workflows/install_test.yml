@@ -2,8 +2,9 @@ name: Install test
 
 # Tests a published bundle the way a user gets it: builds imm_stack_install from this commit (the
 # latest tagged release can predate the bundle), runs -install against the rolling `bundles` release
-# on a fresh tool home, then inits a project and runs and times every core command. Every step
-# must exit 0. Manual only: run it after "Build bundle" uploads a platform.
+# on a fresh tool home, then inits a project and runs and times every core command. It then installs
+# the mobile tools (answering y in the terminal) and adds a mobile app. Every step must exit 0.
+# Manual only: run it after "Build bundle" uploads a platform.
 #
 #   gh workflow run install_test.yml -f platform=darwin_arm64
 
@@ -17,7 +18,9 @@ on:
         default: darwin_arm64
         options:
           - darwin_arm64
+          - darwin_amd64
           - linux_amd64
+          - linux_arm64
           - windows_amd64
 
 permissions:
@@ -28,7 +31,9 @@ jobs:
     runs-on: >-
       ${{ fromJSON('{
         "darwin_arm64": "macos-latest",
+        "darwin_amd64": "macos-15-intel",
         "linux_amd64": "ubuntu-latest",
+        "linux_arm64": "ubuntu-24.04-arm",
         "windows_amd64": "windows-latest"
       }')[inputs.platform] }}
     timeout-minutes: 60
@@ -59,9 +64,9 @@ jobs:
       - name: Build imm_stack_install
         run: go build -o "$BIN$(go env GOEXE)" .
 
-      # The default bundle URL is this repo's `bundles` release
+      # The default bundle URL is this repo's `bundles` release. A closed stdin skips the optional tools.
       - name: Install (downloads the bundle)
-        run: time "$BIN" -install
+        run: time "$BIN" -install < /dev/null
 
       - name: Version
         run: '"$BIN" -version'
@@ -102,3 +107,14 @@ jobs:
           t -add_payments
           t -release prod
           echo "Commands over 10 s: $slow" >> "$summary"
+
+      # The optional mobile tools from the terminal: y to mobile, n to the dev kit (Windows asks both)
+      - name: Mobile tools and add_mobile
+        run: |
+          set -o pipefail
+          printf 'y\nn\n' | "$BIN" -install | tee mobile.log
+          test -f "$IMM_STACK_HOME/mobile/.archive_sha256"
+          cd "$PROJ/cisqlite_umbrella"
+          start=$(date +%s)
+          echo "" | "$BIN" -add_mobile
+          echo "| \`-add_mobile\` | $(( $(date +%s) - start )) |" >> "$GITHUB_STEP_SUMMARY"

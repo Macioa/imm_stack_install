@@ -1,8 +1,14 @@
 name: Build bundle
 
-# Manual only: builds one toolchain bundle per run with tools/bundler and uploads it to the
-# rolling "bundles" release, replacing that platform's asset in place (no git history).
+# Manual only: builds one platform's bundles with tools/bundler and uploads them to the rolling
+# "bundles" release, replacing that platform's assets in place (no git history).
 # imm_stack_install -install downloads from there.
+#   main:   the toolchain bundle (imm_stack_bundle_<platform>.tar.gz)
+#   mobile: the mobile bundle (imm_stack_mobile_bundle_<platform>.tar.gz). It is built from a home
+#           installed with this commit's imm_stack_install, from the main bundle this run built
+#           (both) or the published one (mobile).
+#
+#   gh workflow run bundle.yml -f platform=darwin_arm64 -f bundles=both
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +22,15 @@ on:
           - linux_arm64
           - darwin_arm64
           - darwin_amd64
+      bundles:
+        description: Which bundles to build
+        type: choice
+        required: true
+        default: both
+        options:
+          - both
+          - main
+          - mobile
 
 permissions:
   contents: write
@@ -28,7 +43,7 @@ jobs:
         "linux_amd64": "ubuntu-latest",
         "linux_arm64": "ubuntu-24.04-arm",
         "darwin_arm64": "macos-latest",
-        "darwin_amd64": "macos-13"
+        "darwin_amd64": "macos-15-intel"
       }')[inputs.platform] }}
     timeout-minutes: 180
     defaults:
@@ -43,6 +58,11 @@ jobs:
       # Node builds the ImmutableStack TS tool that produces the cached init output
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+
+      # mise-action unpacks mise with unzip, which windows-latest only has in Git's usr/bin
+      - name: unzip on PATH (Windows)
+        if: runner.os == 'Windows'
+        run: echo "C:\Program Files\Git\usr\bin" >> "$GITHUB_PATH"
 
       # mise installs the pinned Erlang, Elixir and Node from versions.sh into the bundle
       - uses: jdx/mise-action@v2
@@ -62,13 +82,31 @@ jobs:
           echo "KERL_CONFIGURE_OPTIONS=--with-ssl=$(brew --prefix openssl@3) --without-wx --without-javac --without-odbc" >> "$GITHUB_ENV"
 
       - name: Build bundle
+        if: inputs.bundles != 'mobile'
         run: go run ./tools/bundler -out dist -work "$RUNNER_TEMP/bundlework"
 
+      # The mobile bundle is the pnpm store files -add_mobile adds to a fresh install
+      - name: Build mobile bundle
+        if: inputs.bundles != 'main'
+        env:
+          IMM_STACK_HOME: ${{ runner.temp }}/mobile_home
+          IMM_STACK_NO_BROWSER: "1"
+        run: |
+          bin="$RUNNER_TEMP/bin/imm_stack_install$(go env GOEXE)"
+          go build -o "$bin" .
+          git config --global user.email ci@example.com
+          git config --global user.name ci
+          if [ "${{ inputs.bundles }}" = both ]; then "$bin" -install -url "file://$(cd dist && pwd -W 2>/dev/null || pwd)" < /dev/null
+          else "$bin" -install < /dev/null; fi
+          go run ./tools/bundler -mobile -bin "$bin" -out dist -work "$RUNNER_TEMP/mobilework"
+
       - name: Check platform
-        run: ls -la dist && test -f "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz"
+        run: |
+          ls -la dist
+          if [ "${{ inputs.bundles }}" != mobile ]; then test -f "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz"; fi
+          if [ "${{ inputs.bundles }}" != main ]; then test -f "dist/imm_stack_mobile_bundle_${{ inputs.platform }}.tar.gz"; fi
 
       - name: Upload to the bundles release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload bundles             "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz"             "dist/imm_stack_bundle_${{ inputs.platform }}.tar.gz.sha256"             --clobber --repo "${{ github.repository }}"
+        run: gh release upload bundles dist/*.tar.gz dist/*.tar.gz.sha256 --clobber --repo "${{ github.repository }}"
