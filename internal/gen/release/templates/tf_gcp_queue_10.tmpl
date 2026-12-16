@@ -1,0 +1,13 @@
+resource "google_project_service" "apis" {
+  for_each           = toset([${apis}])
+  service            = each.value
+  disable_on_destroy = false
+}
+
+data "google_project" "current" {
+  project_id = local.project
+}
+
+locals {
+  pubsub_agent = "serviceAccount:service-\${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}

@@ -1,0 +1,65 @@
+${header}
+terraform {
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 6.0"
+    }
+${INFISICAL_PROVIDER}
+  }
+}
+
+# Empty: the project of the gcloud credentials (data.google_client_config)
+variable "project" {
+  type    = string
+  default = null
+}
+
+variable "region" {
+  type    = string
+  default = "us-central1"
+}
+
+# The VPC the services and Cloud SQL share
+variable "network" {
+  type    = string
+  default = "default"
+}
+
+variable "subnetwork" {
+  type    = string
+  default = "default"
+}
+
+${SECRET_VARIABLES}
+${queueVariables}
+${infisical}
+
+provider "google" {
+  project = var.project
+  region  = var.region
+}
+
+data "google_client_config" "current" {}
+
+locals {
+  project = var.project != null ? var.project : data.google_client_config.current.project
+}
+
+${dbPasswords}
+
+resource "google_artifact_registry_repository" "images" {
+  repository_id = "${releaseResource}"
+  location      = var.region
+  format        = "DOCKER"
+}
+
+locals {
+  registry = "\${var.region}-docker.pkg.dev/\${local.project}/\${google_artifact_registry_repository.images.repository_id}"
+}
+
+data "google_compute_network" "app" {
+  name = var.network
+}
+
+${resources}

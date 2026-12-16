@@ -33,6 +33,11 @@ const (
 	Syntax        = "# syntax=docker/dockerfile:1"
 )
 
+// BuildEnvRun: a RUN that compiles: the build_env secret is loaded for it only
+func BuildEnvRun(command string) string {
+	return "RUN --mount=type=secret,id=build_env \\\n    set -a; [ -f /run/secrets/build_env ] && . /run/secrets/build_env; set +a; \\\n    " + command
+}
+
 var dbAspects = []string{"time_series", "vector"}
 
 func has(list []string, s string) bool {

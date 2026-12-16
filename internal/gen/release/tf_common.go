@@ -1,14 +1,17 @@
 package release
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
-// Ports generators/release/terraform/tf_common.ts, tf_gcp.ts, tf_aws.ts and tf_azure.ts.
+// Ports generators/release/terraform/tf_common.ts.
 
 var Clouds = []string{"gcp", "aws", "azure"}
 
@@ -20,7 +23,7 @@ func cloudName(parts ...string) string {
 
 // tfAppEnv: a component's settings as [name, HCL expression]
 func tfAppEnv(a appdata.AppData, cs []Component, c Component, dbHost func(Component) string) []pair {
-	out := []pair{{"SECRET_KEY_BASE", "var.secret_key_base"}, {"DATABASE_USER", `"postgres"`}, {"DATABASE_PASSWORD", "var.db_password"}}
+	out := []pair{{"DATABASE_USER", `"postgres"`}, {"DATABASE_PASSWORD", "var.db_password"}}
 	for _, e := range PortEnvs(c) {
 		out = append(out, pair{e, `"` + port + `"`})
 	}
@@ -56,22 +59,6 @@ func tfHeader(cloud, release string) string {
 	return render("tf_header", tmpl.Vars{"release": release, "cloud.toUpperCase()": strings.ToUpper(cloud)})
 }
 
-func envBlocks(pairs []pair) string {
-	out := []string{}
-	for _, p := range pairs {
-		out = append(out, "      env {\n        name  = \""+p[0]+"\"\n        value = "+p[1]+"\n      }")
-	}
-	return strings.Join(out, "\n")
-}
-
-func containerEnv(pairs []pair) string {
-	out := []string{}
-	for _, p := range pairs {
-		out = append(out, `        { name = "`+p[0]+`", value = `+p[1]+` }`)
-	}
-	return strings.Join(out, ",\n")
-}
-
 func dbVars(cloud, env string, db Component) tmpl.Vars {
 	return tmpl.Vars{"db.app": db.App, "envDb": cloudName(env, db.App), "timeSeriesComment": timeSeriesComment(cloud, db)}
 }
@@ -98,77 +85,114 @@ func topVars(a appdata.AppData, r Release, cloud, name string, resources []strin
 	}
 }
 
-// --- gcp ---
+// maxReleaseName: IAM roles take 64 characters, suffixes included
+const maxReleaseName = 45
 
-func tfGcp(a appdata.AppData, r Release, name string) string {
-	dbHost := func(d Component) string { return "google_sql_database_instance." + d.App + ".private_ip_address" }
-	res := []string{}
-	if len(Databases(r.Components)) > 0 {
-		res = append(res, render("tf_gcp_4", tmpl.Vars{"envAppSql": cloudName(r.Env, a.AppNameSnake, "sql")}))
+var trailingDashes = regexp.MustCompile(`-+$`)
+
+// releaseResource: the name of what a whole release shares (cluster, roles, network). It holds the
+// components, so two releases of one env never claim the same name; past maxReleaseName it ends in a hash.
+func releaseResource(a appdata.AppData, r Release) string {
+	parts := []string{r.Env, a.AppNameSnake}
+	for _, c := range r.Components {
+		parts = append(parts, c.Name)
 	}
-	for _, d := range Databases(r.Components) {
-		res = append(res, render("tf_gcp_1", dbVars("gcp", r.Env, d)))
+	full := cloudName(parts...)
+	if len(full) <= maxReleaseName {
+		return full
 	}
-	for _, c := range Runnable(r.Components) {
-		res = append(res, render("tf_gcp_3", componentTfVars(a, r, c, dbHost, envBlocks)))
-	}
-	return render("tf_gcp_5", topVars(a, r, "gcp", name, res))
+	sum := sha256.Sum256([]byte(full))
+	return trailingDashes.ReplaceAllString(full[:maxReleaseName-7], "") + "-" + hex.EncodeToString(sum[:])[:6]
 }
 
-// --- aws ---
+func secretVariables() string   { return render("tf_secret_variables", nil) }
+func infisicalProvider() string { return render("tf_infisical_provider", nil) }
 
-func tfAws(a appdata.AppData, r Release, name string) string {
-	dbHost := func(d Component) string { return "aws_db_instance." + d.App + ".address" }
-	res := []string{}
-	for _, d := range Databases(r.Components) {
-		res = append(res, render("tf_aws_1", dbVars("aws", r.Env, d)))
-	}
-	for _, c := range Runnable(r.Components) {
-		res = append(res, render("tf_aws_3", componentTfVars(a, r, c, dbHost, containerEnv)))
-	}
-	return render("tf_aws_4", topVars(a, r, "aws", name, res))
+// infisical: looks secrets up only when a project id is set. The provider logs in with
+// INFISICAL_UNIVERSAL_AUTH_CLIENT_ID / _CLIENT_SECRET from the env, so nothing secret is on disk.
+func infisical(env string) string { return render("tf_infisical", tmpl.Vars{"env": env}) }
+
+// dbPassword: TF_VAR_db_password, then Infisical's <PREFIX>_DATABASE_PASSWORD, then a generated one
+func dbPassword(a appdata.AppData, db Component) pair {
+	return pair{db.App, `coalesce(var.db_password, try(local.secrets["` + DbEnvPrefix(a, db) + `_DATABASE_PASSWORD"].value, null), random_password.` + db.App + `.result)`}
 }
 
-// --- azure ---
-
-// Flexible Server allows pgvector (VECTOR) and TimescaleDB once they are on its extension list
-var azureExtensions = map[string]string{"vector": "VECTOR", "time_series": "TIMESCALEDB"}
-
-func azureExtensionsFor(db Component) string {
-	if len(db.Aspects) == 0 {
-		return ""
+func dbPasswords(a appdata.AppData, cs []Component) string {
+	pairs, randoms := []pair{}, ""
+	for _, db := range Databases(cs) {
+		pairs = append(pairs, dbPassword(a, db))
+		randoms += "\n\n" + render("tf_random_password", tmpl.Vars{"db.app": db.App})
 	}
-	exts := []string{}
-	for _, a := range db.Aspects {
-		exts = append(exts, azureExtensions[a])
+	return render("tf_db_passwords", tmpl.Vars{"passwords": attributes(pairs, 4), "randomPasswords": randoms})
+}
+
+// hasEndpoint: a UI, or an Elixir app with a router (AppData.WebApiDirs)
+func hasEndpoint(a appdata.AppData, c Component) bool {
+	if c.Kind == "ui" {
+		return true
 	}
-	out := "\n\nresource \"azurerm_postgresql_flexible_server_configuration\" \"" + db.App + "_extensions\" {\n" +
-		"  name      = \"azure.extensions\"\n" +
-		"  server_id = azurerm_postgresql_flexible_server." + db.App + ".id\n" +
-		"  value     = \"" + strings.Join(exts, ",") + "\"\n}"
-	if has(db.Aspects, "time_series") {
-		out += "\n\nresource \"azurerm_postgresql_flexible_server_configuration\" \"" + db.App + "_preload\" {\n" +
-			"  name      = \"shared_preload_libraries\"\n" +
-			"  server_id = azurerm_postgresql_flexible_server." + db.App + ".id\n" +
-			"  value     = \"timescaledb\"\n}"
+	for _, dir := range a.WebApiDirs {
+		if strings.HasSuffix(strings.ReplaceAll(dir, "\\", "/"), "/"+c.App) {
+			return true
+		}
+	}
+	return false
+}
+
+// dbEnv: the env vars ImmReleaseManager.Db reads for one database
+func dbEnv(a appdata.AppData, db Component, dbHost func(Component) string) []pair {
+	prefix := DbEnvPrefix(a, db)
+	return []pair{
+		{prefix + "_DATABASE_HOST", dbHost(db)},
+		{prefix + "_DATABASE_NAME", `"` + db.App + `"`},
+		{prefix + "_DATABASE_PASSWORD", `local.db_passwords["` + db.App + `"]`},
+		{prefix + "_DATABASE_SSL", `"true"`},
+	}
+}
+
+// releaseEnv: PORT only for components that serve HTTP
+func releaseEnv(a appdata.AppData, cs []Component, c Component, dbHost func(Component) string) []pair {
+	out := []pair{{"DATABASE_USER", `"postgres"`}}
+	if hasEndpoint(a, c) {
+		for _, e := range PortEnvs(c) {
+			out = append(out, pair{e, `"` + port + `"`})
+		}
+	}
+	for _, db := range Databases(cs) {
+		out = append(out, dbEnv(a, db, dbHost)...)
 	}
 	return out
 }
 
-var notAlnum = regexp.MustCompile(`[^a-z0-9]`)
-
-func tfAzure(a appdata.AppData, r Release, name string) string {
-	dbHost := func(d Component) string { return "azurerm_postgresql_flexible_server." + d.App + ".fqdn" }
-	res := []string{}
-	for _, d := range Databases(r.Components) {
-		res = append(res, render("tf_azure_2", tmpl.Merge(dbVars("azure", r.Env, d), tmpl.Vars{"extensions": azureExtensionsFor(d)})))
+// queueVariables: defaults the developer changes here or in the release's .auto.tfvars
+func queueVariables(queues []ReleaseQueue) string {
+	if len(queues) == 0 {
+		return ""
 	}
-	for _, c := range Runnable(r.Components) {
-		res = append(res, render("tf_azure_4", componentTfVars(a, r, c, dbHost, envBlocks)))
+	out := []string{render("tf_batch_size_variable", nil)}
+	for _, q := range queues {
+		for _, w := range q.Workers {
+			out = append(out, render("tf_max_concurrency_variable", tmpl.Vars{"name": w.Name, "maxConcurrency": strconv.Itoa(q.MaxConcurrency)}))
+		}
 	}
-	v := topVars(a, r, "azure", name, res)
-	v["registryName"] = notAlnum.ReplaceAllString(r.Env+a.AppNameSnake, "")
-	return render("tf_azure_5", v)
+	return strings.Join(out, "\n\n")
 }
 
-var providers = map[string]func(appdata.AppData, Release, string) string{"gcp": tfGcp, "aws": tfAws, "azure": tfAzure}
+// queueVariablesBlock: `${queues.length ? `\n${queueVariables(queues)}\n` : ""}`
+func queueVariablesBlock(queues []ReleaseQueue) string {
+	if len(queues) == 0 {
+		return ""
+	}
+	return "\n" + queueVariables(queues) + "\n"
+}
+
+// joinNonEmpty: [...].filter(Boolean).join(sep)
+func joinNonEmpty(parts []string, sep string) string {
+	out := []string{}
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, sep)
+}

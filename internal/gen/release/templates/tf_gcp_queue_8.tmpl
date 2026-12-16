@@ -1,0 +1,7 @@
+    vpc_access {
+      network_interfaces {
+        network    = var.network
+        subnetwork = var.subnetwork
+      }
+      egress = "PRIVATE_RANGES_ONLY"
+    }

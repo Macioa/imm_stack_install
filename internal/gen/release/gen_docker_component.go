@@ -11,7 +11,7 @@ import (
 const mailpitVersion = "1.34.0" // generators/add_auth/add_auth_mailpit.ts MAILPIT_VERSION
 
 func sharedVars() tmpl.Vars {
-	return tmpl.Merge(images, tmpl.Vars{"SYNTAX": Syntax, "CONTAINER_PORT": port, "MAILPIT_VERSION": mailpitVersion})
+	return tmpl.Merge(images, tmpl.Vars{"SYNTAX": Syntax, "CONTAINER_PORT": port, "MAILPIT_VERSION": mailpitVersion, "buildEnvRunCompile": BuildEnvRun("mix compile && mix phx.digest")})
 }
 
 type sharedFile struct{ file, tmpl string }
@@ -51,6 +51,7 @@ func componentVars(c Component, from string) tmpl.Vars {
 		"component.name": c.Name, "component.app": c.App, "pgStage": PgStage(c.Aspects),
 	}
 	v["header"] = render("component_header", v)
+	v["buildEnvRunRelease"] = BuildEnvRun("mix release.component " + c.Name + " /release")
 	v["releaseStage"] = render("release_stage", v)
 	return v
 }
