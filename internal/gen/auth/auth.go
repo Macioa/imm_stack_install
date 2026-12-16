@@ -187,11 +187,13 @@ func addAuthConfig(a api.ApiAppData) error {
 		func() error { _, err := runtimeEmail(a); return err },
 		func() error { return envEmail(a) },
 		func() error { return require2fa(a) },
+		func() error { return accountsConfig(a.AppData) },
+		func() error { return securityRuntime(a.AppData) },
 		func() error {
 			logx.Log(2, "BLUE", "\nRequiring auth tokens for the web API and sockets...")
 			return nil
 		},
-		func() error { return webApiAuth(a) },
+		func() error { return AppsAuth(a.AppData) },
 		func() error { logx.Log(2, "GREEN", "\nAuth enhancements applied successfully."); return nil },
 		func() error {
 			if PackagesToDepManager == nil {
