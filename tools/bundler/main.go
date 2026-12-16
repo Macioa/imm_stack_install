@@ -144,8 +144,9 @@ func toolEnv(d dirsT) []string {
 		"npm_config_store_dir=" + d.pnpm,
 		// The TS tool pins versions through mise shims; the toolchain dirs above already are those versions
 		"MISE_ERLANG_VERSION=", "MISE_ELIXIR_VERSION=", "MISE_NODE_VERSION=",
-		// CI=true makes every pnpm install frozen; the TS runs change package.json between installs
-		"CI=",
+		// pnpm treats any CI (CI=true, or GITHUB_ACTIONS with CI unset) as frozen-lockfile; the TS runs
+		// change package.json between installs and seed pnpm-lock.yaml from known_good. CI=false opts out.
+		"CI=false",
 		// The bundled pnpm only: never download the version a package.json pins
 		"pnpm_config_pm_on_fail=ignore",
 	}
