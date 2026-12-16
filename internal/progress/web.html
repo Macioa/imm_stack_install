@@ -29,6 +29,8 @@
   dialog .ok { background:var(--dl); color:#fff; }
   .row.failed .fill { background:#e5484d; width:100% !important; } .row.failed .label::after { content:" ✗" !important; color:#e5484d !important; }
   .fin .label::after { content:" ✓"; color:var(--in); }
+  #success { background:var(--card); border-radius:10px; padding:18px; border-left:4px solid var(--in); }
+  #success b { color:var(--in); }
 </style>
 </head>
 <body>
@@ -40,6 +42,7 @@
   <section id="download" hidden><h2>Downloads</h2></section>
   <section id="install" hidden><h2>Installs</h2></section>
   <section id="choice" hidden><h2>Dev kit</h2></section>
+  <section id="success" hidden><b>✓ Immutable Stack installed.</b> Everything finished without errors. Start a project with <code>imm_stack_install -init my_app</code>.</section>
   <dialog id="ask"><form method="dialog"><div id="askq"></div><input id="askv" autocomplete="off"><menu><button value="skip">Skip</button><button class="ok" value="ok">OK</button></menu></form></dialog>
 </main>
 <script>
@@ -50,7 +53,7 @@
   let complete = false;
   es.onmessage = e => {
     const s = JSON.parse(e.data);
-    if (s.kind === "complete") { complete = true; status.textContent = s.text; es.close(); return; }
+    if (s.kind === "complete") { complete = true; status.textContent = s.text; if (s.fin && !document.querySelector(".row.failed")) success(); return; }
     if (s.kind === "prompt") { prompt(s); return; }
     if (s.kind === "choice") { choice(s); return; }
     all[s.id] = s;
@@ -95,7 +98,13 @@
     row.querySelector("button").textContent = s.text;
     row.classList.toggle("fin", s.fin);
   }
-  es.onerror = () => { if (!complete) { status.textContent = "Disconnected (the install stopped)"; es.close(); } };
+  // A clean run swaps the download and install lists for one success message
+  function success() {
+    if (document.getElementById("title").textContent !== "Immutable Stack install") return;
+    ["download", "install"].forEach(id => document.getElementById(id).hidden = true);
+    document.getElementById("success").hidden = false;
+  }
+  es.onerror = () => { es.close(); if (!complete) status.textContent = "Disconnected (the install stopped)"; };
 </script>
 </body>
 </html>
