@@ -2,9 +2,13 @@ package mcp
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Macioa/imm_stack_install/internal/settings"
 )
 
 func TestToArgv(t *testing.T) {
@@ -42,5 +46,48 @@ func TestServe(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %s in %s", want, out.String())
 		}
+	}
+}
+
+func TestWorkerAndSettingsArgs(t *testing.T) {
+	got := ToArgv("addWorker", Input{"worker_name": "order", "queue": "orders", "process_on": "lambda", "env": "prod"})
+	if want := []string{"-add_worker", "order", "-queue", "orders", "-process_on", "lambda", "-env", "prod"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q", got)
+	}
+	if got := ToArgv("settings", Input{"action": "clear"}); !reflect.DeepEqual(got, []string{"-settings", "-clear"}) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestGitTool(t *testing.T) {
+	t.Setenv("IMM_STACK_HOME", t.TempDir())
+	umbrella := t.TempDir()
+	app := filepath.Join(umbrella, "apps", "x_web")
+	_ = os.MkdirAll(app, 0o755)
+	_ = os.WriteFile(filepath.Join(umbrella, "mix.exs"), nil, 0o644)
+	if ProjectHome(app) != umbrella {
+		t.Fatalf("home %s", ProjectHome(app))
+	}
+	if gitBin() != "git" {
+		t.Fatal("no gitDom should run git")
+	}
+	res := gitTool(Input{"cwd": app, "args": []any{"init", "-q"}}, func(string) {})
+	text := res["content"].([]map[string]any)[0]["text"].(string)
+	if res["isError"] != false || !strings.HasPrefix(text, "$ git init -q   (in "+umbrella+")\nexit code: 0") {
+		t.Fatalf("%v", res)
+	}
+	if _, err := os.Stat(filepath.Join(umbrella, ".git")); err != nil {
+		t.Fatal("git should run from the umbrella root")
+	}
+	if r := gitTool(Input{"cwd": app}, func(string) {}); r["isError"] != true {
+		t.Fatal("missing args")
+	}
+	_ = settings.Update(map[string]string{"gitDom": "github.com/o"})
+	if gitBin() != "immgit" {
+		t.Fatal("gitDom should run immgit")
+	}
+	_ = settings.Update(map[string]string{"gitDom": "false"})
+	if gitBin() != "git" {
+		t.Fatal("gitDom false should run git")
 	}
 }

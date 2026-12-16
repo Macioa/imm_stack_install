@@ -1,13 +1,15 @@
-// Package deleterepos ports commands/immutable_delete_repos.ts.
+// Package deleterepos ports commands/immutable_delete_repos.ts: deletes the umbrella's repo and
+// every child repo (.gitmodules entries plus every app folder). Runs from the umbrella, or from
+// its parent folder with the app name.
 package deleterepos
 
 import (
 	"fmt"
 	"os"
 
+	"github.com/Macioa/imm_stack_install/internal/gitrepo"
 	"github.com/Macioa/imm_stack_install/internal/logx"
 	"github.com/Macioa/imm_stack_install/internal/names"
-	"github.com/Macioa/imm_stack_install/internal/run"
 	"github.com/Macioa/imm_stack_install/internal/settings"
 )
 
@@ -20,13 +22,11 @@ func Run(args []string) error {
 	if domain == "" {
 		return fmt.Errorf("git domain not found in settings. Set it with: imm_stack_install -settings gitDom: <your_git_domain>")
 	}
-	logx.Log(1, "BLUE", "\nDeleting repositories for app: "+app)
-	for _, repo := range []string{app + "_umbrella", app + "_lib", app + "_ui", app + "_web"} {
-		if _, err := run.Shell(os.TempDir(), "gh repo delete "+repo+" --yes || true", run.Opts{Caller: "deleteAppRepositories"}); err != nil {
-			logx.Log(1, "RED", "Failed to delete repositories: "+err.Error())
-			return err
-		}
+	cwd, _ := os.Getwd()
+	if err := gitrepo.DeleteAppRepositories(app, domain, cwd); err != nil {
+		logx.Log(1, "RED", "Failed to delete repositories: "+err.Error())
+		return err
 	}
-	logx.Log(1, "GREEN", "\n\nSuccessfully deleted all repositories for "+app+"\n")
+	logx.Log(1, "GREEN", "\n\nSuccessfully deleted all repositories for "+app+"\n\n")
 	return nil
 }
