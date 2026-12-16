@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,6 +96,9 @@ func AddUi(a appdata.AppData, ui string) error {
 	// A UI is releasable like any component
 	_, err = InjectComponentToConfig(a, ui, uiApp(a, ui))
 	if err != nil {
+		return err
+	}
+	if err := initdocker.SyncDocker(a); err != nil {
 		return err
 	}
 	if _, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_ui"}); err != nil {

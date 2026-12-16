@@ -152,7 +152,7 @@ func AddApi(a ApiAppData, opts ...Opts) error {
 }
 
 // JoinExistingAuthApp ports add_auth_app_auth(apiAppData, ApiNameSnake): an API added after
-// add_auth goes behind the auth app. The auth package sets it (it imports this package).
+// add_auth goes behind the auth app. internal/gen/auth sets it in init() (it imports this package).
 var JoinExistingAuthApp func(a appdata.AppData, name string) error
 
 func exists(path string) bool {

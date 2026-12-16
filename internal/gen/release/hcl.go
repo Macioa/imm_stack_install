@@ -7,6 +7,9 @@ import (
 
 // Ports generators/release/terraform/hcl.ts: small HCL pieces more than one cloud's Terraform uses.
 
+// pair: a name and its value
+type pair [2]string
+
 var nonWord = regexp.MustCompile(`\W`)
 
 // hclName: a queue id as a Terraform block name, which takes no dashes or dots

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/gen/api"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
 )
 
@@ -179,3 +180,7 @@ func securityRuntime(a appdata.AppData) error {
 	})
 	return err
 }
+
+// add_api runs add_auth_app_auth when the project already has the auth app; api cannot import
+// this package (it imports api), so it is wired here.
+func init() { api.JoinExistingAuthApp = AppAuth }

@@ -1,6 +1,7 @@
 package release
 
 import (
+	"github.com/Macioa/imm_stack_install/internal/processon"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +48,7 @@ func queueFixture(t *testing.T, processOn string) appdata.AppData {
 
 func TestGetFunctionQueues(t *testing.T) {
 	a := queueFixture(t, "lambda")
-	entries := GetQueueEntries(a)
+	entries := processon.GetQueueEntries(a)
 	if len(entries) != 1 || entries[0].ID != "orders" || entries[0].MaxConcurrency != 7 || entries[0].Handler != "sqs" {
 		t.Fatal(entries)
 	}

@@ -1,10 +1,24 @@
 package release
 
-import "github.com/Macioa/imm_stack_install/internal/appdata"
+import (
+	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/processon"
+)
 
 // Ports generators/release/terraform/tf_queues.ts: the queues a release touches on a cloud when
 // their workers run off the server (process_on): which release owns the broker, which components
 // publish and which workers run as functions.
+
+// FunctionQueue: a queue whose workers run off the server in an env (readers/get_process_on.ts,
+// internal/processon), with the release's components.
+type FunctionQueue = processon.FunctionQueue[Component]
+
+func componentKey(c Component) (string, string) { return c.Name, c.App }
+
+// GetFunctionQueues ports get_function_queues for the release's components.
+func GetFunctionQueues(a appdata.AppData, env string, cs []Component) []FunctionQueue {
+	return processon.FunctionQueues(a, env, cs, componentKey)
+}
 
 type ReleaseQueue struct {
 	FunctionQueue

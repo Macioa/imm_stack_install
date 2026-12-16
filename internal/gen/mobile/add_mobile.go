@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"fmt"
+	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
 	"os"
 	"path/filepath"
 	"time"
@@ -106,6 +107,5 @@ func AddMobile(a appdata.AppData, raw string) error {
 	if _, err := InjectMobileDockerignore(a); err != nil {
 		return err
 	}
-	_, err = release.SyncDocker(a)
-	return err
+	return initdocker.SyncDocker(a)
 }

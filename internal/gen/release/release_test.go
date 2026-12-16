@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
 )
 
 const config = `import Config
@@ -108,12 +110,11 @@ func TestDockerfilesAndCompose(t *testing.T) {
 	if !strings.Contains(ComponentDockerfile(cs[3]), "--secret id=keystore,env=MOBILE_ANDROID_KEYSTORE_BASE64 \\\n#     --secret id=keystore_password") {
 		t.Fatal(ComponentDockerfile(cs[3]))
 	}
-	iso := isolatedCompose(a, Servable(cs))
-	if !strings.Contains(iso, "AUTH_DATABASE_HOST: \"my_app_auth_db\"") || !strings.Contains(iso, "UI_URL: \"http://localhost:4001\"") {
-		t.Fatal(iso)
+	file, err := initdocker.GenDockerComposeIsolated(a, initdocker.Servable(components.GetComponents(a)))
+	iso, _ := os.ReadFile(file)
+	if err != nil || !strings.Contains(string(iso), "AUTH_DATABASE_HOST: \"my_app_auth_db\"") || !strings.Contains(string(iso), "UI_URL: \"http://localhost:4001\"") {
+		t.Fatal(err, string(iso))
 	}
-	_ = singleCompose(a, Servable(cs))
-	_ = clusterCompose(a, Servable(cs))
 }
 
 func TestReleaseRun(t *testing.T) {
