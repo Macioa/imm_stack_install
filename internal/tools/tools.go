@@ -36,7 +36,8 @@ func Offer(base string) {
 		wg      sync.WaitGroup
 		mu      sync.Mutex
 		running = map[string]bool{}
-		kit     *devkit.Picker
+		kit     *devkit.Picker // made once; clean up empties it and a new download resets it
+		ready   bool
 	)
 	// once runs job for id unless it is already running; done reports whether it succeeded.
 	once := func(id string, job func() bool) bool {
@@ -51,58 +52,73 @@ func Offer(base string) {
 		defer func() { mu.Lock(); running[id] = false; mu.Unlock(); wg.Done() }()
 		return job()
 	}
+	isReady := func() bool { mu.Lock(); defer mu.Unlock(); return ready }
 	mobile := func() bool {
-		progress.Tool(mobileID, group, "📱", mobileLbl, "Installing…", true, false)
+		progress.Tool(mobileID, group, "phone", mobileLbl, "Installing…", true, false)
 		if err := mobilekit.Install(base); err != nil {
 			fmt.Println("  mobile tools: " + err.Error())
-			progress.Tool(mobileID, group, "📱", mobileLbl, "Failed: "+err.Error()+" (click to retry)", false, false)
+			progress.Tool(mobileID, group, "phone", mobileLbl, "Failed: "+err.Error()+" (click to retry)", false, false)
 			return false
 		}
-		progress.Tool(mobileID, group, "📱", mobileLbl, "Installed", false, true)
+		progress.Tool(mobileID, group, "phone", mobileLbl, "Installed", false, true)
 		return true
 	}
 	dev := func() bool {
 		mu.Lock()
-		ready := kit != nil
+		have := ready
 		mu.Unlock()
-		if ready {
+		if have {
 			return true
 		}
-		progress.Tool(devID, group, "🧰", devLbl, "Downloading…", true, false)
+		progress.Tool(devID, group, "wrench", devLbl, "Downloading…", true, false)
 		if err := devkit.Download(base); err != nil {
 			fmt.Println("  dev kit: " + err.Error())
-			progress.Tool(devID, group, "🧰", devLbl, "Failed: "+err.Error()+" (click to retry)", false, false)
+			progress.Tool(devID, group, "wrench", devLbl, "Failed: "+err.Error()+" (click to retry)", false, false)
 			return false
 		}
 		mu.Lock()
-		kit = devkit.Offer()
+		if kit == nil {
+			kit = devkit.Offer()
+		} else {
+			kit.Reset()
+		}
+		ready = true
 		mu.Unlock()
-		progress.Tool(devID, group, "🧰", devLbl, "Pick a tool below", false, true)
+		progress.Tool(devID, group, "wrench", devLbl, "Pick a tool below", false, true)
 		return true
 	}
 	clean := func() bool {
-		progress.Tool(cleanID, group, "🧹", cleanLbl, "Cleaning…", true, false)
+		progress.Tool(cleanID, group, "eraser", cleanLbl, "Cleaning…", true, false)
+		mu.Lock()
+		k, had := kit, ready
+		ready = false
+		mu.Unlock()
+		if had {
+			k.Wait() // running installers keep their files until they finish
+			k.Gone()
+			progress.Tool(devID, group, "wrench", devLbl, "Download", false, false)
+		}
 		msg, err := cleanup.Run()
 		if err != nil {
 			msg = "Failed: " + err.Error()
 		}
-		progress.Tool(cleanID, group, "🧹", cleanLbl, msg+" (click to run again)", false, false)
+		progress.Tool(cleanID, group, "eraser", cleanLbl, msg+" (click to run again)", false, false)
 		return err == nil
 	}
-	progress.Tool(mobileID, group, "📱", mobileLbl, "Install", false, false)
+	progress.Tool(mobileID, group, "phone", mobileLbl, "Install", false, false)
 	listen(mobileID, func() { once(mobileID, mobile) })
 	if runtime.GOOS == "windows" {
-		progress.Tool(devID, group, "🧰", devLbl, "Download", false, false)
+		progress.Tool(devID, group, "wrench", devLbl, "Download", false, false)
 		listen(devID, func() { once(devID, dev) })
 	}
-	progress.Tool(cleanID, group, "🧹", cleanLbl, "Remove downloads", false, false)
+	progress.Tool(cleanID, group, "eraser", cleanLbl, "Remove downloads", false, false)
 	listen(cleanID, func() { once(cleanID, clean) })
 
 	fmt.Println("\nOptional (also on the browser page):")
 	if yes("Install tools for mobile development?") {
 		once(mobileID, mobile)
 	}
-	if runtime.GOOS == "windows" && yes("Download the dev kit and pick dev tools to install?") && once(devID, dev) {
+	if runtime.GOOS == "windows" && yes("Download the dev kit and pick dev tools to install?") && (once(devID, dev) || isReady()) {
 		mu.Lock()
 		k := kit
 		mu.Unlock()

@@ -40,8 +40,8 @@ var Items = []Item{
 
 const deleteID = "devkit__delete"
 
-// icons are the page tiles' icons, by Item ID.
-var icons = map[string]string{"claude": "✳️", "claude_desktop": "🖥️", "docker": "🐳", "dbeaver": "🗄️", "postman": "📮", "github": "🐙"}
+// icons are the page tiles' icon names (SVGs in progress/web.html), by Item ID.
+var icons = map[string]string{"claude": "terminal", "claude_desktop": "monitor", "docker": "box", "dbeaver": "database", "postman": "send", "github": "branch"}
 
 func ArchiveName() string {
 	return fmt.Sprintf("imm_stack_devkit_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
@@ -128,7 +128,16 @@ func (p *Picker) remove() {
 		fmt.Println("  delete failed: " + err.Error())
 		return
 	}
-	progress.Tool(deleteID, "devtools", "🗑️", "Delete downloads", "Deleted", false, true)
+	p.Gone()
+}
+
+// Gone stops new installs and greys out the tiles once the downloads were removed (here or by
+// clean up).
+func (p *Picker) Gone() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.deleted = true
+	progress.Tool(deleteID, "devtools", "trash", "Delete downloads", "Deleted", false, true)
 	for _, it := range Items {
 		if !p.started[it.ID] {
 			progress.Tool("devkit_"+it.ID, "devtools", icons[it.ID], it.Name, "Download deleted", false, true)
@@ -147,13 +156,24 @@ func Offer() *Picker {
 			}
 		}()
 	}
-	progress.Tool(deleteID, "devtools", "🗑️", "Delete downloads", "Delete", false, false)
+	progress.Tool(deleteID, "devtools", "trash", "Delete downloads", "Delete", false, false)
 	go func() {
 		for range progress.Answers(deleteID) {
 			p.remove()
 		}
 	}()
 	return p
+}
+
+// Reset shows every app as installable again after a new download (the listeners from Offer stay).
+func (p *Picker) Reset() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.deleted, p.started = false, map[string]bool{}
+	for _, it := range Items {
+		progress.Tool("devkit_"+it.ID, "devtools", icons[it.ID], it.Name, "Install", false, false)
+	}
+	progress.Tool(deleteID, "devtools", "trash", "Delete downloads", "Delete", false, false)
 }
 
 // Wait returns once every started installer has finished.

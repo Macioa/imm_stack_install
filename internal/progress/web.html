@@ -21,9 +21,10 @@
   .download .fill { background:var(--dl); } .install .fill { background:var(--in); }
   .busy .fill { width:30% !important; animation:slide 1.2s ease-in-out infinite alternate; }
   @keyframes slide { from { margin-left:0 } to { margin-left:70% } }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
-  .tile { font:inherit; color:var(--fg); background:var(--card); border:1px solid transparent; border-radius:10px; padding:14px 8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
-  .tile:hover { border-color:var(--dl); } .tile .icon { font-size:30px; line-height:1; } .tile .status { color:var(--mut); font-size:12px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:6px; }
+  .tile { font:inherit; color:var(--fg); background:var(--card); border:1px solid transparent; border-radius:8px; padding:8px 10px; cursor:pointer; display:flex; align-items:center; gap:10px; text-align:left; }
+  .tile:hover { border-color:var(--dl); } .tile svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .tile span { display:block; } .tile .status { color:var(--mut); font-size:12px; }
   .tile.busy, .tile.fin { cursor:default; border-color:transparent; } .tile.busy .status { color:var(--dl); } .tile.fin .status { color:var(--in); }
   dialog { background:var(--card); color:var(--fg); border:0; border-radius:12px; padding:20px; width:min(480px,90vw); box-shadow:0 10px 40px #0008; }
   dialog input { width:100%; box-sizing:border-box; margin:12px 0; padding:8px; font:inherit; border-radius:6px; border:1px solid var(--track); background:var(--bg); color:var(--fg); }
@@ -31,7 +32,7 @@
   dialog .ok { background:var(--dl); color:#fff; }
   .row.failed .fill { background:#e5484d; width:100% !important; } .row.failed .label::after { content:" ✗" !important; color:#e5484d !important; }
   .fin .label::after { content:" ✓"; color:var(--in); }
-  #success { background:var(--card); border-radius:10px; padding:18px; border-left:4px solid var(--in); }
+  #success { margin-bottom:20px; background:var(--card); border-radius:10px; padding:18px; border-left:4px solid var(--in); }
   #success b { color:var(--in); }
 </style>
 </head>
@@ -41,11 +42,11 @@
     <img src="/logo.webp" alt="Immutable Stack logo">
     <div><h1 id="title">Immutable Stack</h1><div id="status">Starting…</div></div>
   </header>
+  <section id="success" hidden><b>✓ Immutable Stack installed.</b> Everything finished without errors. Start a project with <code>imm_stack_install -init my_app</code>. The optional tools below are also offered in the terminal; answer there to finish.</section>
   <section id="download" hidden><h2>Downloads</h2></section>
   <section id="install" hidden><h2>Installs</h2></section>
   <section id="optional" hidden><h2>Optional</h2><div class="tiles"></div></section>
   <section id="devtools" hidden><h2>Dev tools</h2><div class="tiles"></div></section>
-  <section id="success" hidden><b>✓ Immutable Stack installed.</b> Everything finished without errors. Start a project with <code>imm_stack_install -init my_app</code>. The optional tools below are also offered in the terminal; answer there to finish.</section>
   <dialog id="ask"><form method="dialog"><div id="askq"></div><input id="askv" autocomplete="off"><menu><button value="skip">Skip</button><button class="ok" value="ok">OK</button></menu></form></dialog>
 </main>
 <script>
@@ -56,7 +57,8 @@
   let complete = false;
   es.onmessage = e => {
     const s = JSON.parse(e.data);
-    if (s.kind === "complete") { complete = true; status.textContent = s.text; if (s.fin && !document.querySelector(".row.failed")) success(); return; }
+    if (s.kind === "complete") { complete = true; status.textContent = s.text; return; }
+    if (s.kind === "success") { if (!document.querySelector(".row.failed")) success(); return; }
     if (s.kind === "prompt") { prompt(s); return; }
     if (s.kind === "tool") { tool(s); return; }
     all[s.id] = s;
@@ -88,16 +90,29 @@
     if (!ask.open) ask.showModal();
   }
   ask.addEventListener("close", () => { if (askId && ask.returnValue !== "done") send(askId, ask.returnValue === "ok" ? document.getElementById("askv").value : ""); askId = null; });
+  // Tile icons: 24x24 stroke paths, drawn in the text colour
+  const icons = {
+    phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8z"/>',
+    eraser: '<path d="M7 21 3 17a2 2 0 0 1 0-3L13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-9 9z"/><path d="M7 21h14M9 11l5 5"/>',
+    terminal: '<path d="m4 17 6-5-6-5M12 19h8"/>',
+    monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+    branch: '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-10 7"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>',
+  };
   function tool(s) {
     let t = rows[s.id];
     if (!t) {
       const sec = document.getElementById(s.group); sec.hidden = false;
       t = document.createElement("button"); t.type = "button"; t.className = "tile";
-      t.innerHTML = '<span class="icon" aria-hidden="true"></span><span class="label"></span><span class="status"></span>';
+      t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"></svg><span><span class="label"></span><span class="status"></span></span>';
       t.onclick = () => { if (!t.classList.contains("busy") && !t.classList.contains("fin")) send(s.id, "go"); };
       sec.querySelector(".tiles").appendChild(t); rows[s.id] = t;
     }
-    t.querySelector(".icon").textContent = s.icon;
+    t.querySelector("svg").innerHTML = icons[s.icon] || "";
     t.querySelector(".label").textContent = s.label;
     t.querySelector(".status").textContent = s.text;
     t.classList.toggle("busy", s.done === 1 && !s.fin);
@@ -107,7 +122,7 @@
   // (once: bars that later tools add show again in the emptied lists)
   let succeeded = false;
   function success() {
-    if (succeeded || document.getElementById("title").textContent !== "Immutable Stack install") return;
+    if (succeeded) return;
     succeeded = true;
     ["download", "install"].forEach(id => { const sec = document.getElementById(id); sec.hidden = true; sec.querySelectorAll(".row").forEach(r => r.remove()); });
     Object.keys(all).forEach(id => { delete all[id]; delete rows[id]; });

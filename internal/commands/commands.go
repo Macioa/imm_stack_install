@@ -119,6 +119,7 @@ func runInstall(args []string) error {
 	if base == "" {
 		base = install.BaseURL()
 	}
+	progress.Success()
 	tools.Offer(strings.TrimRight(base, "/"))
 	progress.Complete(nil)
 	return nil
