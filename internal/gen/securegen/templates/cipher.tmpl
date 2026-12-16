@@ -1,0 +1,42 @@
+defmodule ${AppNameCamel}.Vault.Cipher do
+  @moduledoc """
+  AES-256-GCM for secret values at rest: a random 12 byte IV per value, stored as
+  version <> iv <> tag <> ciphertext. The key is VAULT_ENCRYPTION_KEY (32 bytes, url-safe base64).
+
+  ## Examples
+
+      alias ${AppNameCamel}.Vault.Cipher
+
+      "s3cret" |> Cipher.encrypt() |> Cipher.decrypt()
+      #=> {:ok, "s3cret"}
+  """
+  @aad "${AppNameSnake}_vault_v1"
+  @version <<1>>
+
+  @doc "Encrypts a string."
+  def encrypt(plaintext) when is_binary(plaintext) do
+    iv = :crypto.strong_rand_bytes(12)
+    {ciphertext, tag} = :crypto.crypto_one_time_aead(:aes_256_gcm, key(), iv, plaintext, @aad, true)
+    @version <> iv <> tag <> ciphertext
+  end
+
+  @doc "Decrypts what encrypt/1 wrote: {:ok, plaintext} or :error."
+  def decrypt(<<1, iv::binary-size(12), tag::binary-size(16), ciphertext::binary>>) do
+    case :crypto.crypto_one_time_aead(:aes_256_gcm, key(), iv, ciphertext, @aad, tag, false) do
+      :error -> :error
+      plaintext -> {:ok, plaintext}
+    end
+  end
+
+  def decrypt(_value), do: :error
+
+  defp key do
+    case Application.get_env(:${AppNameSnake}, ${AppNameCamel}.Vault, []) |> Keyword.get(:encryption_key) do
+      nil -> raise "Vault encryption key missing (VAULT_ENCRYPTION_KEY)"
+      encoded -> decode_key(Base.url_decode64!(encoded, padding: false))
+    end
+  end
+
+  defp decode_key(<<key::binary-size(32)>>), do: key
+  defp decode_key(_key), do: raise("Vault encryption key must be 32 bytes in url-safe base64")
+end

@@ -1,0 +1,30 @@
+/**
+ * Step-up before a reveal: confirm it is you again with a passkey (an Ithibati assertion that
+ * starts no new session) or your password. The grant lasts a few minutes, server-side only.
+ *
+ * @module requests/vault/step_up
+ * @example
+ * \`\`\`ts
+ * if (!(await stepUpStatus())) await stepUpWithPasskey();
+ * \`\`\`
+ */
+import { authenticate } from "ithibati";
+import { Request } from "../index";
+
+const post = (name: string, route: string, body?: object) =>
+  Request.API({ name, route, options: { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) } });
+
+const stepUpStatus = () =>
+  Request.API<{ stepped_up: boolean }>({ name: "vaultStepUpStatus", route: "vault/step_up" }).then(
+    ({ stepped_up }) => stepped_up,
+  );
+
+const stepUpWithPassword = (password: string) =>
+  post("vaultStepUpPassword", "vault/step_up/password", { password });
+
+const stepUpWithPasskey = () =>
+  post("vaultStepUpChallenge", "vault/step_up/challenge")
+    .then(authenticate)
+    .then((credential) => post("vaultStepUpPasskey", "vault/step_up/passkey", { credential }));
+
+export { stepUpStatus, stepUpWithPassword, stepUpWithPasskey };

@@ -1,0 +1,12 @@
+# ${AppData.AppNameSnake}_vault
+
+The vault origin made by \`immutable -secure_gen\`. Secret values are typed, shown and copied only
+inside this iframe (a closed shadow root on its own origin), so they never reach the host app's
+React state, Redux, cookies or storage.
+
+- Dev: \`node server.mjs\` serves http://localhost:4100 (VAULT_PORT), embeddable by the Vite UIs.
+- Prod: \`node server.mjs --build\` writes dist/ with the allowed origins filled in and a \`_headers\`
+  file with the CSP. Serve it from its own subdomain (e.g. https://vault.example.com) with
+  VAULT_ALLOWED_ORIGINS=https://app.example.com and VAULT_API_BASE=https://api.example.com/vault_api,
+  and set VAULT_ORIGIN, VAULT_TOKEN_SEED and VAULT_ENCRYPTION_KEY for the Phoenix release.
+- The UIs read VITE_VAULT_ORIGIN (default http://localhost:4100).

@@ -1,0 +1,251 @@
+/**
+ * The vault iframe: secrets live only here, inside a closed shadow root on the vault origin.
+ * The host page never sees a value: it sends theme, rules and single-use tokens by postMessage.
+ * Validation is purely declarative: primitives only, never eval or a function from the host; an
+ * invalid regex is ignored because the server checks the rules again. VAULT_READY is posted to each
+ * configured parent origin, so only the real parent's origin receives it.
+ *
+ * @module vault-widget
+ * @example
+ * \\\`\\\`\\\`html
+ * <vault-inner-widget id="widget"></vault-inner-widget>
+ * <script src="./vault-widget.js"></script>
+ * \\\`\\\`\\\`
+ */
+const allowedOrigins = (document.querySelector('meta[name="vault-allowed-origins"]')?.content || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const apiBase = (document.querySelector('meta[name="vault-api-base"]')?.content || "").replace(/\\/$/, "");
+let verifiedParentOrigin = null;
+
+class VaultInnerWidget extends HTMLElement {
+  #shadow;
+  #secretValue = "";
+  #rules = null;
+
+  constructor() {
+    super();
+    this.#shadow = this.attachShadow({ mode: "closed" });
+    this.#shadow.innerHTML = \`
+      <style>
+        :host {
+          display: block;
+          font-family: var(--v-font-family, system-ui, sans-serif);
+          font-size: var(--v-font-size, 14px);
+          color: var(--v-color, #111827);
+        }
+        .row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          background: var(--v-bg, #ffffff);
+          border: var(--v-border, 1px solid #d1d5db);
+          border-radius: var(--v-radius, 6px);
+          padding: var(--v-padding, 8px 12px);
+          box-sizing: border-box;
+          min-height: 38px;
+        }
+        .row:focus-within {
+          border-color: var(--v-focus-border, #2563eb);
+          box-shadow: var(--v-focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.2));
+        }
+        .row.invalid { border-color: var(--v-error-color, #dc2626); }
+        .value-box, input {
+          flex: 1;
+          border: none;
+          outline: none;
+          background: transparent;
+          color: inherit;
+          font-family: var(--v-mono-font, ui-monospace, monospace);
+          font-size: inherit;
+          width: 100%;
+          overflow-wrap: anywhere;
+        }
+        button {
+          cursor: pointer;
+          background: var(--v-btn-bg, #f3f4f6);
+          color: var(--v-btn-color, #111827);
+          border: var(--v-btn-border, 1px solid #d1d5db);
+          border-radius: var(--v-btn-radius, 4px);
+          padding: 4px 10px;
+          font-size: 12px;
+        }
+        .error-msg {
+          color: var(--v-error-color, #dc2626);
+          font-size: 12px;
+          margin-top: 4px;
+          display: none;
+        }
+        .error-msg.visible { display: block; }
+      </style>
+      <div class="row" id="container"></div>
+      <div class="error-msg" id="error-box"></div>
+    \`;
+  }
+
+  applyTheme(theme = {}) {
+    Object.entries(theme)
+      .filter(([k]) => k.startsWith("--v-"))
+      .forEach(([k, v]) => this.style.setProperty(k, String(v)));
+    this.#notifyResize();
+  }
+
+  async executeReveal(token) {
+    const container = this.#shadow.getElementById("container");
+    container.textContent = "Loading...";
+    this.#notifyResize();
+
+    try {
+      const { secret } = await fetch(\`\${apiBase}/reveal\`, {
+          method: "POST",
+          headers: { Authorization: \`Bearer \${token}\` },
+          credentials: "omit",
+          cache: "no-store",
+        }).then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status))))),
+        span = document.createElement("span"),
+        copyBtn = document.createElement("button");
+      this.#secretValue = secret;
+      span.className = "value-box";
+      span.textContent = secret;
+      copyBtn.type = "button";
+      copyBtn.textContent = "Copy";
+      copyBtn.onclick = async () => {
+        await navigator.clipboard.writeText(this.#secretValue);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
+      };
+      container.replaceChildren(span, copyBtn);
+    } catch {
+      container.textContent = "Unable to load secret.";
+    }
+    this.#notifyResize();
+  }
+
+  setupWriteMode(placeholder = "Enter secret...", rules = null) {
+    this.#rules = this.#sanitizeRules(rules);
+    const container = this.#shadow.getElementById("container"),
+      input = document.createElement("input"),
+      toggleBtn = document.createElement("button");
+
+    input.type = "password";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = String(placeholder);
+    input.id = "secret-input";
+    if (this.#rules?.maxLength) input.maxLength = this.#rules.maxLength;
+    input.addEventListener("input", () => {
+      const result = this.validate();
+      this.#postToParent({ type: "VALIDATION_CHANGE", valid: result.valid, error: result.error });
+    });
+
+    toggleBtn.type = "button";
+    toggleBtn.textContent = "Show";
+    toggleBtn.onclick = () => {
+      const hide = input.type === "password";
+      input.type = hide ? "text" : "password";
+      toggleBtn.textContent = hide ? "Hide" : "Show";
+    };
+
+    container.replaceChildren(input, toggleBtn);
+    this.#notifyResize();
+  }
+
+  #sanitizeRules(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const clean = {
+      required: Boolean(raw.required),
+      minLength: Number.isInteger(raw.minLength) && raw.minLength > 0 ? raw.minLength : null,
+      maxLength: Number.isInteger(raw.maxLength) && raw.maxLength > 0 ? raw.maxLength : null,
+      regex: null,
+      errorMessage: typeof raw.errorMessage === "string" ? raw.errorMessage.slice(0, 120) : "Invalid format",
+    };
+    if (typeof raw.pattern === "string" && raw.pattern.length <= 256) {
+      const flags = typeof raw.patternFlags === "string" ? raw.patternFlags.replace(/[^imsu]/g, "") : "";
+      try {
+        clean.regex = new RegExp(raw.pattern, flags);
+      } catch {
+        clean.regex = null;
+      }
+    }
+    return clean;
+  }
+
+  validate() {
+    const input = this.#shadow.getElementById("secret-input"),
+      val = input ? input.value : "",
+      r = this.#rules,
+      checks = r
+        ? [
+            [r.required && val.length === 0, r.errorMessage || "This field is required"],
+            [r.minLength && val.length < r.minLength, \`Minimum \${r.minLength} characters\`],
+            [r.maxLength && val.length > r.maxLength, \`Maximum \${r.maxLength} characters\`],
+            [r.regex && val.length > 0 && !r.regex.test(val), r.errorMessage],
+          ]
+        : [],
+      error = checks.find(([failed]) => failed)?.[1] || "",
+      row = this.#shadow.getElementById("container"),
+      errBox = this.#shadow.getElementById("error-box");
+
+    row.classList.toggle("invalid", Boolean(error));
+    errBox.textContent = error;
+    errBox.classList.toggle("visible", Boolean(error));
+    this.#notifyResize();
+    return { valid: !error, error };
+  }
+
+  async submitWrite(token) {
+    const check = this.validate(),
+      input = this.#shadow.getElementById("secret-input");
+    if (!check.valid)
+      return this.#postToParent({ type: "WRITE_ERROR", reason: "validation_failed", error: check.error });
+
+    try {
+      const { ok, body } = await fetch(\`\${apiBase}/write\`, {
+        method: "POST",
+        headers: { Authorization: \`Bearer \${token}\`, "Content-Type": "application/json" },
+        credentials: "omit",
+        cache: "no-store",
+        body: JSON.stringify({ value: input?.value || "" }),
+      }).then(async (res) => ({ ok: res.ok, body: await res.json().catch(() => ({})) }));
+      if (!ok) return this.#postToParent({ type: "WRITE_ERROR", reason: "api_error", error: body.error || "" });
+      input.value = "";
+      this.#postToParent({ type: "WRITE_SUCCESS" });
+    } catch {
+      this.#postToParent({ type: "WRITE_ERROR", reason: "api_error" });
+    }
+  }
+
+  #postToParent(payload) {
+    if (verifiedParentOrigin) window.parent.postMessage(payload, verifiedParentOrigin);
+  }
+
+  #notifyResize() {
+    requestAnimationFrame(() =>
+      this.#postToParent({ type: "RESIZE", height: document.documentElement.scrollHeight }),
+    );
+  }
+}
+
+customElements.define("vault-inner-widget", VaultInnerWidget);
+const widget = document.getElementById("widget");
+
+window.addEventListener("message", async (event) => {
+  if (event.source !== window.parent || !allowedOrigins.includes(event.origin)) return;
+  verifiedParentOrigin = event.origin;
+
+  const { type, token, theme, placeholder, rules } = event.data || {};
+  switch (type) {
+    case "INIT_THEME":
+      return widget.applyTheme(theme);
+    case "REVEAL_SECRET":
+      return token && (await widget.executeReveal(token));
+    case "SETUP_WRITE":
+      return widget.setupWriteMode(placeholder, rules);
+    case "COMMIT_WRITE":
+      return token && (await widget.submitWrite(token));
+  }
+});
+
+allowedOrigins.forEach((origin) => window.parent.postMessage({ type: "VAULT_READY" }, origin));

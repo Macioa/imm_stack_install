@@ -94,6 +94,8 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-add_payments` | `internal/cmd/addpayments` | ported (runs offline; not compared byte for byte) |
 | `-release` | `internal/cmd/release` | ported (unit tested; not compared byte for byte) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported (installs online until the mobile bundle exists; not compared) |
+| `-secure_genfile` | `internal/cmd/securegenfile` | ported (template matches TS byte for byte) |
+| `-secure_gen` | `internal/cmd/securegen`, `internal/gen/securegen` | ported (2 kinds plus a rerun: all files match TS, vault keys, migration timestamps and history logs aside) |
 
 ## Intentional differences from the TS tool
 

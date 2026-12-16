@@ -1,0 +1,23 @@
+defmodule ${webModule(generator)}.VaultIoController${generator.name.singleUpperCamel}Test do
+  use ${webModule(generator)}.ConnCase, async: true
+
+  alias ${contextModule(generator)}, as: Vault
+  alias ${AppNameCamel}.Vault.Tokens
+
+  setup %{conn: conn} do
+    {:ok, record} = Vault.create_for_user("u1")
+    %{conn: put_req_header(conn, "content-type", "application/json"), record: record}
+  end
+
+  defp bearer(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
+
+  test "refuses without a vault token", %{conn: conn} do
+    assert conn |> post("/vault_api/reveal") |> json_response(401)
+  end
+${sampleTest}
+${patternedTest}
+  test "a reveal token cannot write", %{conn: conn, record: record} do
+    token = Tokens.mint("u1", Vault.kind(), record.id, "${field}", "reveal")
+    assert conn |> bearer(token) |> post("/vault_api/write", Jason.encode!(%{value: "x"})) |> json_response(401)
+  end
+end

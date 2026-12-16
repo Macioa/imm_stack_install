@@ -1,0 +1,10 @@
+  pipeline :vault_api do
+    plug(:accepts, ["json"])
+  end
+
+  scope "/vault_api", ${webModule(generator)} do
+    pipe_through(:vault_api)
+    post("/reveal", VaultIoController, :reveal)
+    post("/write", VaultIoController, :write)
+  end
+

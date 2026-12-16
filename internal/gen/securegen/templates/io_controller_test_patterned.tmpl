@@ -1,0 +1,5 @@
+
+  test "the server checks the genfile rules again", %{conn: conn, record: record} do
+    token = Tokens.mint("u1", Vault.kind(), record.id, "${patterned}", "write")
+    assert %{"error" => _} = conn |> bearer(token) |> post("/vault_api/write", Jason.encode!(%{value: "!"})) |> json_response(422)
+  end

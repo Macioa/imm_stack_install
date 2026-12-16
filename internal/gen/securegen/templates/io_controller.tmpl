@@ -1,0 +1,90 @@
+defmodule ${webModule(generator)}.VaultIoController do
+  @moduledoc """
+  The vault iframe's only API: reveal or write one secret field with a single-use vault token
+  (Authorization: Bearer <vault token>). Reachable cross-origin from the vault origin only (CORSPlug).
+
+  Guard.check logs a rate-limited user itself; other refusals are logged without a user, since
+  there is no trusted user to name. A validation error answers only the first message, built from
+  the genfile's rules, never from the value.
+
+  ## Examples
+
+      POST /vault_api/reveal   # Authorization: Bearer <reveal token>  => %{"secret" => value}
+      POST /vault_api/write    # Authorization: Bearer <write token>, %{"value" => value}  => %{"status" => "saved"}
+  """
+  use ${webModule(generator)}, :controller
+
+  alias ${AppNameCamel}.Vault.{Guard, Registry, Tokens}
+
+  def reveal(conn, _params) do
+    with {:ok, claims} <- spend(conn, "reveal"),
+         %{"sub" => uid, "record_id" => rid, "field" => field} = claims,
+         :ok <- Guard.check(uid, "reveal"),
+         {:ok, vault} <- context(claims),
+         {:ok, secret} <- vault.get_field(uid, rid, field) do
+      audit(:reveal, claims)
+      conn |> no_store() |> json(%{secret: secret})
+    else
+      reason -> denied(conn, :reveal, reason)
+    end
+  end
+
+  def write(conn, %{"value" => value}) when is_binary(value) and byte_size(value) > 0 do
+    with {:ok, claims} <- spend(conn, "write"),
+         %{"sub" => uid, "record_id" => rid, "field" => field} = claims,
+         :ok <- Guard.check(uid, "write"),
+         {:ok, vault} <- context(claims) do
+      case vault.put_field(uid, rid, field, value) do
+        :ok ->
+          audit(:write, claims)
+          conn |> no_store() |> json(%{status: "saved"})
+        {:error, %Ecto.Changeset{} = changeset} -> invalid(conn, changeset)
+        _ -> unauthorized(conn)
+      end
+    else
+      reason -> denied(conn, :write, reason)
+    end
+  end
+
+  def write(conn, _params), do: conn |> put_status(:bad_request) |> json(%{error: "Bad request"})
+
+  defp spend(conn, action) do
+    case get_req_header(conn, "authorization") do
+      ["Bearer " <> token] -> Tokens.verify_and_consume(token, action)
+      _ -> {:error, :unauthorized}
+    end
+  end
+
+  defp context(%{"kind" => kind}) do
+    case Registry.context(kind) do
+      nil -> {:error, :unknown_kind}
+      vault -> {:ok, vault}
+    end
+  end
+
+  defp no_store(conn), do: put_resp_header(conn, "cache-control", "no-store")
+
+  defp audit(event, %{"sub" => uid, "kind" => kind, "record_id" => rid, "field" => field}) do
+    Guard.audit(event, user: uid, kind: kind, id: rid, field: field, result: :ok)
+  end
+
+  defp denied(conn, _event, {:error, :rate_limited}),
+    do: conn |> put_status(:too_many_requests) |> json(%{error: "rate_limited"})
+
+  defp denied(conn, event, _reason) do
+    Guard.audit(event, result: :refused)
+    unauthorized(conn)
+  end
+
+  defp unauthorized(conn), do: conn |> put_status(:unauthorized) |> json(%{error: "Unauthorized"})
+
+  defp invalid(conn, changeset) do
+    error =
+      changeset
+      |> Ecto.Changeset.traverse_errors(fn {msg, _opts} -> msg end)
+      |> Enum.map(fn {field, [msg | _]} -> "#{field} #{msg}" end)
+      |> List.first()
+
+    conn |> put_status(:unprocessable_entity) |> json(%{error: error})
+  end
+end

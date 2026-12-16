@@ -1,0 +1,114 @@
+defmodule ${AppNameCamel}.Vault.TokenStore do
+  @moduledoc """
+  The vault's short-lived state, one copy per cluster (a :global name): single-use token ids,
+  per-user rate counters and step-up grants. Every node runs a Keeper that starts it again on
+  another node if its node goes; failover drops this state, which only fails closed.
+
+  ## Examples
+
+      alias ${AppNameCamel}.Vault.TokenStore
+
+      TokenStore.put_single_use(jti, 30)
+      TokenStore.consume_single_use(jti)
+      TokenStore.stash({:step_up_challenge, user_id}, challenge, 120)
+      TokenStore.take({:step_up_challenge, user_id})
+  """
+  use GenServer
+
+  @sweep_ms 60_000
+
+  @doc "Records a token id that may be used once before it expires."
+  def put_single_use(jti, ttl_seconds \\\\ 30), do: call({:put, {:jti, jti}, true, ttl_seconds})
+
+  @doc "Consumes a token id: :ok the first time before it expires, an error after."
+  def consume_single_use(jti) do
+    case call({:take, {:jti, jti}}) do
+      {:ok, true} -> :ok
+      _ -> {:error, :already_used_or_expired}
+    end
+  end
+
+  @doc "Counts one hit for key in a window of window_seconds; returns the count so far."
+  def hit(key, window_seconds), do: call({:hit, key, window_seconds})
+
+  @doc "Grants key until ttl_seconds from now (a step-up)."
+  def grant(key, ttl_seconds), do: call({:put, {:grant, key}, true, ttl_seconds})
+
+  @doc "Whether key holds a live grant."
+  def granted?(key), do: call({:live?, {:grant, key}})
+
+  @doc "Keeps value under key for ttl_seconds, replacing any earlier one."
+  def stash(key, value, ttl_seconds), do: call({:put, {:stash, key}, value, ttl_seconds})
+
+  @doc "Takes the value under key once: {:ok, value} while it is live, :error after."
+  def take(key), do: call({:take, {:stash, key}})
+
+  defp call(msg), do: GenServer.call({:global, __MODULE__}, msg)
+
+  @impl true
+  def init(_) do
+    Process.send_after(self(), :sweep, @sweep_ms)
+    {:ok, %{}}
+  end
+
+  @impl true
+  def handle_call({:put, key, value, ttl}, _from, state),
+    do: {:reply, :ok, Map.put(state, key, {value, now() + ttl})}
+
+  def handle_call({:take, key}, _from, state) do
+    {entry, rest} = Map.pop(state, key)
+    {:reply, live(entry, &{:ok, &1}, :error), rest}
+  end
+
+  def handle_call({:live?, key}, _from, state), do: {:reply, live(state[key], fn _ -> true end, false), state}
+
+  def handle_call({:hit, key, window}, _from, state) do
+    bucket = {:hit, key, div(now(), window)}
+    {count, exp} = Map.get(state, bucket, {0, now() + window})
+    {:reply, count + 1, Map.put(state, bucket, {count + 1, exp})}
+  end
+
+  @impl true
+  def handle_info(:sweep, state) do
+    Process.send_after(self(), :sweep, @sweep_ms)
+    {:noreply, Map.reject(state, fn {_key, {_value, exp}} -> exp <= now() end)}
+  end
+
+  defp live({value, exp}, yes, no), do: if(exp > now(), do: yes.(value), else: no)
+  defp live(nil, _yes, no), do: no
+
+  defp now, do: System.system_time(:second)
+
+  defmodule Keeper do
+    @moduledoc """
+    Runs on every node: starts the cluster's TokenStore, or watches the one running.
+
+    ## Examples
+
+        # In the core app's application.ex children:
+        ${AppNameCamel}.Vault.TokenStore.Keeper
+    """
+    use GenServer
+
+    def start_link(_opts), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
+
+    @impl true
+    def init(_), do: {:ok, ensure()}
+
+    @impl true
+    def handle_info({:DOWN, _ref, :process, _pid, _reason}, _state), do: {:noreply, ensure()}
+
+    defp ensure do
+      store = ${AppNameCamel}.Vault.TokenStore
+
+      pid =
+        case GenServer.start(store, [], name: {:global, store}) do
+          {:ok, pid} -> pid
+          {:error, {:already_started, pid}} -> pid
+        end
+
+      Process.monitor(pid)
+      pid
+    end
+  end
+end

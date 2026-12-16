@@ -1,0 +1,18 @@
+defmodule ${contextModule(generator)}Test do
+  use ${AppData.AppNameCamel}.DataCase, async: true
+  alias ${contextModule(generator)}, as: Vault
+${sampleAlias}
+  test "records belong to their user and lists never hold values" do
+    {:ok, record} = Vault.create_for_user("u1")
+    assert [%{id: id, set: set}] = Vault.list_for_user("u1")
+    assert id == record.id
+    refute Map.get(set, :${field})
+    assert [] = Vault.list_for_user("u2")
+    assert {:error, :not_found} = Vault.authorize("u2", record.id)
+  end
+${sampleTest}
+  test "unknown fields are refused" do
+    {:ok, record} = Vault.create_for_user("u1")
+    assert {:error, :invalid_field} = Vault.put_field("u1", record.id, "nope", "x")
+  end
+end

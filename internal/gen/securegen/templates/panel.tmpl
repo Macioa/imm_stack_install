@@ -1,0 +1,128 @@
+/**
+ * ${component}: the signed-in user's ${name.pluralSnake}. Every field is written and revealed only
+ * inside the vault iframe; this component keeps ids and set-flags, never a value.
+ *
+ * VALIDATION holds the genfile's declarative rules: the vault checks them as you type and the
+ * server checks them again. A reveal needs a recent step-up; if it lapsed, the row asks again
+ * instead of failing. A reload starts when the signed-in user changes (sign in, sign out or a
+ * different user), and a response from a superseded load (an earlier user, or before sign-in) is
+ * dropped, so no user sees another user's records.
+ *
+ * @module components/vault/${component}
+ * @example
+ * \`\`\`tsx
+ * <${component} />
+ * \`\`\`
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSelector } from "react-redux";
+import { selectUserdata } from "@state/User";
+import { VaultField } from "./VaultField";
+import type { VaultFieldHandle } from "./VaultField";
+import type { VaultRules } from "./secure-vault-field";
+import { StepUp } from "./StepUp";
+import { stepUpStatus } from "@requests/vault/step_up";
+import {
+  list${pluralUpperCamel}Vault,
+  create${singleUpperCamel}Vault,
+  delete${singleUpperCamel}Vault,
+  mint${singleUpperCamel}VaultToken,
+  ${singleLowerCamel}VaultFields,
+} from "@requests/vault/${singleSnake}";
+import type { ${singleUpperCamel}VaultField, ${singleUpperCamel}VaultRecord } from "@requests/vault/${singleSnake}";
+
+const VALIDATION: Partial<Record<${singleUpperCamel}VaultField, VaultRules>> = ${JSON.stringify(validation, null, 2)};
+
+const label = (field: string) => field.replace(/_/g, " ");
+
+function FieldRow({ id, field, isSet, onSaved }: { id: string; field: ${singleUpperCamel}VaultField; isSet: boolean; onSaved: () => void }) {
+  const [mode, setMode] = useState<"idle" | "step_up" | "reveal" | "write">("idle"),
+    [error, setError] = useState(""),
+    ref = useRef<VaultFieldHandle>(null),
+    tokenProvider = useCallback(
+      (action: "reveal" | "write") =>
+        mint${singleUpperCamel}VaultToken(id, field, action).catch((e) => {
+          if (e.message === "step_up_required") setMode("step_up");
+          throw e;
+        }),
+      [id, field],
+    ),
+    reveal = () =>
+      stepUpStatus()
+        .then((ok) => setMode(ok ? "reveal" : "step_up"))
+        .catch((e) => setError(e.message)),
+    saved = useCallback(() => {
+      setMode("idle");
+      setError("");
+      onSaved();
+    }, [onSaved]),
+    failed = useCallback((d: { reason?: string; error?: string }) => setError(d.error || d.reason || "Not saved"), []);
+
+  return (
+    <div className="vault-row">
+      <strong className="vault-label">{label(field)}</strong>
+      {mode === "idle" && <span className="vault-state">{isSet ? "••••••••" : "not set"}</span>}
+      {mode === "step_up" && <StepUp onDone={() => setMode("reveal")} onCancel={() => setMode("idle")} />}
+      {(mode === "reveal" || mode === "write") && (
+        <VaultField
+          ref={ref}
+          mode={mode}
+          label={label(field)}
+          placeholder={\`Enter \${label(field)}\`}
+          validation={VALIDATION[field] || null}
+          tokenProvider={tokenProvider}
+          onSaved={saved}
+          onError={failed}
+        />
+      )}
+      <span className="vault-actions">
+        {mode === "idle" && isSet && <button type="button" onClick={reveal}>Reveal</button>}
+        {mode === "idle" && <button type="button" onClick={() => setMode("write")}>{isSet ? "Replace" : "Set"}</button>}
+        {mode === "write" && <button type="button" onClick={() => ref.current?.submit()}>Save</button>}
+        {(mode === "reveal" || mode === "write") && <button type="button" onClick={() => setMode("idle")}>{mode === "reveal" ? "Hide" : "Cancel"}</button>}
+      </span>
+      {error && <span className="vault-error" role="alert">{error}</span>}
+    </div>
+  );
+}
+
+function ${component}() {
+  const [records, setRecords] = useState<${singleUpperCamel}VaultRecord[]>([]),
+    [error, setError] = useState(""),
+    showError = (e: Error) => setError(e.message),
+    latestLoad = useRef(0),
+    load = useCallback(() => {
+      const loadId = ++latestLoad.current,
+        isLatest = () => loadId === latestLoad.current;
+      return list${pluralUpperCamel}Vault()
+        .then(({ data }) => isLatest() && setRecords(data))
+        .catch((e) => isLatest() && showError(e));
+    }, []),
+    create = () => create${singleUpperCamel}Vault().then(load).catch(showError),
+    remove = (id: string) => delete${singleUpperCamel}Vault(id).then(load).catch(showError),
+    userId = useSelector(selectUserdata)?.id ?? null;
+
+  useEffect(() => {
+    setRecords([]);
+    setError("");
+    load();
+  }, [load, userId]);
+
+  return (
+    <section className="panel vault-panel">
+      <h2 className="panel-title">${pluralUpperCamel}</h2>
+      {error && <p className="vault-error" role="alert">{error}</p>}
+      {records.map((record) => (
+        <div className="vault-record" key={record.id}>
+          {${singleLowerCamel}VaultFields.map((field) => (
+            <FieldRow key={field} id={record.id} field={field} isSet={record.set[field]} onSaved={load} />
+          ))}
+          <button type="button" className="vault-delete" onClick={() => remove(record.id)}>Delete</button>
+        </div>
+      ))}
+      <button type="button" onClick={create}>New ${name.singleSnake.replace(/_/g, " ")}</button>
+    </section>
+  );
+}
+
+export { ${component} };

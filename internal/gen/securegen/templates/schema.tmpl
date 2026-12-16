@@ -1,0 +1,19 @@
+defmodule ${schemaModule(generator)} do
+  @moduledoc """
+  Secret ${generate.databaseTable}: every field is encrypted at rest and redacted from inspect.
+
+  ## Examples
+
+      # Written and read by the kind's vault context; never through a form
+      %${schemaModule(generator)}{user_id: user_id} |> Repo.insert()
+  """
+  use Ecto.Schema
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  schema "${generate.databaseTable}" do
+    field :user_id, :string
+${fieldLines}
+
+    timestamps(type: :utc_datetime)
+  end
+end
