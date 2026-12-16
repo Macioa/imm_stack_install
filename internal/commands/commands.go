@@ -22,6 +22,8 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmd/gentemplate"
 	"github.com/Macioa/imm_stack_install/internal/cmd/links"
 	"github.com/Macioa/imm_stack_install/internal/cmd/release"
+	"github.com/Macioa/imm_stack_install/internal/cmd/securegen"
+	"github.com/Macioa/imm_stack_install/internal/cmd/securegenfile"
 	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
 	"github.com/Macioa/imm_stack_install/internal/devkit"
 	"github.com/Macioa/imm_stack_install/internal/home"
@@ -50,6 +52,8 @@ func init() {
 	Register("-init", "-init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
 	Register("-genfile", "-genfile <name>   Create or update a generator file", genfile.Run)
 	Register("-gentemplate", "-gentemplate <name> <filepath>   Create a string literal template from existing code", gentemplate.Run)
+	Register("-secure_genfile", securegenfile.UsageLine, securegenfile.Run)
+	Register("-secure_gen", securegen.UsageLine, securegen.Run)
 	Register("-gen", "-gen <genfile path> [-quick]   Run generator with generator file", gen.Run)
 	Register("-gen_channel", "-gen_channel <name> [-quick]   Create a channel", genchannel.Run)
 	Register("-add_api", "-add_api <api_name> [port] [-quick]   Add a Phoenix web API app", addapi.Run)

@@ -1,0 +1,15 @@
+defmodule ${migrationModule} do
+  use Ecto.Migration
+
+  def change do
+    create table(:${generate.databaseTable}, primary_key: false) do
+      add :id, :binary_id, primary_key: true
+      add :user_id, :string, null: false
+${addLines}
+
+      timestamps(type: :utc_datetime)
+    end
+
+    create index(:${generate.databaseTable}, [:user_id])
+  end
+end

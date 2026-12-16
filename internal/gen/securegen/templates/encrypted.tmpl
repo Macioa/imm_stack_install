@@ -1,0 +1,24 @@
+defmodule ${AppNameCamel}.Vault.Encrypted do
+  @moduledoc """
+  An Ecto string that is stored encrypted (Vault.Cipher) and loaded decrypted.
+
+  ## Examples
+
+      # In a schema:
+      field :token, ${AppNameCamel}.Vault.Encrypted, redact: true
+  """
+  use Ecto.Type
+  alias ${AppNameCamel}.Vault.Cipher
+
+  def type, do: :binary
+
+  def cast(value) when is_binary(value), do: {:ok, value}
+  def cast(_value), do: :error
+
+  def dump(nil), do: {:ok, nil}
+  def dump(value) when is_binary(value), do: {:ok, Cipher.encrypt(value)}
+  def dump(_value), do: :error
+
+  def load(nil), do: {:ok, nil}
+  def load(value) when is_binary(value), do: Cipher.decrypt(value)
+end

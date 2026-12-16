@@ -1,0 +1,152 @@
+/**
+ * <secure-vault-field>: hosts the vault iframe in a closed shadow root. It forwards the --v-* theme,
+ * declarative rules and single-use vault tokens, and re-emits validation and write events. It never
+ * holds a secret: values exist only inside the iframe, on the vault origin.
+ *
+ * Security: validationRules are copied as plain JSON, never functions, because they cross
+ * postMessage and are compiled inside the vault. tokenProvider mints each single-use vault token
+ * with the host app's own session, so the vault never sees that session. Every field has its own
+ * iframe, so a message is handled only when it comes from the vault origin and from this field's
+ * own iframe window.
+ *
+ * @module components/vault/secure-vault-field
+ * @example
+ * \`\`\`ts
+ * import "@components/vault/secure-vault-field";
+ * el.tokenProvider = (action) => mintVaultToken(id, field, action);
+ * \`\`\`
+ */
+type VaultAction = "reveal" | "write";
+type TokenProvider = (action: VaultAction) => Promise<string | null>;
+type VaultRules = {
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  patternFlags?: string;
+  errorMessage?: string;
+};
+
+const THEME_KEYS = [
+  "--v-font-family", "--v-mono-font", "--v-font-size", "--v-color",
+  "--v-bg", "--v-border", "--v-radius", "--v-padding",
+  "--v-focus-border", "--v-focus-ring", "--v-error-color",
+  "--v-btn-bg", "--v-btn-color", "--v-btn-border", "--v-btn-radius",
+];
+
+class SecureVaultField extends HTMLElement {
+  #shadow: ShadowRoot;
+  #iframe: HTMLIFrameElement | null = null;
+  #abort: AbortController | null = null;
+  #vaultOrigin = "";
+  #isValid = true;
+  #validationRules: VaultRules | null = null;
+  #tokenProvider: TokenProvider | null = null;
+
+  constructor() {
+    super();
+    this.#shadow = this.attachShadow({ mode: "closed" });
+  }
+
+  set validationRules(rules: VaultRules | null) {
+    this.#validationRules = rules ? JSON.parse(JSON.stringify(rules)) : null;
+  }
+
+  set tokenProvider(provider: TokenProvider | null) {
+    this.#tokenProvider = provider;
+  }
+
+  get isValid() {
+    return this.#isValid;
+  }
+
+  connectedCallback() {
+    const cfg = (window as any).__VAULT_CONFIG__ || {},
+      iframe = document.createElement("iframe");
+    this.#vaultOrigin = new URL(this.getAttribute("vault-origin") || cfg.vaultOrigin).origin;
+    this.#abort = new AbortController();
+    iframe.src = \`\${this.#vaultOrigin}/index.html\`;
+    iframe.title = this.getAttribute("label") || "Secure field";
+    iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    iframe.setAttribute("allow", \`clipboard-write \${this.#vaultOrigin}\`);
+    iframe.setAttribute("referrerpolicy", "no-referrer");
+    iframe.style.cssText = "border: none; width: 100%; height: 42px; display: block; color-scheme: normal;";
+    this.#iframe = iframe;
+    window.addEventListener("message", (e) => this.#handleMessage(e), { signal: this.#abort.signal });
+    this.#shadow.appendChild(iframe);
+  }
+
+  disconnectedCallback() {
+    this.#abort?.abort();
+    this.#shadow.replaceChildren();
+    this.#iframe = null;
+  }
+
+  async submit() {
+    if (!this.#isValid)
+      return this.#emit("write_error", { reason: "validation_failed" });
+    const token = await this.#mintToken("write");
+    if (!token) return this.#emit("write_error", { reason: "unauthorized" });
+    this.#post({ type: "COMMIT_WRITE", token });
+  }
+
+  #post(message: object) {
+    this.#iframe?.contentWindow?.postMessage(message, this.#vaultOrigin);
+  }
+
+  #emit(type: string, detail?: object) {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+
+  async #handleMessage(event: MessageEvent) {
+    if (event.origin !== this.#vaultOrigin || event.source !== this.#iframe?.contentWindow) return;
+    const { type, height, valid, error, reason } = event.data || {};
+
+    switch (type) {
+      case "VAULT_READY":
+        return this.#start();
+      case "RESIZE":
+        if (typeof height === "number" && this.#iframe) this.#iframe.style.height = \`\${Math.min(height, 400)}px\`;
+        return;
+      case "VALIDATION_CHANGE":
+        this.#isValid = Boolean(valid);
+        return this.#emit("validation_change", { valid: this.#isValid, error });
+      case "WRITE_SUCCESS":
+        return this.#emit("write_success");
+      case "WRITE_ERROR":
+        return this.#emit("write_error", { reason, error });
+    }
+  }
+
+  async #start() {
+    const mode = this.getAttribute("mode") || "reveal";
+    this.#post({ type: "INIT_THEME", theme: this.#extractThemeVars() });
+    if (mode === "write")
+      return this.#post({ type: "SETUP_WRITE", placeholder: this.getAttribute("placeholder") || "", rules: this.#validationRules });
+    return this.#reveal();
+  }
+
+  async #reveal() {
+    const token = await this.#mintToken("reveal");
+    if (token) this.#post({ type: "REVEAL_SECRET", token });
+  }
+
+  async #mintToken(action: VaultAction) {
+    try {
+      return (await this.#tokenProvider?.(action)) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  #extractThemeVars() {
+    const styles = getComputedStyle(this);
+    return Object.fromEntries(
+      THEME_KEYS.map((k) => [k, styles.getPropertyValue(k).trim()]).filter(([, v]) => v),
+    );
+  }
+}
+
+if (!customElements.get("secure-vault-field")) customElements.define("secure-vault-field", SecureVaultField);
+
+export type { VaultAction, TokenProvider, VaultRules };

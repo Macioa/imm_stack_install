@@ -1,0 +1,9 @@
+
+  test "a value is stored encrypted and read back for its owner only" do
+    {:ok, record} = Vault.create_for_user("u1")
+    assert :ok = Vault.put_field("u1", record.id, "${field}", "${sample}")
+    assert {:ok, "${sample}"} = Vault.get_field("u1", record.id, "${field}")
+    assert {:error, :not_found} = Vault.get_field("u2", record.id, "${field}")
+    %{rows: [[raw]]} = Repo.query!("SELECT ${field} FROM ${generator.generate.databaseTable}")
+    refute raw == "${sample}"
+  end

@@ -1,0 +1,65 @@
+/**
+ * StepUp: asks the signed-in user to confirm it is them before a secret is revealed, with a
+ * passkey or their password. The password is sent once and cleared; it is never the secret.
+ *
+ * @module components/vault/StepUp
+ * @example
+ * \`\`\`tsx
+ * <StepUp onDone={() => setMode("reveal")} onCancel={() => setMode("idle")} />
+ * \`\`\`
+ */
+import { useState } from "react";
+import { stepUpWithPasskey, stepUpWithPassword } from "@requests/vault/step_up";
+
+function StepUp({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const [password, setPassword] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    run = (attempt: () => Promise<unknown>) => {
+      setBusy(true);
+      setError("");
+      return attempt()
+        .then(onDone)
+        .catch((e) => setError(e.message === "step_up_failed" ? "That did not match" : e.message))
+        .finally(() => {
+          setPassword("");
+          setBusy(false);
+        });
+    };
+
+  return (
+    <form
+      className="vault-step-up"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => stepUpWithPassword(password));
+      }}
+    >
+      <span className="vault-step-up-title">Confirm it is you to reveal</span>
+      <button type="button" disabled={busy} onClick={() => run(stepUpWithPasskey)}>
+        Use passkey
+      </button>
+      <input
+        type="password"
+        autoComplete="current-password"
+        aria-label="Password"
+        placeholder="or password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      <button type="submit" disabled={busy || !password}>
+        Confirm
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+      {error && (
+        <span className="vault-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+export { StepUp };

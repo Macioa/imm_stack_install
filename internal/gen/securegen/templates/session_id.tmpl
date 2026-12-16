@@ -1,0 +1,11 @@
+  defp session_id(conn) do
+    token =
+      case get_req_header(conn, "authorization") do
+        ["Bearer " <> token] -> token
+        _ -> conn |> fetch_cookies() |> Map.get(:cookies) |> Map.get(${auth}.UserAuth.access_cookie())
+      end
+
+    token && ${auth}.Plugs.ApiAuth.socket_id(token)
+  rescue
+    _ -> nil
+  end

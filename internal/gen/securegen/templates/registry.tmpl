@@ -1,0 +1,13 @@
+defmodule ${AppNameCamel}.Vault.Registry do
+  @moduledoc """
+  Secure kinds made by immutable -secure_gen, and their vault contexts. Regenerated each run. Only kinds listed here are reachable through the vault IO controller.
+
+  ## Examples
+
+      ${AppNameCamel}.Vault.Registry.context(kind)
+      #=> the kind's vault context, or nil for a kind secure_gen did not make
+  """
+
+${clauses}
+  def context(_kind), do: nil
+end

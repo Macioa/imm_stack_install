@@ -93,6 +93,8 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-add_payments` | `internal/cmd/addpayments` | ported (runs offline; not compared byte for byte) |
 | `-release` | `internal/cmd/release` | ported to a4a7c71 incl. process_on queues, per-cloud `main.tf` and `.auto.tfvars` (dockerfile, `main.tf` and tfvars match TS for all components, gcp, aws, azure and single components; `.immutable_history_*.json` nests its folder keys) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported to a4a7c71 (all add_mobile files match TS on a Postgres project; README app row and compose files come from `release.SyncDocker`, still behind TS) |
+| `-secure_genfile` | `internal/cmd/securegenfile` | ported (template matches TS byte for byte) |
+| `-secure_gen` | `internal/cmd/securegen`, `internal/gen/securegen` | ported (2 kinds plus a rerun: all files match TS, vault keys, migration timestamps and history logs aside) |
 
 ## Intentional differences from the TS tool
 

@@ -1,0 +1,21 @@
+defmodule ${AppNameCamel}.Vault.TokensTest do
+  use ExUnit.Case, async: true
+  alias ${AppNameCamel}.Vault.Tokens
+
+  test "a token is spent once" do
+    token = Tokens.mint("1", "kind", "rec", "field", "reveal")
+    assert {:ok, %{"sub" => "1", "record_id" => "rec", "field" => "field"}} = Tokens.verify_and_consume(token, "reveal")
+    assert {:error, :unauthorized} = Tokens.verify_and_consume(token, "reveal")
+  end
+
+  test "a token only grants its own action" do
+    token = Tokens.mint("1", "kind", "rec", "field", "write")
+    assert {:error, :unauthorized} = Tokens.verify_and_consume(token, "reveal")
+  end
+
+  test "a tampered token is refused" do
+    token = Tokens.mint("1", "kind", "rec", "field", "reveal")
+    assert {:error, :unauthorized} = Tokens.verify_and_consume(token <> "x", "reveal")
+    assert {:error, :unauthorized} = Tokens.verify_and_consume("v4.local.abc", "reveal")
+  end
+end

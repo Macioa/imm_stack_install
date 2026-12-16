@@ -1,0 +1,92 @@
+defmodule ${webModule(generator)}.VaultStepUpController do
+  @moduledoc """
+  Step-up before a reveal: the signed-in user proves it is them again, with their password or a
+  passkey, and may mint reveal tokens for a few minutes (Vault.Guard). A stolen session alone
+  cannot reveal a secret. Refusals answer 403, not 401, so the UI does not sign the user out.
+
+  Passkeys are bound to the auth app's host; its handler adds the trusted UI origins.
+
+  ## Examples
+
+      GET  /api/vault/step_up             # whether this session has stepped up
+      POST /api/vault/step_up/password    # %{"password" => password}
+      POST /api/vault/step_up/challenge   # a passkey challenge
+      POST /api/vault/step_up/passkey     # %{"credential" => assertion}
+  """
+  use ${webModule(generator)}, :controller
+
+  alias ${AppNameCamel}.Vault.{Guard, TokenStore}
+  alias Ithibati.Identity.Passkeys
+
+  @challenge_seconds 120
+
+  def status(conn, _params),
+    do: json(conn, %{stepped_up: Guard.stepped_up?(user_id(conn), session_id(conn))})
+
+  @doc "POST with a password param: grants a step-up when it is this user's password."
+  def password(conn, %{"password" => password}) when is_binary(password) do
+    uid = user_id(conn)
+
+    with :ok <- Guard.check(uid, "step_up"),
+         %{id: id} <- ${auth}.Accounts.get_user_by_email_and_password(conn.assigns.current_user.email, password),
+         true <- to_string(id) == uid do
+      granted(conn, :password)
+    else
+      reason -> refused(conn, :password, reason)
+    end
+  end
+
+  def password(conn, _params), do: refused(conn, :password, :bad_request)
+
+  @doc "POST: options for navigator.credentials.get. The challenge stays server-side and is used once."
+  def challenge(conn, _params) do
+    {rp_id, origin} = relying_party(conn)
+
+    case Passkeys.authentication_challenge(rp_id, origin, user_verification: "required") do
+      {:ok, challenge} ->
+        TokenStore.stash({:step_up_challenge, user_id(conn)}, challenge, @challenge_seconds)
+        json(conn, Passkeys.authentication_options(challenge))
+
+      {:error, reason} ->
+        conn |> put_status(:forbidden) |> json(%{error: to_string(reason)})
+    end
+  end
+
+  @doc "POST with a credential param (credential.toJSON()): grants a step-up when it is one of this user's passkeys."
+  def passkey(conn, %{"credential" => %{} = credential}) do
+    uid = user_id(conn)
+
+    with :ok <- Guard.check(uid, "step_up"),
+         {:ok, challenge} <- TokenStore.take({:step_up_challenge, uid}),
+         {:ok, %{id: id}} <- Passkeys.verify_authentication(credential, challenge),
+         true <- to_string(id) == uid do
+      granted(conn, :passkey)
+    else
+      reason -> refused(conn, :passkey, reason)
+    end
+  end
+
+  def passkey(conn, _params), do: refused(conn, :passkey, :bad_request)
+
+  defp granted(conn, method) do
+    Guard.grant_step_up(user_id(conn), session_id(conn))
+    Guard.audit(:step_up, user: user_id(conn), method: method, result: :ok)
+    json(conn, %{stepped_up: true})
+  end
+
+  defp refused(conn, _method, {:error, :rate_limited}),
+    do: conn |> put_status(:too_many_requests) |> json(%{error: "rate_limited"})
+
+  defp refused(conn, method, _reason) do
+    Guard.audit(:step_up, user: user_id(conn), method: method, result: :refused)
+    conn |> put_status(:forbidden) |> json(%{error: "step_up_failed"})
+  end
+
+  defp relying_party(conn) do
+    url = ${auth}.Endpoint.struct_url()
+    ${auth}.Passkeys.relying_party(conn, {url.host, URI.to_string(url)})
+  end
+
+  defp user_id(conn), do: to_string(conn.assigns.current_user.id)
+
+${session_id(auth)}end
