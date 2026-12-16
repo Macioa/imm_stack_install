@@ -4,7 +4,7 @@
     "last_run": {
       "darwin_arm64": "2026-12-07T19:18:09Z",
       "linux_amd64": "2026-12-07T07:08:20Z",
-      "windows_amd64": "2026-12-16T07:38:34Z"
+      "windows_amd64": "2026-12-16T08:45:45Z"
     }
   },
   "platforms": {
@@ -33,9 +33,9 @@
     "windows_amd64": {
       "meta": {
         "source": "a4a7c7153ea66939cfc5f9c13ecf1255ec818727",
-        "built_at": "2026-12-16T07:38:34Z",
+        "built_at": "2026-12-16T08:45:44Z",
         "archive": "imm_stack_bundle_windows_amd64.tar.gz",
-        "sha256": "0b19cac6b391359fc0b85ebbf9d1ac5cc0d29d3d5ff8dd45f0b71eb86292317f"
+        "sha256": "8e6fde0e6d62264402baf047a1b6f89ea026e763703683f85eb926a178f027e5"
       },
       "toolchain": {
         "AGENTSYNC_VERSION": "1.53.2",
