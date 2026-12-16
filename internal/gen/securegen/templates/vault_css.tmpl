@@ -1,0 +1,21 @@
+/* The vault iframe reads these from <secure-vault-field> when it boots (INIT_THEME).
+   They follow the active theme's --imm-* tokens; override any of them on :root. */
+:root {
+  --v-font-family: var(--imm-font-body);
+  --v-mono-font: var(--imm-font-mono);
+  --v-font-size: 14px;
+  --v-color: var(--imm-text-strong);
+  --v-bg: var(--imm-surface-sunken);
+  --v-border: var(--imm-line-width) var(--imm-border-style) var(--imm-line-strong);
+  --v-radius: var(--imm-radius-sm);
+  --v-padding: 8px 12px;
+  --v-focus-border: var(--imm-cyan);
+  --v-focus-ring: 0 0 0 3px color-mix(in srgb, var(--imm-cyan) 25%, transparent);
+  --v-error-color: var(--imm-danger);
+  --v-btn-bg: var(--imm-navy);
+  --v-btn-color: var(--imm-text-strong);
+  --v-btn-border: var(--imm-line-width) var(--imm-border-style) var(--imm-line-strong);
+  --v-btn-radius: var(--imm-radius-sm);
+}
+
+secure-vault-field { display: block; width: 100%; }

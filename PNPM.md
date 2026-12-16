@@ -1,6 +1,6 @@
 # pnpm in the bundle: findings and rules
 
-The bundle has to let `-init`, `-add_ui` and `-add_auth` install UI packages offline and fast. These findings come from pnpm 12.23.0 on Windows (December 2026). Check them again whenever `pnpm_version` in `PORT_SOURCE` changes. The verification checklist at the end shows how.
+The bundle has to let `-init`, `-add_ui` and `-add_auth` install UI packages offline and fast. These findings come from pnpm 12.23.0 on Windows (December 2026). Check them again whenever `PNPM_VERSION` in `versions/port_main.json` changes. The verification checklist at the end shows how.
 
 ## Rules
 

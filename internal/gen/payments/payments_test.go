@@ -110,7 +110,7 @@ func TestEditOnce(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	raw, _ := os.ReadFile(file)
-	if !strings.Contains(string(raw), "plug(BillingWeb.Plugs.ApiAuth)") || !strings.Contains(string(raw), "  end\n\n\n  if Application") {
+	if !strings.Contains(string(raw), "plug(AuthWeb.Plugs.ApiAuth)") || !strings.Contains(string(raw), "  end\n\n\n  if Application") {
 		t.Fatal(string(raw))
 	}
 	if again, _ := editOnce(file, "PaymentsJSONController", `x`, nil, "test"); len(again) != 0 {
@@ -132,5 +132,16 @@ func TestGitignore(t *testing.T) {
 	raw, _ := os.ReadFile(file)
 	if string(raw) != "/_build\n\n# mishka_installer's plugin registry (immutable -add_payments)\n/.mnesia/\n" {
 		t.Fatalf("%q", raw)
+	}
+}
+
+func TestWithQuietOptionalDeps(t *testing.T) {
+	mix := "  def project do\n  end\n\n  defp aliases do\n    [\n      setup: []\n    ]\n  end\n"
+	got := withQuietOptionalDeps(mix)
+	if !strings.Contains(got, "  end\n\n  @optional_deps_not_installed [\n") || !strings.Contains(got, "@optional_deps_not_installed)\n\n  defp aliases do\n    [\n      \"deps.compile\": [&no_warn_optional_deps/1, \"deps.compile\"],\n      setup: []") {
+		t.Fatal(got)
+	}
+	if withQuietOptionalDeps(got) != got {
+		t.Fatal("not idempotent")
 	}
 }

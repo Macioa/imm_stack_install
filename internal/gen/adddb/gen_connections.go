@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
@@ -34,7 +35,7 @@ func groupBlock(g keyGroup) string {
 	return strings.Join(lines, "\n")
 }
 
-var databaseOptions = []string{"host", "port", "user", "password", "name", "pool_size", "ssl", "ipv6", "url"}
+var databaseOptions = []string{"host", "port", "user", "password", "name", "pool_size", "ssl", "ssl_ca", "ipv6", "url"}
 
 func blankKeys(skip string) [][2]string {
 	out := [][2]string{}
@@ -87,7 +88,7 @@ func connectionsFile(appName, env, typ, title string, groups []keyGroup) string 
 		blocks[i] = groupBlock(g)
 	}
 	return render("connections_file", tmpl.Vars{
-		"header":  render("connections_header", tmpl.Vars{"env": env, "title": title}),
+		"header":  render("connections_header", tmpl.Vars{"env": env, "title": title, "appCamel": names.ToUpperCamel(appName)}),
 		"appName": appName,
 		"type":    typ,
 		"groups":  strings.Join(blocks, ",\n\n"),

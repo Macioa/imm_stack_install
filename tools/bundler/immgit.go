@@ -23,7 +23,7 @@ func immgitBin(goos string) string { return "immgit" + map[string]string{"window
 // installImmgit downloads the pinned ImmGit release binary for the host into binDir.
 func installImmgit(version, binDir string) error {
 	if version == "" {
-		return fmt.Errorf("immgit_version missing from PORT_SOURCE")
+		return fmt.Errorf("IMMGIT_VERSION missing from versions/port_main.json toolchain")
 	}
 	src := immgitReleases + "/" + version + "/" + immgitAsset(runtime.GOOS, runtime.GOARCH)
 	fmt.Println("$ download " + src)

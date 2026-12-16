@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/agents"
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/progress"
 	"github.com/Macioa/imm_stack_install/internal/settings"
@@ -46,8 +47,9 @@ func BaseURL() string {
 }
 
 type Opts struct {
-	BaseURL string
-	Force   bool
+	BaseURL    string
+	Force      bool
+	AgentsOnly bool // skip the bundle, only set up coding agents
 }
 
 // Run downloads and extracts the bundle for this platform.
@@ -56,20 +58,31 @@ func Run(o Opts) error {
 	if base == "" {
 		base = BaseURL()
 	}
-	if !o.Force && Installed() {
-		fmt.Println("Already installed at " + home.Root() + " (use -force to reinstall)")
-		return nil
+	installed := Installed()
+	skip := o.AgentsOnly || (!o.Force && installed && Current(base+"/"+BundleName(), home.Root()))
+	if skip && !o.AgentsOnly {
+		fmt.Println("Already installed and current at " + home.Root() + " (use -force to reinstall)")
 	}
-	src := base + "/" + BundleName()
-	fmt.Println("Installing Immutable Stack bundle")
-	fmt.Println("  from " + src)
-	fmt.Println("  to   " + home.Root())
+	if !skip && installed && !o.Force {
+		fmt.Println("Installed bundle is out of date; updating")
+	}
 	if page, err := progress.StartWeb("Immutable Stack install"); err != nil {
 		fmt.Println("  progress page unavailable: " + err.Error())
 	} else if page != "" {
 		fmt.Println("  progress page " + page)
 	}
-	err := download(src, base)
+	var err error
+	if !skip {
+		src := base + "/" + BundleName()
+		fmt.Println("Installing Immutable Stack bundle")
+		fmt.Println("  from " + src)
+		fmt.Println("  to   " + home.Root())
+		err = download(src, base)
+	}
+	if err == nil {
+		fmt.Println("Setting up coding agents")
+		agents.Setup()
+	}
 	progress.Complete(err)
 	return err
 }
@@ -94,6 +107,7 @@ func download(src, base string) error {
 		_ = os.RemoveAll(staging)
 		return fmt.Errorf("checksum mismatch for %s: got %s want %s", BundleName(), got, want)
 	}
+	_ = os.WriteFile(stampFile(staging), []byte(want), 0o644)
 	return swap(staging)
 }
 

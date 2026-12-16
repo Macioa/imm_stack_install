@@ -1,0 +1,43 @@
+/**
+ * The main screen every mobile app shows: the feature panels, built from React Native primitives.
+ * Metro picks this file over Home.tsx (preferNative in metro.config.js); web UIs get Home.tsx.
+ *
+ * @module components/Home.native
+ * @example
+ * \`\`\`tsx
+ * import { Home } from "@components/Home";
+ * <Provider store={store}><Home /></Provider>;
+ * \`\`\`
+ */
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaView, ScrollView, StyleSheet, Text } from "react-native";
+import { colors } from "@theme/active";
+import { usePhoenixSocket } from "@utils/PhoenixSocketContext";
+import { Panel } from "./mobile/Panel";
+
+const Connection = () => {
+  const { connected } = usePhoenixSocket();
+  return <Text style={styles.text}>Socket: {connected ? "connected" : "offline"}</Text>;
+};
+
+// Feature panels go in the ScrollView
+const Home = () => (
+  <SafeAreaView style={styles.screen}>
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.heading}>Immutable Stack</Text>
+      <Panel title="Status">
+        <Connection />
+      </Panel>
+    </ScrollView>
+    <StatusBar style={colors.dark ? "light" : "dark"} />
+  </SafeAreaView>
+);
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 24, gap: 16, alignItems: "center" },
+  heading: { fontSize: 28, fontWeight: "800", color: colors.accent },
+  text: { fontSize: 16, color: colors.text },
+});
+
+export { Home };

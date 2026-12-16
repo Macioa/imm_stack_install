@@ -1,5 +1,5 @@
 const request${pluralUpperCamel} = (dispatch: Dispatch) => 
-    Request.API({
+    Request.API({ ${base}
       name: "fetch${pluralUpperCamel}",
       route: \`${singleSnake}\`,
       callback: (res: any) => dispatch(set${pluralUpperCamel}(res.data)),

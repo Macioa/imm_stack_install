@@ -1,0 +1,47 @@
+/**
+ * ${singleUpperCamel} vault requests: list, create and delete records and mint single-use vault
+ * tokens. No dispatch and no Redux: a list holds ids and which fields are set, never a value.
+ * A non-web API runs on its own port; its base URL comes from the UI .env, written at server boot.
+ *
+ * @module requests/vault/${name.singleSnake}
+ * @example
+ * \`\`\`ts
+ * const { data } = await list${pluralUpperCamel}Vault();
+ * \`\`\`
+ */
+${imports}
+
+type ${singleUpperCamel}VaultField = ${fieldUnion};
+type ${singleUpperCamel}VaultRecord = {
+  id: string;
+  inserted_at: string;
+  updated_at: string;
+  set: Record<${singleUpperCamel}VaultField, boolean>;
+};
+
+const ${singleLowerCamel}VaultFields: ${singleUpperCamel}VaultField[] = ${JSON.stringify(generator.fields)};
+
+const list${pluralUpperCamel}Vault = () =>
+  Request.API<{ data: ${singleUpperCamel}VaultRecord[] }>({ ${base}name: "list${pluralUpperCamel}Vault", route: "${path}" });
+
+const create${singleUpperCamel}Vault = () =>
+  Request.API<{ data: { id: string } }>({ ${base}name: "create${singleUpperCamel}Vault", route: "${path}", options: { method: "POST" } });
+
+const delete${singleUpperCamel}Vault = (id: string) =>
+  Request.API({ ${base}name: "delete${singleUpperCamel}Vault", route: \`${path}/\${encodeURIComponent(id)}\`, options: { method: "DELETE" } });
+
+const mint${singleUpperCamel}VaultToken = (id: string, field: ${singleUpperCamel}VaultField, action: "reveal" | "write") =>
+  Request.API<{ vault_token: string }>({
+    ${base}name: "mint${singleUpperCamel}VaultToken",
+    route: \`${path}/\${encodeURIComponent(id)}/vault_token\`,
+    options: { method: "POST", body: JSON.stringify({ action, field }) },
+  }).then(({ vault_token }) => vault_token);
+
+export {
+  list${pluralUpperCamel}Vault,
+  create${singleUpperCamel}Vault,
+  delete${singleUpperCamel}Vault,
+  mint${singleUpperCamel}VaultToken,
+  ${singleLowerCamel}VaultFields,
+};
+export type { ${singleUpperCamel}VaultField, ${singleUpperCamel}VaultRecord };

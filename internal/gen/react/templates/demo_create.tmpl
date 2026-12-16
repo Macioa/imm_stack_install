@@ -10,47 +10,35 @@
  */
 import React, { useState } from "react";
 import { useDispatch } from "react-redux";
-import type { Dispatch } from "redux";
-import type { ${singleUpperCamel} as ${singleUpperCamel}T } from "../../state/${singleUpperCamel}";
+import type { ${singleUpperCamel} as ${singleUpperCamel}T, ${singleUpperCamel}WriteProps } from "../../state/${singleUpperCamel}";
+import type { FieldKinds, Fields } from "../../utils/form";
+import { fieldSetter, formPayload } from "../../utils/form";
 import "../styles.css";
 
-interface CreateProps {
-  onSubmit?: (
-    e: React.FormEvent<HTMLFormElement>,
-    f: ${singleUpperCamel}T | null,
-    d: Dispatch
-  ) => void;
-  submitText?: string;
-}
+const ${singleUpperCamel}_KINDS: FieldKinds = {
+${kinds}
+};
 
-// Number inputs hand back strings; store numbers so the payload matches the ${singleUpperCamel} type
-const fieldValue = ({ type, value }: HTMLInputElement) =>
-  type === "number" && value !== "" ? Number(value) : value;
-
-export const ${singleUpperCamel}Form = ({ onSubmit, submitText }: CreateProps) => {
+export const ${singleUpperCamel}Form = ({ onSubmit, submitText }: ${singleUpperCamel}WriteProps) => {
   const dispatch = useDispatch(),
-    [${singleLowerCamel}, set${singleUpperCamel}] = useState<${singleUpperCamel}T | null>(null),
-    onChange = (e: React.ChangeEvent<HTMLInputElement>) =>
-      set${singleUpperCamel}(
-        (prev${singleUpperCamel}) =>
-          ({ ...prev${singleUpperCamel}, [e.target.name]: fieldValue(e.target) }) as ${singleUpperCamel}T,
-      );
+    [fields, setFields] = useState<Fields>({}),
+    onChange = fieldSetter(setFields);
 
   return (
     <form className="form-container"
       onSubmit={(e: React.FormEvent<HTMLFormElement>) =>
-        onSubmit && onSubmit(e, ${singleLowerCamel}, dispatch)
+        onSubmit?.(e, formPayload<${singleUpperCamel}T>(${singleUpperCamel}_KINDS, fields), dispatch)
       }
     >
       <h4 className="form-title">${singleUpperCamel} Form</h4>
 
     ${propertyFields}
-      
+
       <button type="submit" className="form-submit-btn">{submitText || "Submit"}</button>
     </form>
   );
 };
 
-export const Create${singleUpperCamel} = ({ onSubmit }: CreateProps) => (
+export const Create${singleUpperCamel} = ({ onSubmit }: ${singleUpperCamel}WriteProps) => (
   <${singleUpperCamel}Form onSubmit={onSubmit} submitText="Create a ${singleUpperCamel}" />
 );

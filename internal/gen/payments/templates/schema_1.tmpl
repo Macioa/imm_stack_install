@@ -14,6 +14,7 @@ ${header}
     timestamps(type: :utc_datetime)
   end
 
+  @doc "Casts and validates a billing account; one per auth account"
   def changeset(billing_account, attrs) do
     billing_account
     |> cast(attrs, [:account_id, :name, :email, :provider_customer_ids, :metadata])

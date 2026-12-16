@@ -72,13 +72,22 @@ func configRoot(a api.ApiAppData) error {
 	if err != nil {
 		return err
 	}
-	_, err = whole(envConfig(a.UmbrellaDir, "prod"), "add_auth_config_root", func(x string) string {
-		if strings.Contains(x, "initial_claim") {
-			return x
-		}
-		return strings.TrimRight(x, " \t\r\n") + "\n\n# The first account claims the instance (and the \"invitations\" tag) only with a\n# passkey and the code from `mix " +
-			s + "_" + a.ApiNameSnake + ".setup_code`. Other envs: first sign-up wins.\nconfig :ithibati, initial_claim: :operator_code\n"
-	})
+	_, err = fsgen.Inject(envConfig(a.UmbrellaDir, "prod"), []fsgen.Injection{
+		{Kind: fsgen.Replace, Fn: func(x string) string {
+			if strings.Contains(x, "initial_claim") {
+				return x
+			}
+			return strings.TrimRight(x, " \t\r\n") + "\n\n# The first account claims the instance (and the \"invitations\" tag) only with a\n# passkey and the code from `mix " +
+				s + "_" + a.ApiNameSnake + ".setup_code`. Other envs: first sign-up wins.\nconfig :ithibati, initial_claim: :operator_code\n"
+		}},
+		{Kind: fsgen.Replace, Fn: func(x string) string {
+			if strings.Contains(x, "refresh_cookie:") {
+				return x
+			}
+			return strings.TrimRight(x, " \t\r\n") + "\n\n# The HttpOnly refresh cookie: Secure and SameSite=Strict in prod (" + a.ApiNameCamel +
+				".UserAuth defaults)\nconfig :" + s + ", " + a.ApiNameCamel + ".UserAuth, refresh_cookie: [secure: true, same_site: \"Strict\"]\n"
+		}},
+	}, fsgen.InjectOpts{Caller: "add_auth_config_root"})
 	return err
 }
 
@@ -135,8 +144,9 @@ func testConfig(a api.ApiAppData) (string, error) {
 		", so the auth server takes that port then.\nbrowser_tests? = System.get_env(\"BROWSER_TESTS\") == \"1\"\n\nconfig :" + s + "_" + a.ApiNameSnake + ", " + a.ApiNameCamel +
 		".Endpoint,\n  http: [ip: {127, 0, 0, 1}, port: if(browser_tests?, do: String.to_integer(System.get_env(\"" + env + "\", \"" + strconv.Itoa(port) +
 		"\")), else: 4003)],\n  secret_key_base: \"" + randomB64(48) + "\",\n  server: browser_tests?\n\nconfig :" + s + "_web, " + c +
-		"Web.Endpoint, server: browser_tests?, check_origin: false\n\n# runtime.exs puts the web endpoint on PORT (4000) in every environment.\nconfig :" + s +
-		", CORSPlug, origin: [\"http://localhost:#{System.get_env(\"PORT\", \"4000\")}\", \"http://localhost:4002\"]\n\n# test_helper starts `playwright run-server` with node: on Windows the Erlang port\n# cannot execute the playwright CLI script directly.\nconfig :phoenix_test,\n  otp_app: :" +
+		"Web.Endpoint, server: browser_tests?, check_origin: false\n\n# The dev dashboard and its Admin tab are tested through their real route\nconfig :" + s + "_" + a.ApiNameSnake +
+		", dev_routes: true\n\n# runtime.exs puts the web endpoint on PORT (4000) in every environment.\nconfig :" + s +
+		", CORSPlug,\n  origin: [\"http://localhost:#{System.get_env(\"PORT\", \"4000\")}\", \"http://localhost:4002\"],\n  credentials: true\n\n# test_helper starts `playwright run-server` with node: on Windows the Erlang port\n# cannot execute the playwright CLI script directly.\nconfig :phoenix_test,\n  otp_app: :" +
 		s + "_web,\n  endpoint: " + c + "Web.Endpoint,\n  playwright: [browser: :chromium, ws_endpoint: \"ws://127.0.0.1:3333/\"]\n"
 	return fsgen.Inject(envConfig(a.UmbrellaDir, "test"), []fsgen.Injection{
 		{Kind: fsgen.Replace, Fn: func(x string) string {
@@ -218,44 +228,6 @@ func require2fa(a api.ApiAppData) error {
 	block := "\n# Two-factor for every account: when true, email codes count as on for everyone\n# (they can also use an authenticator app), sign-in always asks for a second factor,\n# and new or changed emails must be verified. Accounts keep their own settings for\n# when this is turned off again.\nconfig :" + a.AppNameSnake + ", require_2fa: false\n"
 	for _, env := range configEnvs {
 		if _, err := appendOnce(envConfig(a.UmbrellaDir, env), "require_2fa:", block, "add_auth_require_2fa"); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-var (
-	apiPipeline = `(pipeline :api do\s*\n\s*plug\(:accepts, \["json"\]\)\n)`
-	openConnect = `def connect\(_params, socket, _connect_info\) do\s*\{:ok, socket\}\s*end`
-)
-
-func webApiAuth(a api.ApiAppData) error {
-	authApp := a.AppNameSnake + "_" + a.ApiNameSnake
-	plug := a.AppNameCamel + "Web.Plugs.ApiAuth"
-	appDep := `(\{:` + q(a.AppNameSnake) + `, in_umbrella: true\},\n)`
-	edits := []struct {
-		file, marker, pattern string
-		apply                 func(string) string
-	}{
-		{filepath.Join(a.WebDir, "mix.exs"), "{:" + authApp + ", in_umbrella: true}", appDep, func(c string) string {
-			return rep(c, appDep, "", "$1      {:"+authApp+", in_umbrella: true},\n")
-		}},
-		{filepath.Join(a.WebDir, "lib/"+a.AppNameSnake+"_web/router.ex"), plug, apiPipeline, func(c string) string {
-			return rep(c, apiPipeline, "", "$1    plug("+plug+")\n")
-		}},
-		{filepath.Join(a.WebDir, "lib/channels/user_socket.ex"), plug, openConnect, func(c string) string {
-			c = rep(c, openConnect, "", "def connect(params, socket, _connect_info) do\n    case "+plug+".user_from_token(params[\"token\"]) do\n      nil -> :error\n      user -> {:ok, socket |> assign(:current_user, user) |> assign(:token, params[\"token\"])}\n    end\n  end")
-			return rep(c, `def id\(_socket\), do: nil`, "", "# Ithibati broadcasts \"disconnect\" here when this session is revoked or expires.\n  def id(%{assigns: %{token: token}}), do: "+plug+".socket_id(token)")
-		}},
-	}
-	for _, e := range edits {
-		_, err := whole(e.file, "add_auth_web_api_auth", func(c string) string {
-			if strings.Contains(c, e.marker) || !fsgen.Test(e.pattern, "", c) {
-				return c
-			}
-			return e.apply(c)
-		})
-		if err != nil {
 			return err
 		}
 	}

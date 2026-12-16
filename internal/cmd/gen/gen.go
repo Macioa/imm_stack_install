@@ -35,6 +35,9 @@ func Run(args []string) error {
 	if err := requireAuthForTags(g); err != nil {
 		return err
 	}
+	if err := requireTenantSupport(g); err != nil {
+		return err
+	}
 	err = cmdutil.Command(func() error {
 		logx.Log(1, "BLUE", "\nGenerating front end components...")
 		if err := genReact(g, types); err != nil {
@@ -64,13 +67,16 @@ func genReact(g genfile.Generator, types genfile.Types) error {
 			func() (string, error) { return react.AddReducerToGlobal(g) },
 			func() (string, error) { return "", react.GenEntityStore(g, types) })
 	}
-	if gen.DemoComponents && gen.StateSlice != nil && gen.Requests != nil {
+	if gen.DemoComponents && gen.StateSlice != nil && (gen.Requests != nil || gen.LiveRequests != nil) {
 		steps = append(steps, func() (string, error) { return "", react.GenDemoComponents(g, types) })
 	}
 	if gen.Requests != nil {
 		steps = append(steps,
 			func() (string, error) { return react.GenEntityRequests(g) },
 			func() (string, error) { return react.GenEntityApiResponse(g) })
+	}
+	if gen.LiveRequests != nil && gen.StateSlice != nil {
+		steps = append(steps, func() (string, error) { return react.GenEntityLiveRequests(g) })
 	}
 	return cmdutil.Parallel(steps...)
 }
@@ -81,8 +87,13 @@ func genPhx(g genfile.Generator, types genfile.Types) error {
 	if err := phoenix.InjectGenDb(g); err != nil {
 		return err
 	}
-	if err := phoenix.InjectGenApiAuth(g); err != nil {
-		return err
+	if g.Tenant {
+		if _, err := phoenix.GenTenantRuntime(g); err != nil {
+			return err
+		}
+		if err := phoenix.InjectTenant(g); err != nil {
+			return err
+		}
 	}
 	if gen.Schema != "" {
 		existed := phoenix.SchemaExists(g)
@@ -105,25 +116,73 @@ func genPhx(g genfile.Generator, types genfile.Types) error {
 			}
 		}
 	}
-	if gen.HttpController == nil {
+	if gen.HttpController != nil {
+		err := cmdutil.Parallel(
+			func() (string, error) { return phoenix.GenPhxController(g) },
+			func() (string, error) { return phoenix.GenJsonHandler(g, types) },
+			func() (string, error) { return phoenix.InjectRouter(g) },
+		)
+		if err != nil {
+			return err
+		}
+	}
+	if gen.Live == nil {
 		return nil
 	}
-	return cmdutil.Parallel(
-		func() (string, error) { return phoenix.GenPhxController(g) },
-		func() (string, error) { return phoenix.GenJsonHandler(g, types) },
-		func() (string, error) { return phoenix.InjectRouter(g) },
-	)
+	// After InjectRouter: both edit the router. The stream sends the API's JSON, so live writes it too.
+	steps := []cmdutil.Step{
+		func() (string, error) { return phoenix.GenPhxLive(g) },
+		func() (string, error) { return phoenix.GenPhxLiveAccessTests(g) },
+		func() (string, error) { return phoenix.InjectLiveRouter(g) },
+	}
+	if gen.HttpController == nil {
+		steps = append(steps, func() (string, error) { return phoenix.GenJsonHandler(g, types) })
+	}
+	return cmdutil.Parallel(steps...)
 }
 
 // requireAuthForTags: tags are not checked against the database (they may be added later), only
 // that the auth app exists.
 func requireAuthForTags(g genfile.Generator) error {
-	if g.Generate.HttpController == nil || len(g.Generate.HttpController.AuthTags) == 0 {
+	tags := []string{}
+	if g.Generate.HttpController != nil {
+		tags = append(tags, g.Generate.HttpController.AuthTags...)
+	}
+	if g.Generate.Live != nil {
+		tags = append(tags, g.Generate.Live.AuthTags...)
+	}
+	if len(tags) == 0 {
 		return nil
 	}
 	if _, err := os.Stat(g.App.AuthAppDir); err == nil {
 		return nil
 	}
-	tags, _ := json.Marshal(g.Generate.HttpController.AuthTags)
-	return fmt.Errorf("auth_tags %s need the auth app: run immutable -add_auth first", tags)
+	raw, _ := json.Marshal(tags)
+	return fmt.Errorf("auth_tags %s need the auth app: run immutable -add_auth first", raw)
+}
+
+// tenantProblem: why the genfile cannot have tenant: true, if it cannot.
+func tenantProblem(g genfile.Generator) string {
+	if _, err := os.Stat(g.App.AuthAppDir); err != nil {
+		return "needs the auth app: run immutable -add_auth first"
+	}
+	if g.Generate.Live != nil || g.Generate.LiveRequests != nil {
+		return "does not work with live or liveRequests, which would send every account's rows: remove them"
+	}
+	if g.Target.Db.Main {
+		return ""
+	}
+	return `works only with the main database, not db: "` + g.Db + `"`
+}
+
+// requireTenantSupport stops before anything is written, so a refused genfile leaves the project
+// as it was.
+func requireTenantSupport(g genfile.Generator) error {
+	if !g.Tenant {
+		return nil
+	}
+	if problem := tenantProblem(g); problem != "" {
+		return fmt.Errorf("tenant: true %s", problem)
+	}
+	return nil
 }

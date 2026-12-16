@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "description": "The dev kit: per OS/arch, the archive -devkit downloads and the official installer of each app in it (ImmutableStack scripts/dev_kit.md).",
+    "last_run": {
+      "windows_amd64": "2026-12-09T19:51:55Z"
+    }
+  },
+  "platforms": {
+    "windows_amd64": {
+      "meta": {
+        "built_at": "2026-12-09T19:51:38Z",
+        "archive": "imm_stack_devkit_windows_amd64.tar.gz",
+        "sha256": "a0083b4799936500abbc30bb9302edfe5212580a00ece2b7e46cab535b50565f",
+        "size": 1656228750
+      },
+      "apps": {
+        "claude": {
+          "name": "Claude Code (CLI)",
+          "file": "claude.exe",
+          "version": "2.1.340.0",
+          "source": "https://downloads.claude.ai/claude-code-releases/<latest>/win32-x64/claude.exe",
+          "sha256": "6466721a0dc2f6829ae84018084f825e8ea91c24b6a98b22e64fd85cbbaa2a6b"
+        },
+        "claude_desktop": {
+          "name": "Claude Desktop",
+          "file": "ClaudeSetup.exe",
+          "version": "18.19841.1",
+          "source": "https://downloads.claude.ai/releases/win32/x64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.exe",
+          "sha256": "6d49474f17c8b6ce3ea6583ec70c5f2dfa0a4b0eaeb40d2120eecead92510ee6"
+        },
+        "dbeaver": {
+          "name": "DBeaver Community",
+          "file": "dbeaver-ce-setup.exe",
+          "version": "26.3.0",
+          "source": "https://dbeaver.io/files/dbeaver-ce-latest-x86_64-setup.exe",
+          "sha256": "f424af7d2b86857f7ad5b10c070ca5260f8f6ef0d53196ed6433b1104630868d"
+        },
+        "docker": {
+          "name": "Docker Desktop",
+          "file": "DockerDesktopInstaller.exe",
+          "version": "4.102.0.247973",
+          "source": "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe",
+          "sha256": "2316010b90643b9b762b57bb3b1711994a1b508478513d24cb63d6b24a9e2862"
+        },
+        "github": {
+          "name": "GitHub Desktop",
+          "file": "GitHubDesktopSetup.exe",
+          "version": "3.7.2",
+          "source": "https://central.github.com/deployments/desktop/desktop/latest/win32",
+          "sha256": "2517a08167bc44b7965a82be6a78592523004b2a7e34d8a4e326fa24fe0abd3d"
+        },
+        "postman": {
+          "name": "Postman",
+          "file": "PostmanSetup.exe",
+          "version": "12.40.1",
+          "source": "https://dl.pstmn.io/download/latest/win64",
+          "sha256": "0f506d7f68166990c7e03cbabce45e1dead692a042782361347ae815e8d13387"
+        }
+      }
+    }
+  }
+}

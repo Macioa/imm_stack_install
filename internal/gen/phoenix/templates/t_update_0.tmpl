@@ -7,3 +7,11 @@
     partial_operation = ${camelName}.update_${genLowerSnake}(${genLowerSnakePlural} ++ [@fake_attrs])
     assert {:partial_success, [%${genUpperCamel}{}, %${genUpperCamel}{}], [_failed_attrs]} = partial_operation
   end
+
+  test "update_${genLowerSnake}/1 updates a repeated id once, with its last attrs" do
+    {:ok, [%{id: id}], []} = ${camelName}.create_${genLowerSnake}([@valid_attrs])
+    first = Map.merge(@valid_attrs, %{id: id})
+    last = Map.merge(@update_attrs, %{id: id})
+    assert {:ok, [%${genUpperCamel}{id: ^id}], []} = ${camelName}.update_${genLowerSnake}([first, last])
+    assert Map.take(${camelName}.get_${genLowerSnake}(id), Map.keys(@update_attrs)) == @update_attrs
+  end

@@ -1,0 +1,68 @@
+defmodule ${AppNameCamel}.Vault.Guard do
+  @moduledoc """
+  Per-user limits, step-up and an audit line for every vault token mint and spend, so bulk reads
+  are slow and visible. Logs ids and outcomes, never a value.
+
+  Limits are {max, window_seconds} per action; override any in config:
+      config :${AppNameSnake}, ${AppNameCamel}.Vault, limits: %{"reveal" => {10, 60}}, step_up_seconds: 300
+
+  ## Examples
+
+      alias ${AppNameCamel}.Vault.Guard
+
+      Guard.check(user_id, "reveal")
+      #=> :ok, or {:error, :rate_limited} past the limit
+
+      Guard.grant_step_up(user_id, session_id)
+      Guard.stepped_up?(user_id, session_id)
+  """
+  require Logger
+  alias ${AppNameCamel}.Vault.TokenStore
+
+  @limits %{
+    "mint:reveal" => {20, 60},
+    "mint:write" => {60, 60},
+    "reveal" => {20, 60},
+    "write" => {60, 60},
+    "step_up" => {5, 300}
+  }
+
+  @doc """
+  Counts a hit for user_id and action: :ok within the limit, {:error, :rate_limited} past it, which
+  is logged. Windows are fixed, so a burst across a window boundary can reach twice the limit.
+  """
+  def check(user_id, action) do
+    {max, window} = Map.get(limits(), action, {30, 60})
+
+    if TokenStore.hit({user_id, action}, window) <= max do
+      :ok
+    else
+      audit(:rate_limited, user: user_id, action: action)
+      {:error, :rate_limited}
+    end
+  end
+
+  @doc """
+  Marks this user's session as recently re-authenticated: it may mint reveal tokens until the
+  grant lapses. Another session of the same user (a stolen one, say) is not covered.
+  """
+  def grant_step_up(user_id, session_id) when is_binary(session_id),
+    do: TokenStore.grant({:step_up, user_id, session_id}, config(:step_up_seconds, 300))
+
+  @doc "Whether this user's session re-authenticated within the step-up window."
+  def stepped_up?(user_id, session_id) when is_binary(session_id),
+    do: TokenStore.granted?({:step_up, user_id, session_id})
+
+  def stepped_up?(_user_id, _session_id), do: false
+
+  @doc "Logs and emits [:vault, event] telemetry. meta holds ids and outcomes only, never a value."
+  def audit(event, meta) do
+    :telemetry.execute([:${AppNameSnake}, :vault, event], %{count: 1}, Map.new(meta))
+    Logger.info(["vault ", to_string(event) | Enum.map(meta, fn {k, v} -> [" ", to_string(k), "=", to_string(v)] end)])
+  end
+
+  defp limits, do: Map.merge(@limits, config(:limits, %{}))
+
+  defp config(key, default),
+    do: :${AppNameSnake} |> Application.get_env(${AppNameCamel}.Vault, []) |> Keyword.get(key, default)
+end

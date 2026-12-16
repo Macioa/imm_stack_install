@@ -1,0 +1,127 @@
+defmodule ${Web}.ApiSchemas do
+  @moduledoc """
+  OpenAPI schemas for PaymentsJSONController's \`__openapi__/0\`: plans, payments, subscriptions and
+  purchases as the controller renders them (Map.take of the schema fields).
+
+  ## Examples
+
+      ${Web}.ApiSchemas.data(${Web}.ApiSchemas.payment())
+  """
+
+  @uuid %{type: "string", format: "uuid"}
+  @nullable_uuid %{type: ["string", "null"], format: "uuid"}
+  @timestamp %{type: "string", format: "date-time"}
+  @nullable_timestamp %{type: ["string", "null"], format: "date-time"}
+  @money %{type: "string", format: "decimal"}
+  @json_object %{
+    type: "object",
+    additionalProperties: %{type: ["string", "number", "boolean", "object", "array", "null"]}
+  }
+
+  @doc false
+  def data(schema, description \\\\ nil),
+    do: %{
+      type: "object",
+      required: ["data"],
+      properties: %{data: if(description, do: Map.put(schema, :description, description), else: schema)}
+    }
+
+  defp object(properties),
+    do: %{type: "object", required: properties |> Map.keys() |> Enum.map(&to_string/1), properties: properties}
+
+  @doc false
+  def plan,
+    do:
+      object(%{
+        id: @uuid,
+        name: %{type: "string"},
+        description: %{type: ["string", "null"]},
+        price: @money,
+        currency: %{type: "string"},
+        coverage: %{type: "string", enum: ["self", "subtree"]},
+        active: %{type: "boolean"},
+        billing_account_id: @nullable_uuid,
+        metadata: @json_object
+      })
+
+  @doc false
+  def subscription_plan,
+    do:
+      plan()
+      |> Map.update!(:required, &(&1 ++ ~w(interval interval_count trial_days)))
+      |> Map.update!(
+        :properties,
+        &Map.merge(&1, %{
+          interval: %{type: "string", enum: ["day", "week", "month", "year"]},
+          interval_count: %{type: "integer", minimum: 1},
+          trial_days: %{type: "integer", minimum: 0}
+        })
+      )
+
+  @doc false
+  def plan_attrs,
+    do: %{
+      type: "object",
+      required: ["name", "price"],
+      properties: %{
+        name: %{type: "string"},
+        description: %{type: "string"},
+        price: %{type: ["string", "number"], description: "Greater than 0"},
+        currency: %{type: "string", default: "USD"},
+        coverage: %{type: "string", enum: ["self", "subtree"], default: "self"},
+        active: %{type: "boolean", default: true},
+        provider_price_ids: %{type: "object", additionalProperties: %{type: "string"}},
+        metadata: @json_object,
+        interval: %{type: "string", enum: ["day", "week", "month", "year"], description: "subscription only"},
+        interval_count: %{type: "integer", minimum: 1, description: "subscription only"},
+        trial_days: %{type: "integer", minimum: 0, description: "subscription only"}
+      }
+    }
+
+  @doc false
+  def payment,
+    do:
+      object(%{
+        id: @uuid,
+        provider: %{type: "string"},
+        status: %{type: "string"},
+        amount: @money,
+        currency: %{type: "string"},
+        checkout_id: %{type: ["string", "null"]},
+        checkout_url: %{type: ["string", "null"], format: "uri"},
+        subscription_id: @nullable_uuid,
+        purchase_id: @nullable_uuid,
+        billing_account_id: @uuid,
+        user_id: @nullable_uuid,
+        paid_at: @nullable_timestamp,
+        inserted_at: @timestamp
+      })
+
+  @doc false
+  def subscription,
+    do:
+      object(%{
+        id: @uuid,
+        status: %{type: "string"},
+        current_period_start: @nullable_timestamp,
+        current_period_end: @nullable_timestamp,
+        cancel_at_period_end: %{type: "boolean"},
+        trial_end: @nullable_timestamp,
+        billing_account_id: @uuid,
+        user_id: @nullable_uuid,
+        inserted_at: @timestamp,
+        plan: subscription_plan()
+      })
+
+  @doc false
+  def purchase,
+    do:
+      object(%{
+        id: @uuid,
+        status: %{type: "string"},
+        billing_account_id: @uuid,
+        user_id: @nullable_uuid,
+        inserted_at: @timestamp,
+        plan: plan()
+      })
+end

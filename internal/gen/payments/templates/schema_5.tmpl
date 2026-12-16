@@ -19,8 +19,10 @@ ${header}
     timestamps(type: :utc_datetime)
   end
 
+  @doc "The statuses a subscription can have"
   def statuses, do: @statuses
 
+  @doc "Casts and validates a subscription for a billing account and plan"
   def changeset(subscription, attrs) do
     subscription
     |> cast(attrs, [:user_id, :tenant_id, :provider, :provider_subscription_id, :status, :current_period_start, :current_period_end, :cancel_at_period_end, :canceled_at, :trial_end, :billing_account_id, :plan_id])

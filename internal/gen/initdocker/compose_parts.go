@@ -39,10 +39,13 @@ func sharedBuild(file, target, args string) string {
 	return "build:\n  context: ..\n  dockerfile: docker/shared/" + file + "\n  target: " + target + args
 }
 
-const mixEnvArg = "\n  args:\n    MIX_ENV: ${MIX_ENV:-prod}"
+// Every Elixir build compiles the secrets in: docker/.env goes in as the build_env build secret
+const mixEnvArg = "\n  args:\n    MIX_ENV: ${MIX_ENV:-docker}\n  secrets:\n    - build_env"
+
+// buildSecrets: top level of each compose file, the build secret the Elixir builds mount
+const buildSecrets = "secrets:\n  build_env:\n    file: .env"
 
 var appEnv = []pair{
-	{"SECRET_KEY_BASE", "${SECRET_KEY_BASE}"},
 	{"PHX_HOST", "${PHX_HOST:-localhost}"},
 	{"DATABASE_USER", "postgres"},
 	{"DATABASE_PASSWORD", "postgres"},

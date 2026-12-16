@@ -7,12 +7,23 @@ defmodule ${OtpAppCamel}.Application do
 
       # Started by OTP from the database app's mix.exs
       Supervisor.which_children(${OtpAppCamel}.Supervisor)
+
+  The supervisor starts the repo. Apps that use this database depend on this app, so it starts
+  first, and a release holds it only when one of its components does.
+
+  In test the repo starts only for database tests: config sets start_repo: false, and the
+  mix test.db alias sets IMM_TEST_DB=true, so plain mix test never connects to a database.
   """
   use Application
 
-  # Starts ${Repo}. Apps that use this database depend on :${OtpApp}, so it starts first,
-  # and a release holds it only when one of its components does.
   @impl true
   def start(_type, _args),
-    do: Supervisor.start_link([${Repo}], strategy: :one_for_one, name: ${OtpAppCamel}.Supervisor)
+    do: Supervisor.start_link(repos(), strategy: :one_for_one, name: ${OtpAppCamel}.Supervisor)
+
+  defp repos do
+    start_repo? =
+      Application.get_env(:${OtpApp}, :start_repo, true) or System.get_env("IMM_TEST_DB") == "true"
+
+    if start_repo?, do: [${Repo}], else: []
+  end
 end

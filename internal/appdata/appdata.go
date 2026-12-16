@@ -27,14 +27,19 @@ type AppData struct {
 	SharedDir     string
 	ComponentsDir string
 	BuildDir      string
-	// The auth API app (<app>_auth, AuthWeb)
+	// The auth API app (<app>_auth, AuthWeb): its folder, lib, test and migration dirs, the shared
+	// account UI dir, its OTP app atom and its repo (<App>.AuthRepo)
 	AuthApp     string
 	AuthAppAtom string
 	AuthRepo    string
 	AuthAppDir  string
 	AuthLibDir  string
 	AuthTestDir string
-	Database    string // "postgres" | "sqlite"
+	// The shared account UI components: <LibDir>/lib/typescript/components/auth/account
+	AuthAccountUiDir string
+	// The auth repo's migrations: <app>_auth_db/priv/auth_repo/migrations
+	AuthMigrationsDir string
+	Database          string // "postgres" | "sqlite"
 }
 
 var umbrellaRe = regexp.MustCompile(`defmodule\s+(\w+)\.Umbrella\.MixProject`)
@@ -69,28 +74,30 @@ func FromCamel(camel, umbrella, database string) AppData {
 	auth := snake + "_auth"
 	authDir := filepath.Join(appDir, auth)
 	return AppData{
-		TypescriptDir: filepath.Join(lib, "lib", "typescript"),
-		MobileDirs:    scan(appDir, isMobile),
-		DockerDir:     docker,
-		SharedDir:     filepath.Join(docker, "shared"),
-		ComponentsDir: filepath.Join(docker, "components"),
-		BuildDir:      filepath.Join(docker, "build"),
-		AuthApp:       auth,
-		AuthAppAtom:   ":" + auth,
-		AuthRepo:      camel + ".AuthRepo",
-		AuthAppDir:    authDir,
-		AuthLibDir:    filepath.Join(authDir, "lib", auth),
-		AuthTestDir:   filepath.Join(authDir, "test", auth),
-		AppNameCamel:  camel,
-		AppNameSnake:  snake,
-		AppNameCaps:   strings.ToUpper(snake),
-		AppDir:        appDir,
-		LibDir:        lib,
-		UiDirs:        scan(appDir, isVite),
-		WebApiDirs:    scan(appDir, isWebApi),
-		WebDir:        filepath.Join(appDir, snake+"_web"),
-		UmbrellaDir:   umbrella,
-		Database:      database,
+		TypescriptDir:     filepath.Join(lib, "lib", "typescript"),
+		MobileDirs:        scan(appDir, isMobile),
+		DockerDir:         docker,
+		SharedDir:         filepath.Join(docker, "shared"),
+		ComponentsDir:     filepath.Join(docker, "components"),
+		BuildDir:          filepath.Join(docker, "build"),
+		AuthApp:           auth,
+		AuthAppAtom:       ":" + auth,
+		AuthRepo:          camel + ".AuthRepo",
+		AuthAppDir:        authDir,
+		AuthLibDir:        filepath.Join(authDir, "lib", auth),
+		AuthTestDir:       filepath.Join(authDir, "test", auth),
+		AuthAccountUiDir:  filepath.Join(lib, "lib/typescript/components/auth/account"),
+		AuthMigrationsDir: filepath.Join(appDir, snake+"_auth_db", "priv/auth_repo/migrations"),
+		AppNameCamel:      camel,
+		AppNameSnake:      snake,
+		AppNameCaps:       strings.ToUpper(snake),
+		AppDir:            appDir,
+		LibDir:            lib,
+		UiDirs:            scan(appDir, isVite),
+		WebApiDirs:        scan(appDir, isWebApi),
+		WebDir:            filepath.Join(appDir, snake+"_web"),
+		UmbrellaDir:       umbrella,
+		Database:          database,
 	}
 }
 

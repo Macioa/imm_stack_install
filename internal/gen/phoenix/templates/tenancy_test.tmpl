@@ -1,0 +1,77 @@
+defmodule ${AppNameCamel}Web.TenancyTest do
+  use ${AppNameCamel}Web.ConnCase, async: false
+
+  alias ${auth}.Accounts
+  alias ${auth}.Accounts.ApiToken
+  alias ${auth}.Accounts.SessionRotation
+  alias ${AppNameCamel}.Repo
+  alias Ithibati.Identity.Sessions
+
+  setup do
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(${AppNameCamel}.AuthRepo)
+    user = user()
+    {:ok, parent} = Accounts.create_account(user, %{name: "Parent"})
+    {:ok, child} = Accounts.create_account(user, %{name: "Child", parent_account_id: parent.id})
+    {:ok, user: user, parent: parent, child: child}
+  end
+
+  defp user do
+    {:ok, user} =
+      Accounts.register_user(%{
+        email: "user#{System.unique_integer([:positive])}@example.com",
+        password: "a valid long password"
+      })
+
+    user
+  end
+
+  defp purge(user, id, claims \\\\ %{}, headers \\\\ []) do
+    token = ApiToken.issue(user, Sessions.generate_session_token(user), DateTime.utc_now(), claims)
+
+    [{"authorization", "Bearer " <> token} | headers]
+    |> Enum.reduce(build_conn(), fn {name, value}, conn -> put_req_header(conn, name, value) end)
+    |> delete("/api/tenancy/#{id}")
+  end
+
+  defp account(id), do: %{"account_id" => id, "scope" => "self"}
+
+  test "a request acts in the account its token was signed for", %{user: user, child: child} do
+    conn = purge(user, child.id, account(child.id))
+    assert conn.assigns.current_account_id == child.id
+    assert Repo.get_account_id() == child.id
+
+    refute Map.has_key?(purge(user, child.id).assigns, :current_account_id)
+    assert Repo.get_account_id() == nil
+  end
+
+  test "account headers from the client are ignored", %{user: user, child: child} do
+    conn = purge(user, child.id, %{}, [{"x-account-id", child.id}, {"x-account-scope", "subtree"}])
+    refute Map.has_key?(conn.assigns, :current_account_id)
+  end
+
+  test "a token is signed for the session's account only for its members", %{user: user, parent: parent} do
+    session = Sessions.generate_session_token(user)
+    assert ApiToken.account_claims(user(), account(parent.id)) == %{}
+    assert ApiToken.account_claims(user, %{"account_id" => "nope"}) == %{}
+    :ok = SessionRotation.select_account(session, user, parent.id, "self")
+    assert %{access_token: token} = ApiToken.grant(session)
+    assert ApiToken.account_from_token(token) == {parent.id, "self"}
+
+    other = user()
+    other_session = Sessions.generate_session_token(other)
+    :ok = SessionRotation.select_account(other_session, other, parent.id, "self")
+    assert %{access_token: unsigned} = ApiToken.grant(other_session)
+    refute ApiToken.account_from_token(unsigned) == {parent.id, "self"}
+  end
+
+  test "a claim for an account the user left is refused", %{parent: parent} do
+    assert user() |> purge(parent.id, account(parent.id)) |> json_response(403)
+  end
+
+  test "only a deleted account is purged", %{user: user, child: child} do
+    assert %{"error" => "account_exists"} = user |> purge(child.id) |> json_response(409)
+    {:ok, _} = Accounts.delete_account(child)
+    assert %{"data" => counts} = user |> purge(child.id) |> json_response(200)
+    assert map_size(counts) == length(${AppNameCamel}.Tenancy.tenant_schemas())
+  end
+end

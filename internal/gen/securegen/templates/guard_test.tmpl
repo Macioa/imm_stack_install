@@ -1,0 +1,32 @@
+defmodule ${AppNameCamel}.Vault.GuardTest do
+  use ExUnit.Case, async: true
+
+  alias ${AppNameCamel}.Vault.{Guard, TokenStore}
+
+  defp user, do: "u#{System.unique_integer([:positive])}"
+
+  test "limits each user per action" do
+    uid = user()
+    assert Enum.all?(1..20, fn _ -> Guard.check(uid, "reveal") == :ok end)
+    assert {:error, :rate_limited} = Guard.check(uid, "reveal")
+    assert :ok = Guard.check(user(), "reveal")
+    assert :ok = Guard.check(uid, "write")
+  end
+
+  test "a step-up grant covers only the session that stepped up" do
+    uid = user()
+    refute Guard.stepped_up?(uid, "s1")
+    Guard.grant_step_up(uid, "s1")
+    assert Guard.stepped_up?(uid, "s1")
+    refute Guard.stepped_up?(uid, "s2")
+    refute Guard.stepped_up?(uid, nil)
+    refute Guard.stepped_up?(user(), "s1")
+  end
+
+  test "a stashed value is taken once" do
+    key = {:challenge, user()}
+    TokenStore.stash(key, :value, 30)
+    assert {:ok, :value} = TokenStore.take(key)
+    assert :error = TokenStore.take(key)
+  end
+end

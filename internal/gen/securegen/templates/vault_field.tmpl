@@ -1,0 +1,80 @@
+/**
+ * VaultField: a zero-state React wrapper around <secure-vault-field>. It keeps no value, so a secret
+ * never enters React state, Redux, cookies or storage; submit() asks the iframe to write it. The
+ * rules (JSON) and token provider are set as properties before the element connects.
+ *
+ * @module components/vault/VaultField
+ * @example
+ * \`\`\`tsx
+ * <VaultField ref={ref} mode="write" tokenProvider={(a) => mint(id, "api_key", a)} validation={rules} />
+ * \`\`\`
+ */
+import { createElement, forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import "./secure-vault-field";
+import "./vault.css";
+import type { TokenProvider, VaultRules } from "./secure-vault-field";
+
+const env = (import.meta as any).env || {};
+const VAULT_ORIGIN: string = env["VITE_VAULT_ORIGIN"] || "${VAULT_DEV_ORIGIN}";
+
+type VaultFieldHandle = { submit: () => Promise<void> | undefined; isValid: () => boolean };
+
+type VaultFieldProps = {
+  tokenProvider: TokenProvider;
+  mode?: "reveal" | "write";
+  placeholder?: string;
+  label?: string;
+  validation?: VaultRules | null;
+  vaultOrigin?: string;
+  className?: string;
+  onValidationChange?: (detail: { valid: boolean; error?: string }) => void;
+  onSaved?: () => void;
+  onError?: (detail: { reason?: string; error?: string }) => void;
+};
+
+const VaultField = forwardRef<VaultFieldHandle, VaultFieldProps>(function VaultField(
+  { tokenProvider, mode = "reveal", placeholder, label, validation, vaultOrigin = VAULT_ORIGIN, className, onValidationChange, onSaved, onError },
+  ref,
+) {
+  const elRef = useRef<any>(null);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    el.validationRules = validation || null;
+    el.tokenProvider = tokenProvider;
+  }, [validation, tokenProvider]);
+
+  useImperativeHandle(ref, () => ({
+    submit: () => elRef.current?.submit(),
+    isValid: () => elRef.current?.isValid ?? true,
+  }));
+
+  useEffect(() => {
+    const el = elRef.current,
+      handleValid = (e: Event) => onValidationChange?.((e as CustomEvent).detail),
+      handleSuccess = () => onSaved?.(),
+      handleError = (e: Event) => onError?.((e as CustomEvent).detail || {});
+    if (!el) return;
+    el.addEventListener("validation_change", handleValid);
+    el.addEventListener("write_success", handleSuccess);
+    el.addEventListener("write_error", handleError);
+    return () => {
+      el.removeEventListener("validation_change", handleValid);
+      el.removeEventListener("write_success", handleSuccess);
+      el.removeEventListener("write_error", handleError);
+    };
+  }, [onValidationChange, onSaved, onError]);
+
+  return createElement("secure-vault-field", {
+    ref: elRef,
+    "vault-origin": vaultOrigin,
+    mode,
+    placeholder,
+    label,
+    className: ["vault-field", className].filter(Boolean).join(" "),
+  });
+});
+
+export { VaultField, VAULT_ORIGIN };
+export type { VaultFieldHandle, VaultFieldProps };

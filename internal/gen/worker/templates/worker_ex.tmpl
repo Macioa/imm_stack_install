@@ -12,7 +12,7 @@ defmodule ${module} do
 
   require Logger
 
-  # Its queue, by id: a release of this worker alone keeps ImmQueue
+  @doc "The queue this worker consumes: {ImmQueue, queue id}. By id, so a release of this worker alone keeps ImmQueue."
   def queue, do: {ImmQueue, "${queue}"}
 
   @impl true

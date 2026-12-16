@@ -1,0 +1,98 @@
+
+/*
+                    *****************************
+                *** SECURE FIELD DECLARATIONS ***
+
+  Every field below is secret. Values are encrypted at rest and only ever cross
+  the vault iframe (its own origin): never React state, Redux, cookies or storage.
+  Values travel as strings; the type only documents intent.
+
+                    *****************************
+*/
+
+interface ImmutableGlobal
+  extends GenType<{
+//    * ${singleUpperCamel} *
+    secret: string;
+  }> {}
+
+/*
+                    ****************************
+                        *** GENERATOR ***
+
+  auth_tags are required: access tag or group names (any one grants access).
+  validation: declarative rules per field, sent to the vault as JSON (never code).
+     { required, minLength, maxLength, pattern, patternFlags ("imsu"), errorMessage }
+
+                    ****************************
+*/
+const Immutable: ImmutableGenerator = {
+  name: "${singleSnake}",
+  // Where the code goes. Leave a value empty for its default.
+  api: "", // web API from add_api that mints vault tokens (default: web)
+  db: "", // database from add_db (default: the main database)
+  ui: [], // UI app names that get the vault components (default: every UI app)
+  // REQUIRED: at least one access tag or group name. Needs add_auth.
+  auth_tags: [],
+  // One key per line: field -> rules
+  validation: {
+    secret: {
+      required: true,
+      maxLength: 4096,
+      // pattern: "^[A-Za-z0-9_-]+$",
+      // patternFlags: "",
+      // errorMessage: "Letters, digits, _ and - only",
+    },
+  },
+  generate: {
+    schema: "${singleUpperCamel}Secret",
+    databaseTable: "${pluralSnake}",
+    context: "${singleUpperCamel}Vault",
+    http_controller: "${singleUpperCamel}VaultController",
+    component: "${singleUpperCamel}VaultPanel",
+    test: true,
+  },
+};
+
+
+/*
+                    ****************************
+                        *** PRIMITIVES ***
+                    ****************************
+*/
+type integer = number & { __brand: "integer" };
+type text = string & { __brand: "text" };
+
+interface AllowedTypes {
+  [key: string]: string | text | integer;
+}
+type GenType<T extends AllowedTypes> = T;
+
+interface ImmutableValidation {
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  patternFlags?: string;
+  errorMessage?: string;
+}
+
+interface ImmutableGenerator {
+  name: string;
+  api?: string;
+  db?: string;
+  ui?: string[];
+  auth_tags: [string, ...string[]] | string[];
+  validation?: { [field: string]: ImmutableValidation };
+  generate: {
+    schema: string;
+    databaseTable: string;
+    context: string;
+    http_controller: string;
+    component?: string;
+    test?: boolean;
+  };
+}
+
+export { Immutable };
+export type { ImmutableGenerator, ImmutableGlobal, ImmutableValidation };

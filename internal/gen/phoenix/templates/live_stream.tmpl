@@ -1,0 +1,29 @@
+defmodule ${WebModule}.${singleUpperCamel}Live.Stream do
+  @moduledoc """
+  The live behaviour of ${pluralSnake} as LiveView callbacks: \`mount\` streams the ${pluralSnake} as
+  \`:${pluralSnake}\`, \`handle_info\` applies each \`${contextName}\` broadcast to that stream. A LiveView
+  delegates to them; \`${singleUpperCamel}Live.SSE\` runs the same callbacks for the React UI.
+
+  ## Examples
+
+      defdelegate mount(params, session, socket), to: ${WebModule}.${singleUpperCamel}Live.Stream
+      defdelegate handle_info(message, socket), to: ${WebModule}.${singleUpperCamel}Live.Stream
+  """
+  import Phoenix.LiveView, only: [connected?: 1, stream: 3, stream_insert: 3, stream_insert: 4, stream_delete: 3]
+
+  alias ${AppNameCamel}.${singleUpperCamel}
+  alias ${AppNameCamel}.${contextName}
+
+  @doc """
+  Streams the ${pluralSnake}, subscribing to changes first (once connected) so none are missed.
+  """
+  def mount(_params, _session, socket) do
+    if connected?(socket), do: ${contextName}.subscribe_${pluralSnake}()
+    {:ok, stream(socket, :${pluralSnake}, ${contextName}.all_${pluralSnake}())}
+  end
+
+  @doc """
+  Applies a \`${contextName}\` broadcast to the \`:${pluralSnake}\` stream.
+  """
+${handledEventClauses}  def handle_info(_message, socket), do: {:noreply, socket}
+end

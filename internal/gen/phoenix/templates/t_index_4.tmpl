@@ -8,7 +8,7 @@
 ${module_attrs(fields)}
   @fake_id "601d74e4-a8d3-4b6e-8365-eddb4c893327"
   @fake_attrs Map.put(@valid_attrs, :id, @fake_id)
-
+${tenant ? tenant_setup(AppNameCamel) : ""}
 ${gen_api_tests(apiFunctions, dict)}
-
+${tenant ? tenant_tests(tenantNames) : ""}
 end

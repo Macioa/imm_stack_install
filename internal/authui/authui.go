@@ -31,28 +31,30 @@ func injectOnce(file, marker string, injections []fsgen.Injection, caller string
 
 func uiStore(uiDir string) error {
 	return injectOnce(filepath.Join(uiDir, "src/store/index.tsx"), "UserStore: UserReducer", []fsgen.Injection{
-		{Kind: fsgen.After, Pattern: `import type \{ RequestsStoreState \} from "@requests\/index";`, Content: "\nimport { UserReducer } from \"@state/User\";\nimport type { UserStoreState } from \"@state/User\";"},
+		{Kind: fsgen.After, Pattern: `import type \{ RequestsStoreState \} from "@requests\/index";`, Content: "\nimport { UserReducer } from \"@state/User\";\nimport type { UserStoreState } from \"@state/User\";\nimport { connectAuth } from \"@requests/User\";"},
 		{Kind: fsgen.After, Pattern: `requestsStore: RequestsStoreState;`, Content: "\n  UserStore: UserStoreState;"},
 		{Kind: fsgen.After, Pattern: `requestsStore: requestReducer,`, Content: "\n    UserStore: UserReducer,"},
+		{Kind: fsgen.Replace, Fn: connectStoreAuth},
 	}, "add_auth_ui_store")
+}
+
+var storeExportRe = fsgen.MustRe(`\nexport \{ (\w+Store) \};`, "")
+
+// connectStoreAuth: the access token lives in the store only; boot trades the refresh cookie for one.
+func connectStoreAuth(c string) string {
+	return fsgen.JSReplace(storeExportRe, "", c, "\n// The access token lives in this store only; boot trades the refresh cookie for one\nconnectAuth($1);\n\nexport { $1 };")
 }
 
 // AddToUI ports add_auth_to_ui for one UI or mobile app dir (apps/<app>_<ui>); port is the auth API port.
 func AddToUI(uiDir string, a appdata.AppData, port ...int) error {
 	for _, m := range a.MobileDirs {
 		if m == uiDir {
-			return addToMobile(uiDir, append(port, 0)[0])
+			return addToMobile(uiDir, a, append(port, 0)[0])
 		}
 	}
 	steps := []func() error{
 		func() error { return uiStore(uiDir) },
-		func() error {
-			return injectOnce(filepath.Join(uiDir, "src/App.tsx"), "<UserMenu", []fsgen.Injection{
-				{Kind: fsgen.After, Pattern: `import \{ PhoenixSocketProvider \} from "@utils\/PhoenixSocketContext";`, Content: "\nimport { lazy, Suspense } from \"react\";"},
-				{Kind: fsgen.After, Pattern: `import ['"]\.\/App\.css['"];?`, Content: "\n\n// The account menu brings antd and the auth dialogs; load it after first paint\nconst UserMenu = lazy(() =>\n  import(\"@components/UserMenu\").then(({ UserMenu }) => ({ default: UserMenu })),\n);"},
-				{Kind: fsgen.After, Pattern: `<Provider store=\{\w+\}>`, Content: "\n<Suspense fallback={<span className=\"user-menu user-menu-placeholder\" />}>\n  <UserMenu />\n</Suspense>"},
-			}, "add_auth_ui_app")
-		},
+		func() error { return uiApp(a) },
 		func() error {
 			return injectOnce(filepath.Join(uiDir, "src/main.tsx"), "v5-patch-for-react-19", []fsgen.Injection{
 				{Kind: fsgen.After, Pattern: `import \{ createRoot \} from ['"]react-dom\/client['"];?`, Content: "\n// antd 5 static Modal/message need this to render under React 19.\nimport '@ant-design/v5-patch-for-react-19'"},
@@ -66,6 +68,14 @@ func AddToUI(uiDir string, a appdata.AppData, port ...int) error {
 		}
 	}
 	return nil
+}
+
+// uiApp: the UserMenu on the shared Home page every UI renders; added once.
+func uiApp(a appdata.AppData) error {
+	return injectOnce(filepath.Join(a.TypescriptDir, "components/Home.tsx"), "<UserMenu", []fsgen.Injection{
+		{Kind: fsgen.After, Pattern: `import ['"]\.\/Home\.css['"];?`, Content: "\nimport { lazy, Suspense } from \"react\";\n\n// The account menu brings antd and the auth dialogs; load it after first paint\nconst UserMenu = lazy(() => import(\"./UserMenu\").then(({ UserMenu }) => ({ default: UserMenu })));"},
+		{Kind: fsgen.After, Pattern: `const Home = \(\) => \(\s*<>`, Content: "\n    <Suspense fallback={<span className=\"user-menu user-menu-placeholder\" />}>\n      <UserMenu />\n    </Suspense>"},
+	}, "add_auth_ui_app")
 }
 
 // fakeAuthServer writes src/test/fakeAuthServer.tsx from the cached add_auth output (its content

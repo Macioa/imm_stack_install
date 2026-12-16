@@ -1,10 +1,10 @@
 /**
- * Mobile sign-in panel: signs in, registers and signs out through the shared auth requests.
+ * Mobile sign-in panel, shared by every mobile app: signs in, registers and signs out through the shared auth requests.
  *
- * @module components/SignIn
+ * @module components/mobile/SignIn
  * @example
  * \`\`\`tsx
- * import { SignIn } from "./components/SignIn";
+ * import { SignIn } from "@components/mobile/SignIn";
  * <SignIn />;
  * \`\`\`
  */
@@ -14,6 +14,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { loginUser, logoutUser, registerUser } from "@requests/User";
 import { selectUserdata } from "@state/User";
 import type { GenericAppState } from "@state/User";
+import { colors } from "@theme/active";
 
 const Button = ({ label, onPress }: { label: string; onPress: () => void }) => (
   <Pressable style={styles.button} onPress={onPress}>
@@ -21,7 +22,7 @@ const Button = ({ label, onPress }: { label: string; onPress: () => void }) => (
   </Pressable>
 );
 
-// Sign in, register and sign out against the auth app (EXPO_PUBLIC_AUTH_URL)
+/** Signs in, registers and signs out against the auth app (EXPO_PUBLIC_AUTH_URL) */
 const SignIn = () => {
   const dispatch = useDispatch(),
     user = useSelector((state: GenericAppState) => selectUserdata(state)),
@@ -52,11 +53,11 @@ const SignIn = () => {
 
 const styles = StyleSheet.create({
   form: { width: "100%", gap: 8 },
-  input: { borderWidth: 1, borderColor: "#c9c8c4", borderRadius: 8, padding: 10, fontSize: 16 },
-  button: { backgroundColor: "#1b1b1f", borderRadius: 8, padding: 12, alignItems: "center" },
-  buttonText: { color: "#ffffff", fontWeight: "600" },
-  text: { fontSize: 16, color: "#3a3a40" },
-  error: { color: "#b3261e" },
+  input: { borderWidth: 1, borderColor: colors.lineStrong, color: colors.strong, borderRadius: 8, padding: 10, fontSize: 16 },
+  button: { backgroundColor: colors.accent, borderRadius: 8, padding: 12, alignItems: "center" },
+  buttonText: { color: colors.onAccent, fontWeight: "600" },
+  text: { fontSize: 16, color: colors.text },
+  error: { color: colors.danger },
 });
 
 export { SignIn };

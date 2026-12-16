@@ -1,4 +1,4 @@
-// Package mark ports mark() and compute_header() (repair/index.ts, utils/gen_header.ts).
+// Package mark ports utils/mark.ts (mark) and compute_header (utils/gen_header.ts).
 package mark
 
 import (

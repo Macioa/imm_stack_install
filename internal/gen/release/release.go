@@ -28,6 +28,13 @@ func ReleaseName(r Release) string {
 
 func ReleaseDir(a appdata.AppData, r Release) string { return filepath.Join(a.BuildDir, r.Env) }
 
+// TerraformName: prod__web-auth-auth_db__gcp: named by cloud, so clouds never share Terraform state
+func TerraformName(r Release, cloud string) string { return ReleaseName(r) + "__" + cloud }
+
+func TerraformDir(a appdata.AppData, r Release, cloud string) string {
+	return filepath.Join(ReleaseDir(a, r), TerraformName(r, cloud))
+}
+
 // readOr: the project's own copy when there is one, so changes made to it are released
 func readOr(file string, fallback func() string) string {
 	if raw, err := os.ReadFile(file); err == nil {
@@ -88,10 +95,23 @@ func GenReleaseDockerfile(a appdata.AppData, r Release) ([]string, error) {
 	return generateOnce(ReleaseDir(a, r), ReleaseName(r)+".dockerfile", releaseDockerfile(a, r), "gen_release_dockerfile")
 }
 
-// GenReleaseTerraform: next to the release dockerfile, with its name
+var providers = map[string]func(appdata.AppData, Release, string) string{"gcp": tfGcp, "aws": tfAws, "azure": tfAzure}
+
+// GenReleaseTerraform: main.tf in the release's own folder, docker/build/<env>/<env>__<components>__<cloud>/
 func GenReleaseTerraform(a appdata.AppData, r Release, cloud string) ([]string, error) {
-	name := ReleaseName(r)
-	return generateOnce(ReleaseDir(a, r), name+".tf", providers[cloud](a, r, name), "gen_release_terraform")
+	return generateOnce(TerraformDir(a, r, cloud), "main.tf", providers[cloud](a, r, ReleaseName(r)), "gen_release_terraform")
+}
+
+func terraformFiles(a appdata.AppData, r Release, cloud string) ([]string, error) {
+	tf, err := GenReleaseTerraform(a, r, cloud)
+	if err != nil {
+		return nil, err
+	}
+	vars, err := GenReleaseTfvars(a, r, cloud)
+	if err != nil {
+		return nil, err
+	}
+	return append(tf, vars...), nil
 }
 
 var Platforms = []string{"android", "ios"}
@@ -142,14 +162,18 @@ type Result struct {
 	Notes   []string
 }
 
-// Run ports release: docker/build/<env>/<env>__<components>.dockerfile, and the .tf of the same
-// name for a cloud. Both are written only when new.
+// Run ports release: docker/build/<env>/<env>__<components>.dockerfile, and for a cloud
+// <env>__<components>__<cloud>/main.tf with its .auto.tfvars. Each is written only when new.
+// When no component matches, nothing is written.
 func Run(a appdata.AppData, env string, names []string, cloud, platform string) (Result, error) {
 	r := Release{env, pick(GetComponents(a), names)}
 	if e := mobileError(r.Components, cloud); e != "" {
 		return Result{Release: r, Files: []string{}, Error: e, Notes: []string{}}, nil
 	}
-	if len(r.Components) > 0 && r.Components[0].Kind == "mobile" && platform == "ios" {
+	if len(r.Components) == 0 {
+		return Result{Release: r, Files: []string{}, Notes: []string{}}, nil
+	}
+	if r.Components[0].Kind == "mobile" && platform == "ios" {
 		return Result{Release: r, Files: []string{}, Notes: iosSteps(r.Components[0])}, nil
 	}
 	files, err := GenReleaseDockerfile(a, r)
@@ -157,7 +181,7 @@ func Run(a appdata.AppData, env string, names []string, cloud, platform string) 
 		return Result{}, err
 	}
 	if cloud != "" {
-		tf, err := GenReleaseTerraform(a, r, cloud)
+		tf, err := terraformFiles(a, r, cloud)
 		if err != nil {
 			return Result{}, err
 		}

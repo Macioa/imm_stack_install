@@ -1,0 +1,16 @@
+defmodule ${AppNameCamel}.Vault.CipherTest do
+  use ExUnit.Case, async: true
+  alias ${AppNameCamel}.Vault.Cipher
+
+  test "round trips and never stores the plaintext" do
+    stored = Cipher.encrypt("s3cret")
+    refute stored =~ "s3cret"
+    assert {:ok, "s3cret"} = Cipher.decrypt(stored)
+    refute Cipher.encrypt("s3cret") == stored
+  end
+
+  test "refuses a tampered value" do
+    <<head::binary-size(29), last, rest::binary>> = Cipher.encrypt("s3cret")
+    assert :error = Cipher.decrypt(head <> <<Bitwise.bxor(last, 1)>> <> rest)
+  end
+end

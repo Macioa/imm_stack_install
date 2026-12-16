@@ -1,12 +1,12 @@
 /**
- * Babel plugin that defines import.meta.env with the Vite variable names the shared code reads,
+ * Babel plugin, shared by every mobile app, that defines import.meta.env with the Vite variable names the shared code reads,
  * filled from the EXPO_PUBLIC_ variables Metro inlines.
  *
  * @module babel_import_meta_env
  * @example
  * \`\`\`js
  * // babel.config.js
- * plugins: ["./babel_import_meta_env.js"]
+ * plugins: ["../babel_import_meta_env"]
  * \`\`\`
  */
 // import.meta.env -> the Vite names the shared code reads, from EXPO_PUBLIC_ variables Metro inlines.

@@ -1,0 +1,110 @@
+defmodule ${AppNameCamel}.Vault.Tokens do
+  @moduledoc """
+  Single-use, 30 second PASETO v4.public vault tokens, scoped to one action ("reveal" or "write")
+  on one field of one record of one secure kind, for the vault iframe only (aud "vault-iframe").
+
+  The host app mints one for a signed-in user it has authorized; the vault iframe spends it at
+  /vault_api. Signed with Ed25519 from its own seed (VAULT_TOKEN_SEED), apart from login tokens.
+  Claims hold ids only, never a secret. Signatures use PASETO pre-authentication encoding (PAE):
+  a count, then each piece with its length.
+
+  ## Examples
+
+      alias ${AppNameCamel}.Vault.Tokens
+
+      token = Tokens.mint(user_id, kind, record_id, field, "reveal")
+      Tokens.verify_and_consume(token, "reveal")
+      #=> {:ok, claims} once, then {:error, :unauthorized}
+  """
+  alias ${AppNameCamel}.Vault.TokenStore
+
+  @header "v4.public."
+  @aud "vault-iframe"
+  @actions ["reveal", "write"]
+
+  @doc "Mints a token for one action on one field of one record."
+  def mint(user_id, kind, record_id, field, action) when action in @actions do
+    jti = Ecto.UUID.generate()
+
+    claims = %{
+      "sub" => to_string(user_id),
+      "kind" => kind,
+      "record_id" => to_string(record_id),
+      "field" => field,
+      "action" => action,
+      "jti" => jti,
+      "exp" => DateTime.utc_now() |> DateTime.add(ttl(), :second) |> DateTime.to_iso8601(),
+      "aud" => @aud
+    }
+
+    :ok = TokenStore.put_single_use(jti, ttl())
+    sign(Jason.encode!(claims))
+  end
+
+  @doc "Verifies a token for the expected action and consumes it: {:ok, claims} or {:error, :unauthorized}."
+  def verify_and_consume(token, expected_action) do
+    with {:ok, json} <- open(token),
+         {:ok, claims} <- Jason.decode(json),
+         @aud <- claims["aud"],
+         ^expected_action <- claims["action"],
+         :ok <- check_expiration(claims["exp"]),
+         :ok <- TokenStore.consume_single_use(claims["jti"]) do
+      {:ok, claims}
+    else
+      _ -> {:error, :unauthorized}
+    end
+  end
+
+  def ttl, do: Keyword.get(config(), :token_ttl, 30)
+
+  defp check_expiration(exp_iso) when is_binary(exp_iso) do
+    with {:ok, exp, _} <- DateTime.from_iso8601(exp_iso),
+         :gt <- DateTime.compare(exp, DateTime.utc_now()) do
+      :ok
+    else
+      _ -> {:error, :expired}
+    end
+  end
+
+  defp check_expiration(_exp), do: {:error, :expired}
+
+  defp sign(message) do
+    {_public, secret} = keypair()
+    signature = :crypto.sign(:eddsa, :none, pae([@header, message, "", ""]), [secret, :ed25519])
+    @header <> Base.url_encode64(message <> signature, padding: false)
+  end
+
+  defp open(@header <> body) do
+    {public, _secret} = keypair()
+
+    with false <- String.contains?(body, "."),
+         {:ok, raw} when byte_size(raw) > 64 <- Base.url_decode64(body, padding: false),
+         {message, signature} = split(raw),
+         true <- :crypto.verify(:eddsa, :none, pae([@header, message, "", ""]), signature, [public, :ed25519]) do
+      {:ok, message}
+    else
+      _ -> :error
+    end
+  end
+
+  defp open(_token), do: :error
+
+  defp split(raw), do: {binary_part(raw, 0, byte_size(raw) - 64), binary_part(raw, byte_size(raw), -64)}
+
+  defp pae(pieces), do: Enum.reduce(pieces, le64(length(pieces)), &(&2 <> le64(byte_size(&1)) <> &1))
+  defp le64(n), do: <<n::little-unsigned-64>>
+
+  defp keypair, do: :crypto.generate_key(:eddsa, :ed25519, seed())
+
+  defp seed do
+    case config() |> Keyword.get(:token_seed) |> decode() do
+      <<seed::binary-size(32)>> -> seed
+      _ -> raise "Vault token seed must be 32 bytes in url-safe base64 (VAULT_TOKEN_SEED)"
+    end
+  end
+
+  defp decode(nil), do: nil
+  defp decode(value), do: Base.url_decode64!(value, padding: false)
+
+  defp config, do: Application.get_env(:${AppNameSnake}, ${AppNameCamel}.Vault, [])
+end

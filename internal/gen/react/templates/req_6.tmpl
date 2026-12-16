@@ -1,12 +1,10 @@
 const update${singleUpperCamel} = (${singleLowerCamel}: ${singleUpperCamel}, dispatch: Dispatch) => 
-    Request.API({
+    Request.API({ ${base}
       name: "update${singleUpperCamel}",
       route: "${singleSnake}",
       options: {
         method: "PUT",
         body: JSON.stringify(${singleLowerCamel}),
       },
-      // Only a single entity is selected; a batch request answers with an array
-      callback: (res: any) =>
-        Array.isArray(res.data) ? null : dispatch(set${singleUpperCamel}(res.data)),
+      callback: dispatchSingle(dispatch, set${singleUpperCamel}),
     }, dispatch) as Promise<${singleUpperCamel}Response>;

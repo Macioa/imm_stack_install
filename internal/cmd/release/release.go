@@ -104,6 +104,11 @@ func Run(argv []string) error {
 	for _, db := range rel.TimeSeriesUnsupported(a.cloud, res.Release.Components) {
 		logx.Log(1, "YELLOW", "\nWARNING: "+rel.TimeSeriesWarning(a.cloud, db))
 	}
+	if a.cloud != "" {
+		for _, w := range rel.QueueWarnings(app, res.Release, a.cloud) {
+			logx.Log(1, "YELLOW", "\nWARNING: "+w)
+		}
+	}
 	if len(res.Files) == 0 {
 		logx.Log(1, "GREEN", "\n\nRelease files already exist for "+a.env+": left as they are.\n")
 		return nil

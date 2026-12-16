@@ -70,3 +70,32 @@ func MainMigrationDirFlag(a appdata.AppData) string {
 	}
 	return " --migration-dir ../" + a.AppNameSnake + "_db/priv/repo/migrations"
 }
+
+// MainMigrationDir: the same folder as a path from the umbrella, for files written without phx generators.
+func MainMigrationDir(a appdata.AppData) string {
+	dir := DbNames(a, a.AppNameSnake, nil).DbDir
+	if _, err := os.Stat(dir); err == nil {
+		return filepath.Join(dir, "priv/repo/migrations")
+	}
+	return filepath.Join(a.LibDir, "priv/repo/migrations")
+}
+
+// MainRepoFile: the main repo, in the main database's app, or the core app's in older projects.
+func MainRepoFile(a appdata.AppData) string {
+	base := a.LibDir
+	if dir := DbNames(a, a.AppNameSnake, nil).DbDir; exists(dir) {
+		base = dir
+	}
+	return filepath.Join(base, "lib", a.AppNameSnake, "repo.ex")
+}
+
+// HasTenantRepo: true once the first tenant entity has limited the main repo's queries to an account.
+func HasTenantRepo(a appdata.AppData) bool {
+	raw, err := os.ReadFile(MainRepoFile(a))
+	return err == nil && strings.Contains(string(raw), "def put_account_id")
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}

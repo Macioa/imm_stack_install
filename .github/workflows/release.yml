@@ -12,8 +12,8 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
-      - name: Read PORT_SOURCE
-        run: echo "PORT_COMMIT=$(sed -n 's/^commit=//p' PORT_SOURCE)" >> "$GITHUB_ENV"
+      - name: Read the ported commit
+        run: echo "PORT_COMMIT=$(jq -r .meta.commit versions/port_main.json)" >> "$GITHUB_ENV"
       - uses: goreleaser/goreleaser-action@v6
         with: { version: "~> v2", args: release --clean }
         env:

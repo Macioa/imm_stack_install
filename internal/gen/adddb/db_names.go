@@ -54,8 +54,8 @@ var databases = map[string]database{
 	},
 	"sqlite": {
 		adapter:        "if(Mix.env() in [:dev, :test], do: Ecto.Adapters.SQLite3, else: Ecto.Adapters.Postgres)",
-		deps:           "\n      {:ecto_sqlite3, \"~> 0.26\"},\n      # ecto_sqlite3 0.26 crashes on ecto 3.15 joins; drop this pin once it supports 3.15\n      {:ecto, \"~> 3.14.3\", override: true},",
-		ectoSql:        "~> 3.14.0",
+		deps:           "\n      {:ecto_sqlite3, \"~> 0.27\"},",
+		ectoSql:        "~> 3.15",
 		authRepoTuning: "journal_mode: :wal,\n  foreign_keys: :on,\n  busy_timeout: 5_000,\n  default_transaction_mode: :immediate,\n  ",
 		connection: func(name string) string {
 			return "database: Path.expand(\"../../" + name + ".db\", __DIR__),"

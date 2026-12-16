@@ -18,8 +18,10 @@ ${header}
     timestamps(type: :utc_datetime)
   end
 
+  @doc "The statuses a payment can have"
   def statuses, do: @statuses
 
+  @doc "Casts and validates a payment; it pays for exactly one subscription or one purchase"
   def changeset(payment, attrs) do
     payment
     |> cast(attrs, [:user_id, :provider, :status, :amount, :currency, :checkout_id, :checkout_url, :provider_payment_id, :paid_at, :billing_account_id, :subscription_id, :purchase_id])
@@ -31,7 +33,6 @@ ${header}
     |> assoc_constraint(:purchase)
   end
 
-  # A payment pays for exactly one subscription or one purchase
   defp validate_one_owner(changeset) do
     case {get_field(changeset, :subscription_id), get_field(changeset, :purchase_id)} do
       {nil, nil} -> add_error(changeset, :subscription_id, "or purchase_id is required")

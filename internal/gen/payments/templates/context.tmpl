@@ -19,6 +19,14 @@ defmodule ${Web}.Payments do
       ${Web}.Payments.list_subscription_plans(account_id)
       ${Web}.Payments.entitlements(account_id)
       ${Web}.Payments.checkout(user, %{"kind" => "subscription", "plan_id" => plan_id, "account_id" => account_id})
+
+  An account's billing comes from the billing accounts that exist for its chain, nearest first.
+  It holds the rows held by the account itself, or by an ancestor through a plan with subtree coverage.
+
+
+
+  Starting a subscription or purchase inserts it and its first payment in one transaction;
+  checkout returns to the UI that asked (the controller sets "origin").
   """
   import Ecto.Query
 
@@ -75,7 +83,6 @@ defmodule ${Web}.Payments do
   @doc "The auth account a billing account belongs to"
   def account_id(billing_account_id), do: Repo.get!(BillingAccount, billing_account_id).account_id
 
-  # Billing accounts that exist for the chain, nearest first, as {account_id, billing_account_id}
   defp chain_billing(chain) do
     ids = Repo.all(from b in BillingAccount, where: b.account_id in ^chain, select: {b.account_id, b.id}) |> Map.new()
     chain |> Enum.filter(&Map.has_key?(ids, &1)) |> Enum.map(&{&1, ids[&1]})
@@ -83,7 +90,9 @@ defmodule ${Web}.Payments do
 
   ## Plans
 
+  @doc "Active subscription plans offered to the account: global ones and those held by it or an ancestor"
   def list_subscription_plans(account_id), do: list_plans(SubscriptionPlan, account_id)
+  @doc "Active one-time purchase plans offered to the account: global ones and those held by it or an ancestor"
   def list_purchase_plans(account_id), do: list_plans(PurchasePlan, account_id)
 
   defp list_plans(schema, account_id) do
@@ -95,6 +104,7 @@ defmodule ${Web}.Payments do
     |> Repo.all()
   end
 
+  @doc "The plan of a kind (subscription or purchase) by id, or nil"
   def get_plan(kind, id) when is_map_key(@plans, kind), do: Repo.get(@plans[kind], id)
   def get_plan(_kind, _id), do: nil
 
@@ -151,7 +161,6 @@ defmodule ${Web}.Payments do
   @doc "Everything that covers the account now"
   def entitlements(account_id), do: %{subscriptions: active_subscriptions(account_id), purchases: purchases(account_id)}
 
-  # Rows held by the account itself, or by an ancestor through a plan with subtree coverage
   defp covering(account_id, schema, plan_schema) do
     chain = account_id |> account_chain() |> chain_billing()
     own = Enum.find_value(chain, fn {id, billing_id} -> id == account_id && billing_id end)
@@ -165,6 +174,7 @@ defmodule ${Web}.Payments do
       order_by: [desc: r.inserted_at]
   end
 
+  @doc "The account's payments, newest first; [] when it has no billing account"
   def list_payments(account_id) do
     case Repo.get_by(BillingAccount, account_id: account_id) do
       nil -> []
@@ -172,6 +182,7 @@ defmodule ${Web}.Payments do
     end
   end
 
+  @doc "The payment with this id, or nil"
   def get_payment(id), do: Repo.get(Payment, id)
 
   ## Checkout
@@ -200,7 +211,6 @@ defmodule ${Web}.Payments do
 
   def checkout(_user, _params), do: {:error, :bad_request}
 
-  # The subscription or purchase and its first payment, in one transaction
   defp start(kind, billing, plan, user, provider, tenant) do
     owner = %{billing_account_id: billing.id, plan_id: plan.id, user_id: user.id, tenant_id: tenant, provider: provider}
 
@@ -236,7 +246,6 @@ defmodule ${Web}.Payments do
     }
   end
 
-  # Back to the UI that asked (the controller sets "origin")
   defp return_url(params, result) do
     origin = Map.get_lazy(params, "origin", &${Web}.Endpoint.url/0)
     "#{origin}/?payment=#{result}&checkout_id={CHECKOUT_SESSION_ID}"

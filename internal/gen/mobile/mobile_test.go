@@ -30,8 +30,14 @@ func TestMobileName(t *testing.T) {
 func TestFiles(t *testing.T) {
 	a := testApp()
 	files := mobileFiles(a, Names(a, ""))
-	if len(files) != 11 {
+	if len(files) != 9 || len(sharedMobileFiles(a)) != 3 {
 		t.Fatalf("%d files", len(files))
+	}
+	if env := files[5].content; files[5].name != ".env" || !strings.HasSuffix(env, "# Keep in step with THEME in config/config.exs: default, business_slate, schoolyard_chalk, neo_brutalism, frosted_glass, eink_swiss, cozy_clay\nEXPO_PUBLIC_UI_THEME=default\n") {
+		t.Errorf("%q", env)
+	}
+	if got := connectStoreAuth("x\nexport { MyAppStore };\n"); got != "x\n// The access token lives in this store only; boot trades the refresh cookie for one\nconnectAuth(MyAppStore);\n\nexport { MyAppStore };\n" {
+		t.Errorf("%q", got)
 	}
 	byName := map[string]string{}
 	for _, f := range files {

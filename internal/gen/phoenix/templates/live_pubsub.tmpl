@@ -1,0 +1,34 @@
+
+  alias ${AppNameCamel}.Utils.Broadcast
+
+  @topic "${pluralNameSnake}"
+
+  @doc """
+  Subscribes the caller to ${genName} changes: it receives \`{:created | :updated | :deleted, [%${genCamelName}{}]}\`.
+
+  ## Examples
+
+      iex> subscribe_${pluralNameSnake}()
+      :ok
+  """
+  def subscribe_${pluralNameSnake}, do: Broadcast.subscribe(@topic)
+
+  @doc """
+  Stops the caller receiving ${genName} changes.
+
+  ## Examples
+
+      iex> unsubscribe_${pluralNameSnake}()
+      :ok
+  """
+  def unsubscribe_${pluralNameSnake}, do: Broadcast.unsubscribe(@topic)
+
+  @doc """
+  Every ${genName}, unpaginated and uncounted, for a live stream's mount.
+
+  ## Examples
+
+      iex> all_${pluralNameSnake}()
+      [%${genCamelName}{}]
+  """
+  def all_${pluralNameSnake}, do: Repo.all(${genCamelName})

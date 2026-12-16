@@ -59,22 +59,57 @@ func pick(list []string, generated []headed, custom func(string) string) []strin
 	return out
 }
 
-func reducers(g genfile.Generator) []string {
-	v := nameVars(g)
-	return pick(g.Generate.StateSlice.Reducers, []headed{
-		{render("red_0", v), render("red_1", v)},
-		{render("red_2", v), render("red_3", v)},
-	}, customReducer)
+// liveReducers ports LIVE_REDUCERS: mount, insert and remove for the live stream.
+func liveReducers(v tmpl.Vars) []headed {
+	return []headed{
+		{render("red_mount_h", v), render("red_mount", v)},
+		{render("red_insert_h", v), render("red_insert", v)},
+		{render("red_remove_h", v), render("red_remove", v)},
+	}
 }
 
-// reducerTests keeps the TS pairing: setOneTest is keyed by the setMany header and vice versa.
+// withUnlistedLiveReducers ports with_unlisted_live_reducers: with liveRequests, the live reducers
+// the genfile does not list are added after its own.
+func withUnlistedLiveReducers(g genfile.Generator) []string {
+	listed := []string{}
+	if g.Generate.StateSlice != nil {
+		listed = append(listed, g.Generate.StateSlice.Reducers...)
+	}
+	if g.Generate.LiveRequests == nil {
+		return listed
+	}
+	out := append([]string{}, listed...)
+	for _, r := range liveReducers(nameVars(g)) {
+		found := false
+		for _, l := range listed {
+			found = found || l == r.header
+		}
+		if !found {
+			out = append(out, r.header)
+		}
+	}
+	return out
+}
+
+func reducers(g genfile.Generator) []string {
+	v := nameVars(g)
+	return pick(withUnlistedLiveReducers(g), append([]headed{
+		{render("red_0", v), render("red_1", v)},
+		{render("red_2", v), render("red_3", v)},
+	}, liveReducers(v)...), customReducer)
+}
+
+// reducerTests ports get_reducer_tests: each generated test is keyed by its reducer's header.
 func reducerTests(g genfile.Generator) []string {
 	v := nameVars(g)
-	one := render("red_5", v)
-	many := render("red_7", v)
-	return pick(g.Generate.StateSlice.Reducers, []headed{
+	one, many := render("red_0", v), render("red_2", v)
+	live := liveReducers(v)
+	return pick(withUnlistedLiveReducers(g), []headed{
 		{one, render("red_6", tmpl.Merge(v, tmpl.Vars{"header": one}))},
 		{many, render("red_8", tmpl.Merge(v, tmpl.Vars{"header": many}))},
+		{live[0].header, render("red_mount_test", v)},
+		{live[1].header, render("red_insert_test", v)},
+		{live[2].header, render("red_remove_test", v)},
 	}, func(h string) string { return render("red_9", tmpl.Vars{"header": h}) })
 }
 
@@ -132,11 +167,25 @@ var loremDict = map[string]string{
 	"any":     "Lorem.generateSentences(1)",
 }
 
+// lorem ports loremFunctions: a list type (number[]) gets a list of its inner sample; an unknown
+// type gets a sentence.
 func lorem(t string) string {
+	if strings.HasSuffix(t, "[]") {
+		return "[" + lorem(strings.TrimSuffix(t, "[]")) + "]"
+	}
 	if v, ok := loremDict[t]; ok {
 		return v
 	}
-	return "undefined"
+	return loremDict["any"]
+}
+
+func typeEX(types genfile.Types, keys ...string) []genfile.Field {
+	for _, k := range keys {
+		if t := types[k]; t != nil {
+			return t.EX
+		}
+	}
+	return nil
 }
 
 func typeTS(types genfile.Types, keys ...string) []genfile.Field {
@@ -208,13 +257,17 @@ func GenEntityStore(g genfile.Generator, types genfile.Types) error {
 	generic := mark.Mark(render("generic_app_state", v), sc, "GENERIC_APPSTATE", "TS")
 
 	content := render("store_doc", v) + "import { createSlice } from \"@reduxjs/toolkit\";\nimport type { PayloadAction } from \"@reduxjs/toolkit\";\n" +
-		when(gen.Factory, `import Lorem from "../utils/lorem";`) + "\n\n" +
+		when(gen.Factory, `import Lorem from "../utils/lorem";`) + "\n" +
+		when(gen.LiveRequests != nil, `import { reconcile, upsertAllAt, withoutIds } from "../utils/list";`) + "\n" +
+		when(gen.TsType != "", `import type { EntityReadProps, EntityWriteProps } from "../utils/props";`) + "\n\n" +
 		when(gen.TsType != "", "\n"+typeDef+"\n") + "\n" +
 		when(gen.AppState != "", "\n"+state+"\n") + "\n" +
 		when(gen.AppState != "", "\n"+initialState+"\n") + "\n" +
 		when(gen.Factory, "\n"+factoryFun+"\n") + "\n" +
 		when(slice != "", "\n"+sliceCode+"\n") + "\n\n" +
-		generic + "\n\n" + strings.Join(exports, "\n") + "\n"
+		generic + "\n\n" +
+		when(gen.TsType != "", "export type "+sc+"ReadProps = EntityReadProps<"+gen.TsType+", \""+n.SingleLowerCamel+"\", \""+n.PluralLowerCamel+"\">;\nexport type "+sc+"WriteProps = EntityWriteProps<"+gen.TsType+">;") +
+		"\n\n" + strings.Join(exports, "\n") + "\n"
 
 	dir := filepath.Join(g.App.LibDir, "lib/typescript/state/")
 	if _, err := fsgen.Generate(dir, sc+".tsx", content, "gen_entity_store"); err != nil {
@@ -260,12 +313,34 @@ func compact(list []string, more ...string) []string {
 	return out
 }
 
+// apiRequestBase ports api_request_base.ts: request imports and base URL for the genfile's API.
+// The main web app ("web") is the default API_URL. An add_api app runs on its own port: the
+// server writes VITE_UI_<API>_URL to the UI .env at boot, and the emitted requests read it. The
+// account travels in the access token, so a tenant entity needs nothing extra.
+func apiRequestBase(api, indexPath string, names []string) (imports, constants, base string) {
+	if api == "" {
+		api = "web"
+	}
+	importLine := func(more ...string) string {
+		all := append(append([]string{"Request"}, names...), more...)
+		return "import { " + strings.Join(all, ", ") + " } from \"" + indexPath + "\";"
+	}
+	if api == "web" {
+		return importLine(), "", ""
+	}
+	envKey := "VITE_UI_" + strings.ToUpper(api) + "_URL"
+	return importLine("withSlash"),
+		"\nconst apiUrl = (import.meta as any).env[\"" + envKey + "\"];\nconst baseUrl = apiUrl ? `${withSlash(apiUrl)}api/` : undefined;\n",
+		"baseUrl, "
+}
+
 // GenEntityRequests ports gen_entitiy_requests.ts.
 func GenEntityRequests(g genfile.Generator) (string, error) {
 	if g.Generate.Requests == nil {
 		return "", nil
 	}
-	v := nameVars(g)
+	imports, constants, base := apiRequestBase(g.Target.Api, "./index", []string{"dispatchSingle"})
+	v := tmpl.Merge(nameVars(g), tmpl.Vars{"requestImports": imports, "constants": constants, "base": base})
 	sc := g.Name.SingleUpperCamel
 	apis := []string{}
 	for _, t := range []string{"req_3", "req_4", "req_5", "req_6", "req_7"} {
@@ -321,4 +396,14 @@ func addReducerToStore(g genfile.Generator, uiDir string) (string, error) {
 		}
 		return content
 	}}}, fsgen.InjectOpts{Caller: "addReducerToGlobal"})
+}
+
+// GenEntityLiveRequests ports gen_entity_live_requests.ts: requests/<Entity>Live.tsx.
+func GenEntityLiveRequests(g genfile.Generator) (string, error) {
+	if g.Generate.LiveRequests == nil {
+		return "", nil
+	}
+	v := tmpl.Merge(nameVars(g), tmpl.Vars{"hook": g.Generate.LiveRequests.Name})
+	sc := g.Name.SingleUpperCamel
+	return fsgen.Generate(filepath.Join(g.App.LibDir, "lib/typescript/requests/"), sc+"Live.tsx", render("live_requests", v), "gen_entity_live_requests")
 }

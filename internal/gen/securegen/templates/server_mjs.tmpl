@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+/**
+ * Serves the vault origin with its security headers, or writes it to dist/ for a CDN.
+ *   node server.mjs           serve on VAULT_PORT (default 4100)
+ *   node server.mjs --build   write dist/ (index.html filled in, plus _headers with the CSP)
+ * Env: VAULT_ALLOWED_ORIGINS (comma-separated host app origins), VAULT_API_BASE (main web origin + /vault_api)
+ * Production: serve it from its own subdomain (vault.example.com), never the app's origin.
+ *
+ * @module server
+ * @example
+ * \\\`\\\`\\\`sh
+ * VAULT_ALLOWED_ORIGINS=https://app.example.com VAULT_API_BASE=https://api.example.com/vault_api node server.mjs --build
+ * \\\`\\\`\\\`
+ */
+import { createServer } from "node:http";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url)),
+  devUiOrigins = ["localhost", "127.0.0.1"].flatMap((host) =>
+    Array.from({ length: 11 }, (_, i) => \`http://\${host}:\${5173 + i}\`),
+  ),
+  allowed = (process.env.VAULT_ALLOWED_ORIGINS || devUiOrigins.join(","))
+    .split(",")
+    .map((o) => new URL(o.trim()).origin),
+  apiBase = (process.env.VAULT_API_BASE || "http://localhost:4000/vault_api").replace(/\\/$/, ""),
+  apiOrigin = new URL(apiBase).origin,
+  port = Number(process.env.VAULT_PORT || 4100),
+  attr = (s) => s.replace(/[&"<>]/g, (c) => \`&#\${c.charCodeAt(0)};\`),
+  csp = [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    \`connect-src \${apiOrigin}\`,
+    \`frame-ancestors \${allowed.join(" ")}\`,
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; "),
+  headers = {
+    "Content-Security-Policy": csp,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  },
+  page = () =>
+    readFileSync(join(here, "public", "index.html"), "utf8")
+      .replace("__VAULT_ALLOWED_ORIGINS__", attr(allowed.join(",")))
+      .replace("__VAULT_API_BASE__", attr(apiBase)),
+  widget = () => readFileSync(join(here, "public", "vault-widget.js"), "utf8"),
+  routes = {
+    "/": () => ["text/html; charset=utf-8", page()],
+    "/index.html": () => ["text/html; charset=utf-8", page()],
+    "/vault-widget.js": () => ["text/javascript; charset=utf-8", widget()],
+  };
+
+const build = () => {
+  const dist = join(here, "dist"),
+    headerLines = Object.entries(headers).map(([k, v]) => \`  \${k}: \${v}\`).join("\\n");
+  mkdirSync(dist, { recursive: true });
+  writeFileSync(join(dist, "index.html"), page());
+  writeFileSync(join(dist, "vault-widget.js"), widget());
+  writeFileSync(join(dist, "_headers"), \`/*\\n\${headerLines}\\n\`);
+  console.log(\`${AppData.AppNameSnake}_vault: wrote \${dist}\`);
+};
+
+const serve = () =>
+  createServer((req, res) => {
+    const route = req.method === "GET" && routes[new URL(req.url || "/", "http://vault").pathname],
+      [type, body] = route ? route() : [];
+    if (!type) return res.writeHead(404, headers).end();
+    res.writeHead(200, { ...headers, "Content-Type": type }).end(body);
+  }).listen(port, () => console.log(\`${AppData.AppNameSnake}_vault on http://localhost:\${port} (api \${apiBase})\`));
+
+process.argv.includes("--build") ? build() : serve();

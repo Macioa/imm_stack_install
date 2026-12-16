@@ -2,7 +2,6 @@ package main
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -16,48 +15,46 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
+
+	"github.com/Macioa/imm_stack_install/internal/versions"
 )
 
 const sentinel = "zqx_sentinel"
 
-// readPortSource parses KEY=VALUE lines (repo, branch, commit).
-func readPortSource(file string) (map[string]string, error) {
-	f, err := os.Open(file)
+// readVersions is versions.sh plus the port-only pnpm and immgit pins from port_main.json.
+func readVersions(file string, port versions.Port) (map[string]string, error) {
+	out, err := versions.ReadVersionsSh(file)
 	if err != nil {
-		return nil, fmt.Errorf("run from the repo root (PORT_SOURCE missing): %w", err)
+		return nil, err
 	}
-	defer f.Close()
-	out := map[string]string{}
-	s := bufio.NewScanner(f)
-	for s.Scan() {
-		line := strings.TrimSpace(s.Text())
-		if k, v, ok := strings.Cut(line, "="); ok && !strings.HasPrefix(line, "#") {
-			out[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
+	for _, k := range []string{"PNPM_VERSION", "IMMGIT_VERSION"} {
+		if p := port.Toolchain[k]; p != "" {
+			out[k] = p
 		}
 	}
 	return out, nil
 }
 
-var versionLine = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
-
-func readVersions(file string) (map[string]string, error) {
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
+// recordBundle writes this platform's bundle_main.json entry: the resolved hex and npm versions
+// of every TS init run (mix.lock, pnpm-lock.yaml), the toolchain pins and the archive checksum.
+func recordBundle(runs, out, commit string, pins map[string]string) error {
+	name := fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	sum, _ := os.ReadFile(filepath.Join(out, name+".sha256"))
+	entry := versions.Bundle{Meta: versions.BundleMeta{Source: commit, BuiltAt: time.Now().UTC().Format(time.RFC3339), Archive: name},
+		Toolchain: pins, Hex: map[string]string{}, Npm: map[string]string{}}
+	if f := strings.Fields(string(sum)); len(f) > 0 {
+		entry.Meta.SHA256 = f[0]
 	}
-	out := map[string]string{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if m := versionLine.FindStringSubmatch(strings.TrimRight(line, "\r")); m != nil {
-			out[m[1]] = strings.Trim(m[2], `"' `)
-		}
+	for _, variant := range []string{"postgres", "sqlite"} {
+		u := filepath.Join(runs, variant, sentinel+"_umbrella")
+		entry.Hex = versions.Merge(entry.Hex, versions.MixLock(filepath.Join(u, "mix.lock")))
+		entry.Npm = versions.Merge(entry.Npm, versions.PnpmLock(filepath.Join(u, "apps", "pnpm-lock.yaml")))
 	}
-	pins, _ := readPortSource("PORT_SOURCE")
-	for _, k := range []string{"pnpm_version", "immgit_version"} {
-		if pins[k] != "" {
-			out[strings.ToUpper(k)] = pins[k]
-		}
+	if len(entry.Hex) == 0 || len(entry.Npm) == 0 {
+		return fmt.Errorf("no resolved versions found under %s (mix.lock or pnpm-lock.yaml moved?)", runs)
 	}
-	return out, nil
+	return versions.SetEntry(".", versions.BundleMain, versions.Platform(), entry)
 }
 
 func checkout(source map[string]string, dir string) (string, error) {
@@ -97,6 +94,9 @@ func toolchain(v map[string]string, d dirsT) error {
 		}
 	}
 	if err := pruneErlang(filepath.Join(d.toolchain, "erlang")); err != nil {
+		return err
+	}
+	if err := checkToolchain(d.toolchain); err != nil {
 		return err
 	}
 	tenv := toolEnv(d)
@@ -440,6 +440,12 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI, []string{
 			lib + "utils/lorem.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
 			lib + "ssr/client.ts", lib + "ssr/render.tsx", lib + "ssr/vite.ts", lib + "ssr/build.ts",
+			// gen_home_tsx and gen_theme (generators/gen_react/theme/theme_data.ts THEMES)
+			lib + "components/Home.tsx", lib + "theme/base.css",
+			lib + "theme/default.css", lib + "theme/default.ts", lib + "theme/business_slate.css", lib + "theme/business_slate.ts",
+			lib + "theme/cozy_clay.css", lib + "theme/cozy_clay.ts", lib + "theme/eink_swiss.css", lib + "theme/eink_swiss.ts",
+			lib + "theme/frosted_glass.css", lib + "theme/frosted_glass.ts", lib + "theme/neo_brutalism.css", lib + "theme/neo_brutalism.ts",
+			lib + "theme/schoolyard_chalk.css", lib + "theme/schoolyard_chalk.ts",
 		}},
 		{"add_auth", "node \"" + build + "/add_auth.js\" " + sentinelAuthPort, []string{
 			"apps/" + sentinel + "_web/test/test_helper.exs",
@@ -543,6 +549,28 @@ func primeManifests(apps, dest string) error {
 		}
 		if err := copyFile(m, filepath.Join(dest, rel)); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkToolchain fails when a staged tool lacks its executables, so a broken mise install (kept by
+// -keep, with an emptied bin dir) can never be packed into a bundle.
+func checkToolchain(dir string) error {
+	ext := map[bool]string{true: ".exe", false: ""}[runtime.GOOS == "windows"]
+	bat := map[bool]string{true: ".bat", false: ""}[runtime.GOOS == "windows"]
+	node := filepath.Join(dir, "node", "bin", "node")
+	if runtime.GOOS == "windows" {
+		node = filepath.Join(dir, "node", "node.exe")
+	}
+	for _, f := range []string{
+		filepath.Join(dir, "erlang", "bin", "erl"+ext),
+		filepath.Join(dir, "elixir", "bin", "elixir"+bat),
+		filepath.Join(dir, "elixir", "bin", "mix"+bat),
+		node,
+	} {
+		if _, err := os.Stat(f); err != nil {
+			return fmt.Errorf("toolchain is missing %s (clear the mise installs under the work dir and rebuild): %w", f, err)
 		}
 	}
 	return nil

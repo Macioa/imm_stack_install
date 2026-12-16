@@ -31,7 +31,12 @@ defmodule ${OtpAppCamel}.MixProject do
       setup: ["deps.get", "ecto.setup"],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run #{__DIR__}/${PrivDir}/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
-      test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]
+      "test.db": [
+        fn _ -> System.put_env("IMM_TEST_DB", "true") end,
+        "ecto.create --quiet",
+        "ecto.migrate --quiet",
+        "test --include db"
+      ]
     ]
   end
 end

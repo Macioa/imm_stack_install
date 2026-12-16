@@ -1,0 +1,8 @@
+
+  use Plug.ErrorHandler
+
+  @impl Plug.ErrorHandler
+  def handle_errors(conn, %{reason: %${AppNameCamel}.TenantRequiredError{message: message}}),
+    do: conn |> put_resp_content_type("application/json") |> send_resp(400, Jason.encode!(%{error: message}))
+
+  def handle_errors(conn, _error), do: conn

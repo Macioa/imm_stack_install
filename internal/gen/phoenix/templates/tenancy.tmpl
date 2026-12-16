@@ -1,0 +1,47 @@
+defmodule ${AppNameCamel}.Tenancy do
+  @moduledoc """
+  Tenant entities: the ones generated with \`tenant: true\`, whose rows each belong to one account.
+
+  \`${AppNameCamel}.Repo\` limits every query of a tenant schema to the current account, and raises
+  \`${AppNameCamel}.TenantRequiredError\` when there is none. Requests get it from the account claim
+  signed into their access token (\`${auth}.Plugs.CurrentAccount\`). Set it yourself in any other process:
+
+      ${AppNameCamel}.Repo.put_account_id(socket.assigns.account_id)
+
+  Only the query's main table is limited. The repo does not cover joined tables, subqueries,
+  queries on a table name, raw SQL, \`insert_all\`, or a row written without the schema's
+  changeset: give those their \`account_id\` yourself. A task starts with no account. Pass
+  \`skip_account_id: true\` to read across accounts on purpose.
+
+  Rows live in another database than accounts, so deleting an account deletes none of them. The
+  UI calls \`DELETE /api/tenancy/:id\` afterwards; anything else runs \`mix ${AppNameSnake}.purge_account\`.
+
+  ## Examples
+
+      ${AppNameCamel}.Tenancy.tenant_schemas()
+      ${AppNameCamel}.Tenancy.purge_account(account_id)
+      # => %{${AppNameCamel}.Post => 12}
+  """
+  import Ecto.Query
+
+  alias ${AppNameCamel}.Repo
+
+  @doc "Every schema whose rows belong to an account."
+  def tenant_schemas do
+    :${AppNameSnake}
+    |> Application.spec(:modules)
+    |> Enum.filter(&(Code.ensure_loaded?(&1) and function_exported?(&1, :__tenant__, 0)))
+  end
+
+  @doc "Deletes the account's rows in every tenant schema. Returns \`%{schema => count}\`."
+  def purge_account(account_id) do
+    Map.new(tenant_schemas(), fn schema ->
+      {count, _} =
+        Repo.delete_all(from(s in schema, where: s.account_id == ^account_id),
+          skip_account_id: true
+        )
+
+      {schema, count}
+    end)
+  end
+end

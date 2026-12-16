@@ -23,7 +23,7 @@ var logo []byte
 type State struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
-	Kind  string `json:"kind"` // "download" or "install"
+	Kind  string `json:"kind"` // "download", "install", "prompt" (text question) or "choice" (button)
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 	Text  string `json:"text"`
@@ -71,6 +71,7 @@ func StartWeb(title string) (string, error) {
 	})
 	mux.HandleFunc("/title", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(title)) })
 	mux.HandleFunc("/events", h.events)
+	mux.HandleFunc("/answer", answer)
 	go http.Serve(ln, mux)
 	web = h
 	return h.url, openBrowser(h.url)
@@ -125,6 +126,8 @@ func Step(label string, fn func() error) error {
 	err := fn()
 	if err == nil {
 		b.Add(1)
+	} else {
+		b.label += " (failed)"
 	}
 	b.Finish()
 	return err

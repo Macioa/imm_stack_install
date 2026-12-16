@@ -1,0 +1,11 @@
+
+  test "writes then reveals with single-use tokens", %{conn: conn, record: record} do
+    write = Tokens.mint("u1", Vault.kind(), record.id, "${field}", "write")
+    body = Jason.encode!(%{value: "${sample}"})
+    assert %{"status" => "saved"} = conn |> bearer(write) |> post("/vault_api/write", body) |> json_response(200)
+    assert conn |> bearer(write) |> post("/vault_api/write", body) |> json_response(401)
+
+    reveal = Tokens.mint("u1", Vault.kind(), record.id, "${field}", "reveal")
+    assert %{"secret" => "${sample}"} = conn |> bearer(reveal) |> post("/vault_api/reveal") |> json_response(200)
+    assert conn |> bearer(reveal) |> post("/vault_api/reveal") |> json_response(401)
+  end

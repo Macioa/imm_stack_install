@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "description": "What each OS/arch mobile (Expo) bundle actually holds, resolved from its lockfiles. Empty until the mobile bundle is built.",
+    "last_run": {}
+  },
+  "platforms": {}
+}

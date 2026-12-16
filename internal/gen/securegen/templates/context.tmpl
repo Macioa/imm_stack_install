@@ -1,0 +1,81 @@
+defmodule ${contextModule(generator)} do
+  @moduledoc """
+  The ${name.pluralSnake} vault: every record belongs to one user and every field is secret.
+  Lists say only which fields are set; a value is read or written one field at a time, by the
+  vault iframe, with a single-use vault token (${generator.AppData.AppNameCamel}.Vault.Tokens).
+
+  ## Examples
+
+      alias ${contextModule(generator)}, as: Vault
+
+      {:ok, record} = Vault.create_for_user(user_id)
+      Vault.list_for_user(user_id)
+      Vault.put_field(user_id, record.id, field, value)
+      Vault.get_field(user_id, record.id, field)
+  """
+  import Ecto.Query
+  import Ecto.Changeset
+  alias ${target.Db.Repo}, as: Repo
+  alias ${Schema}, as: Secret
+
+  @kind "${name.singleSnake}"
+  @fields ~w(${fields.join(" ")})
+
+  def kind, do: @kind
+  def fields, do: @fields
+
+  @doc "The user's records: ids, times and which fields are set. Never a value."
+  def list_for_user(user_id) do
+    from(s in Secret,
+      where: s.user_id == ^to_string(user_id),
+      order_by: [desc: s.inserted_at],
+      select: %{id: s.id, inserted_at: s.inserted_at, updated_at: s.updated_at, set: %{${setLine}}}
+    )
+    |> Repo.all()
+  end
+
+  @doc "Creates an empty record for the user; its values are written through the vault."
+  def create_for_user(user_id), do: %Secret{user_id: to_string(user_id)} |> Repo.insert()
+
+  @doc "Deletes one of the user's records."
+  def delete_for_user(user_id, id) do
+    with {:ok, secret} <- authorize(user_id, id), do: Repo.delete(secret)
+  end
+
+  @doc "The user's record by id: {:ok, record} or {:error, :not_found}."
+  def authorize(user_id, id) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Secret{} = secret <- Repo.get_by(Secret, id: uuid, user_id: to_string(user_id)) do
+      {:ok, secret}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  @doc "One decrypted field of the user's record, for the vault only."
+  def get_field(user_id, id, field) when field in @fields do
+    with {:ok, secret} <- authorize(user_id, id),
+         do: {:ok, Map.get(secret, String.to_existing_atom(field)) || ""}
+  end
+
+  def get_field(_user_id, _id, _field), do: {:error, :invalid_field}
+
+  @doc "Validates and encrypts one field of the user's record, for the vault only."
+  def put_field(user_id, id, field, value) when field in @fields and is_binary(value) do
+    with {:ok, secret} <- authorize(user_id, id),
+         {:ok, _secret} <- secret |> field_changeset(field, value) |> Repo.update() do
+      :ok
+    end
+  end
+
+  def put_field(_user_id, _id, _field, _value), do: {:error, :invalid_field}
+
+  @doc "The changeset for one field: the genfile's validation rules."
+  def field_changeset(secret, field, value) do
+    secret
+    |> cast(%{field => value}, [String.to_existing_atom(field)])
+    |> validate_field(field)
+  end
+
+${validations}
+end

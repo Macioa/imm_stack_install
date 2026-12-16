@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
+	"github.com/Macioa/imm_stack_install/internal/knowngood"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -97,7 +99,10 @@ func AddUi(a appdata.AppData, ui string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_ui"}); err != nil {
+	if err := initdocker.SyncDocker(a); err != nil {
+		return err
+	}
+	if err := knowngood.PnpmInstall(a.AppDir, home.PnpmInstall(), run.Opts{Caller: "add_ui"}); err != nil {
 		return err
 	}
 	if !authui.HasAuthUI(a) {

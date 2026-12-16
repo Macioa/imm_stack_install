@@ -8,12 +8,13 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/gen/components"
 )
 
 // Ports injectors/release/inject_packages_to_dep_manager.ts.
 
 // utils/imm_libs.ts immLibDep("imm_dep_manager")
-const depManager = `{:imm_dep_manager, github: "Macioa/imm_dep_manager", tag: "v0.0.1"}`
+var depManager = components.ImmLibDep("imm_dep_manager")
 
 var depsBlock = regexp.MustCompile(`(defp deps do\s*\n\s*\[)([\s\S]*?)(\n\s*\]\s*\n\s*end)`)
 

@@ -1,0 +1,76 @@
+defmodule ${target.WebModule}.${generate.http_controller} do
+  @moduledoc """
+  The signed-in user's ${name.pluralSnake}: list, create and delete records, and mint the single-use
+  vault tokens the vault iframe spends to reveal or write one field. Never sends a secret value.
+
+  ## Examples
+
+      GET    /api/${name.singleSnake}_vault                  # the user's records, which fields are set
+      POST   /api/${name.singleSnake}_vault                  # a new empty record
+      DELETE /api/${name.singleSnake}_vault/:id
+      POST   /api/${name.singleSnake}_vault/:id/vault_token  # %{"action" => "reveal", "field" => field}
+  """
+  use ${target.WebModule}, :controller
+
+  alias ${contextModule(generator)}, as: Vault
+  alias ${generator.AppData.AppNameCamel}.Vault.{Guard, Tokens}
+
+  ${auth_plug(auth_tags)}
+  def index(conn, _params), do: json(conn, %{data: Vault.list_for_user(user_id(conn))})
+
+  def create(conn, _params) do
+    {:ok, record} = Vault.create_for_user(user_id(conn))
+    conn |> put_status(:created) |> json(%{data: %{id: record.id}})
+  end
+
+  def delete(conn, %{"id" => id}) do
+    case Vault.delete_for_user(user_id(conn), id) do
+      {:ok, _record} -> send_resp(conn, :no_content, "")
+      _error -> not_found(conn)
+    end
+  end
+
+  @doc """
+  POST /:id/vault_token %{"action" => "reveal" | "write", "field" => field}. Every attempt counts
+  toward the rate limit; a reveal also needs a recent step-up from this session.
+  """
+  def mint_token(conn, %{"id" => id, "action" => action, "field" => field})
+      when action in ["reveal", "write"] do
+    uid = user_id(conn)
+    meta = [user: uid, kind: Vault.kind(), id: id, field: field, action: action]
+
+    with :ok <- Guard.check(uid, "mint:" <> action),
+         :ok <- step_up(conn, uid, action),
+         true <- field in Vault.fields(),
+         {:ok, record} <- Vault.authorize(uid, id) do
+      Guard.audit(:mint, meta ++ [result: :ok])
+      json(conn, %{vault_token: Tokens.mint(uid, Vault.kind(), record.id, field, action)})
+    else
+      reason -> refuse(conn, reason, meta)
+    end
+  end
+
+  def mint_token(conn, _params), do: conn |> put_status(:bad_request) |> json(%{error: "Bad request"})
+
+  defp step_up(conn, uid, "reveal"),
+    do: if(Guard.stepped_up?(uid, session_id(conn)), do: :ok, else: {:error, :step_up_required})
+
+  defp step_up(_conn, _uid, _action), do: :ok
+
+${session_id(AUTH_API.ApiNameCamel)}
+  defp refuse(conn, {:error, :rate_limited}, _meta),
+    do: conn |> put_status(:too_many_requests) |> json(%{error: "rate_limited"})
+
+  defp refuse(conn, {:error, :step_up_required}, meta) do
+    Guard.audit(:mint, meta ++ [result: :step_up_required])
+    conn |> put_status(:forbidden) |> json(%{error: "step_up_required"})
+  end
+
+  defp refuse(conn, _reason, meta) do
+    Guard.audit(:mint, meta ++ [result: :not_found])
+    not_found(conn)
+  end
+
+  defp user_id(conn), do: to_string(conn.assigns.current_user.id)
+  defp not_found(conn), do: conn |> put_status(:not_found) |> json(%{error: "Not found"})
+end

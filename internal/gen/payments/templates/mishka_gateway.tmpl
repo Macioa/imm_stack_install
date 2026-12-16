@@ -7,6 +7,8 @@ defmodule ${Web}.Payments.Gateway.MishkaPay do
 
       ${Web}.Payments.Gateway.MishkaPay.providers()
       ${Web}.Payments.Gateway.MishkaPay.fetch_checkout("stripe", checkout_id, tenant)
+
+  A completed checkout has been paid; whether the money settled is the payment's own status.
   """
   @behaviour ${Web}.Payments.Gateway
 
@@ -62,7 +64,6 @@ defmodule ${Web}.Payments.Gateway.MishkaPay do
     end
   end
 
-  # A completed checkout has been paid; whether the money settled is the payment's own status
   defp checkout_status(:complete), do: "paid"
   defp checkout_status(:expired), do: "canceled"
   defp checkout_status(_open), do: "pending"

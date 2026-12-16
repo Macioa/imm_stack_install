@@ -36,19 +36,34 @@ type Requests struct {
 	RequestFunctions []string `json:"requestFunctions"`
 }
 
+// Live ports ImmutableLive: what each context broadcast does to the list.
+type Live struct {
+	AuthTags []string `json:"auth_tags"`
+	Created  string   `json:"created"`
+	Updated  string   `json:"updated"`
+	Deleted  string   `json:"deleted"`
+}
+
+// LiveRequests ports ImmutableLiveRequests.
+type LiveRequests struct {
+	Name string `json:"name"`
+}
+
 type Generate struct {
-	Requests          *Requests   `json:"requests"`
-	StateSlice        *StateSlice `json:"stateSlice"`
-	HttpController    *Controller `json:"http_controller"`
-	ChannelController string      `json:"channel_controller"`
-	Context           *Context    `json:"context"`
-	DatabaseTable     string      `json:"databaseTable"`
-	Schema            string      `json:"schema"`
-	TsType            string      `json:"tstype"`
-	AppState          string      `json:"appstate"`
-	Factory           bool        `json:"factory"`
-	Test              bool        `json:"test"`
-	DemoComponents    bool        `json:"demoComponents"`
+	Requests          *Requests     `json:"requests"`
+	StateSlice        *StateSlice   `json:"stateSlice"`
+	HttpController    *Controller   `json:"http_controller"`
+	ChannelController string        `json:"channel_controller"`
+	Context           *Context      `json:"context"`
+	DatabaseTable     string        `json:"databaseTable"`
+	Schema            string        `json:"schema"`
+	TsType            string        `json:"tstype"`
+	AppState          string        `json:"appstate"`
+	Factory           bool          `json:"factory"`
+	Test              bool          `json:"test"`
+	DemoComponents    bool          `json:"demoComponents"`
+	Live              *Live         `json:"live"`
+	LiveRequests      *LiveRequests `json:"liveRequests"`
 }
 
 // Generator is ImmutableGenerator: the parsed genfile plus names and AppData.
@@ -56,6 +71,7 @@ type Generator struct {
 	RawName  string          `json:"name"`
 	Api      string          `json:"api"`
 	Db       string          `json:"db"`
+	Tenant   bool            `json:"tenant"`
 	Ui       StringList      `json:"ui"`
 	UiPath   string          `json:"ui_path"` // legacy: one UI dir
 	Generate Generate        `json:"generate"`
