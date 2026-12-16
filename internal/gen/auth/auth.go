@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"github.com/Macioa/imm_stack_install/internal/knowngood"
 
 	"fmt"
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
@@ -130,8 +131,7 @@ func webAndCoreDeps(a api.ApiAppData) error {
 		_ = os.WriteFile(coreMix, []byte(core), 0o644)
 		fsgen.Track(coreMix, "add_auth_mix_dependency")
 	}
-	_, err := run.Shell(a.UmbrellaDir, "mix deps.get", run.Opts{Caller: "add_auth_mix_dependency"})
-	return err
+	return knowngood.MixDepsGet(a.UmbrellaDir, "add_auth_mix_dependency", false)
 }
 
 // AddDb is composite/add_db's port, set by the add_db package: add_auth gives the auth API its own
@@ -265,8 +265,7 @@ func AddAuth(a api.ApiAppData, uiDirs []string) error {
 // generated, the deps are there, and the install just runs at the end.
 func installUI(a api.ApiAppData, generated bool) func() error {
 	pnpm := func() error {
-		_, err := run.Shell(a.AppDir, home.PnpmInstall(), run.Opts{Quiet: true, Caller: "add_auth"})
-		return err
+		return knowngood.PnpmInstall(a.AppDir, home.PnpmInstall(), run.Opts{Quiet: true, Caller: "add_auth"})
 	}
 	if generated {
 		return pnpm

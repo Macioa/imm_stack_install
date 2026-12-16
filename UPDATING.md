@@ -50,6 +50,7 @@ to Go files one to one.
    - A new `commands/immutable_*.ts`: add a package, then a `Register` call in `internal/commands`. Add it to the checklist below.
    - `scripts/versions.sh` changes need no Go change. The bundler reads it; step 3 records it.
    - A change to `mcp/tools.json`: copy it to `internal/mcp/tools.json`, and port any `mcp/args.ts` change.
+   - A change to `known_good/mix.lock` or `known_good/pnpm-lock.yaml`: copy it to `internal/knowngood/known_good/`.
 3. **Update every version record of the port** (rule 9). This updates all dependencies, not just
    the commit:
    ```sh

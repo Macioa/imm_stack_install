@@ -2,6 +2,7 @@
 package addqueue
 
 import (
+	"github.com/Macioa/imm_stack_install/internal/knowngood"
 	"path/filepath"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
@@ -11,7 +12,6 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/gen/queue"
 	"github.com/Macioa/imm_stack_install/internal/history"
 	"github.com/Macioa/imm_stack_install/internal/logx"
-	"github.com/Macioa/imm_stack_install/internal/run"
 )
 
 const UsageLine = "-add_queue <queue_name> [-queue | -pubsub | -logstream] [-quick]   Add a queue, pub/sub topic or log stream app"
@@ -54,8 +54,7 @@ func ExitIfQueueTaken(a appdata.AppData, name string) error {
 
 // DepsGet runs mix deps.get with SKIP_UI_INSTALL=1, as add_queue and add_worker do after generating.
 func DepsGet(a appdata.AppData, caller string) error {
-	_, err := run.Shell(a.UmbrellaDir, "mix deps.get", run.Opts{Env: []string{"SKIP_UI_INSTALL=1"}, Caller: caller})
-	return err
+	return knowngood.MixDepsGet(a.UmbrellaDir, caller, true)
 }
 
 func Run(args []string) error {

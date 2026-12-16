@@ -5,6 +5,7 @@ package payments
 
 import (
 	"fmt"
+	"github.com/Macioa/imm_stack_install/internal/knowngood"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,7 +14,6 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
 	"github.com/Macioa/imm_stack_install/internal/names"
-	"github.com/Macioa/imm_stack_install/internal/run"
 )
 
 const mishkaPay = `{:mishka_pay, "~> 0.0.4"}`
@@ -111,7 +111,7 @@ func AddPaymentsMixDependency(d PaymentsAppData) ([]string, error) {
 		return nil, err
 	}
 	if len(mishka) > 0 {
-		if _, err := run.Shell(d.UmbrellaDir, "mix deps.get", run.Opts{Caller: "add_payments_mix_dependency"}); err != nil {
+		if err := knowngood.MixDepsGet(d.UmbrellaDir, "add_payments_mix_dependency", false); err != nil {
 			return nil, err
 		}
 	}
