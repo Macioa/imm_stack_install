@@ -25,6 +25,18 @@ func clusterHosts() string {
 	return strings.Join(parts, ",")
 }
 
+// nodeUrls: where the browser reaches this node's other endpoints (<NAME>_URL): its Swagger signs in on
+// its own auth, not node 1's
+func nodeUrls(cs []Component, node int) []pair {
+	out := []pair{}
+	for _, ep := range endpointPorts(cs) {
+		if ep.component.Name != "web" {
+			out = append(out, pair{strings.ToUpper(ep.component.Name) + "_URL", "http://localhost:" + strconv.Itoa(ep.port+(node-1)*100)})
+		}
+	}
+	return out
+}
+
 func nodeService(app, db string, cs []Component, n int) string {
 	lines := []string{}
 	for _, ep := range endpointPorts(cs) {
@@ -34,7 +46,7 @@ func nodeService(app, db string, cs []Component, n int) string {
 		"app":            app,
 		"node":           nodeName(n),
 		"DEFAULT_COOKIE": defaultCookie,
-		"env":            indent(4)(yamlEnv(concat(serverEnv(db, cs), []pair{{"CLUSTER_HOSTS", clusterHosts()}}))),
+		"env":            indent(4)(yamlEnv(concat(serverEnv(db, cs), []pair{{"CLUSTER_HOSTS", clusterHosts()}}, nodeUrls(cs, n)))),
 		"ports":          strings.Join(lines, "\n"),
 	})
 }
@@ -57,9 +69,10 @@ func clusterCompose(a appdata.AppData, cs []Component) string {
 	}
 	list = append(list, dbService(db, cs), mailpitService(a))
 	return render("cluster_compose", tmpl.Vars{
-		"header":   header("Cluster: the single server as " + strconv.Itoa(len(nodes)) + " clustered nodes, one Postgres holding every database."),
-		"services": services(list),
-		"db":       db,
+		"header":        header("Cluster: the single server as " + strconv.Itoa(len(nodes)) + " clustered nodes, one Postgres holding every database."),
+		"services":      services(list),
+		"db":            db,
+		"BUILD_SECRETS": buildSecrets,
 	})
 }
 

@@ -48,7 +48,15 @@ func contexts(app string, c Component) string {
 }
 
 func componentBuild(app string, c Component) string {
-	return render("component_build", tmpl.Vars{"file": ComponentFile(c), "name": c.Name, "contexts": indent(4)(contexts(app, c))})
+	return render("component_build", tmpl.Vars{"file": ComponentFile(c), "name": c.Name, "contexts": indent(4)(contexts(app, c)), "secrets": componentSecrets(c)})
+}
+
+// componentSecrets: every build but a database's compiles the secrets in
+func componentSecrets(c Component) string {
+	if c.Kind == "db" {
+		return ""
+	}
+	return "\n  secrets:\n    - build_env"
 }
 
 func dbHosts(a appdata.AppData, cs []Component) []pair {
@@ -129,9 +137,10 @@ func isolatedCompose(a appdata.AppData, cs []Component) string {
 	}
 	list = append(list, mailpitService(a))
 	return render("isolated_compose", tmpl.Vars{
-		"header":   header("Isolated: every component in its own container, every database on its own Postgres."),
-		"services": services(list),
-		"volumes":  joinMap(Databases(cs), "\n", func(c Component) string { return "  " + c.App + "_data:" }),
+		"header":        header("Isolated: every component in its own container, every database on its own Postgres."),
+		"services":      services(list),
+		"volumes":       joinMap(Databases(cs), "\n", func(c Component) string { return "  " + c.App + "_data:" }),
+		"BUILD_SECRETS": buildSecrets,
 	})
 }
 

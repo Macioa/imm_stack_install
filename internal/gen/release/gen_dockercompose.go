@@ -67,7 +67,7 @@ func dbService(db string, cs []Component) string {
 func devService(app, db string) string {
 	return app + "_dev:\n" + indent(2)(sharedBuild("elixir.dockerfile", "elixir_toolchain", "")) +
 		"\n  profiles: [tools]\n  working_dir: /app\n  volumes:\n    - ../:/app:cached\n    - dev_build:/app/_build\n  environment:\n" +
-		indent(4)(yamlEnv(concat([]pair{{"MIX_ENV", "docker"}, {"NODE_ENV", "development"}, {"DATABASE_HOST", db}}, appEnv[2:]))) +
+		indent(4)(yamlEnv(concat([]pair{{"MIX_ENV", "docker"}, {"NODE_ENV", "development"}, {"DATABASE_HOST", db}}, appEnv[1:]))) +
 		"\n  ports:\n    - \"5173-5183:5173-5183\"\n  depends_on:\n    - " + db + "\n  tty: true\n  stdin_open: true"
 }
 
@@ -83,8 +83,8 @@ func singleCompose(a appdata.AppData, cs []Component) string {
 	app := a.AppNameSnake
 	db := app + "_db"
 	return composeHeader("Single server: the whole umbrella in one container, one Postgres holding every database.") +
-		"services:\n" + services([]string{serverService(app, db, cs), dbService(db, cs), mailpitService(a), devService(app, db)}) +
-		"\n\nvolumes:\n  " + db + "_data:\n  dev_build:\n"
+		"\nservices:\n" + services([]string{serverService(app, db, cs), dbService(db, cs), mailpitService(a), devService(app, db)}) +
+		"\n\nvolumes:\n  " + db + "_data:\n  dev_build:\n\n" + buildSecrets + "\n"
 }
 
 func GenDockerCompose(a appdata.AppData, cs []Component) ([]string, error) {
@@ -107,6 +107,18 @@ func clusterHosts() string {
 	return strings.Join(out, ",")
 }
 
+// nodeUrls: where the browser reaches this node's other endpoints (<NAME>_URL): its Swagger signs in on
+// its own auth, not node 1's
+func nodeUrls(cs []Component, node int) []pair {
+	out := []pair{}
+	for _, ep := range endpointPorts(cs) {
+		if ep.c.Name != "web" {
+			out = append(out, pair{strings.ToUpper(ep.c.Name) + "_URL", "http://localhost:" + itoa(ep.port+(node-1)*100)})
+		}
+	}
+	return out
+}
+
 func nodeService(app, db string, cs []Component, node int) string {
 	ports := []string{}
 	for _, e := range endpointPorts(cs) {
@@ -115,7 +127,7 @@ func nodeService(app, db string, cs []Component, node int) string {
 	return app + "_" + nodeName(node) + ":\n  image: " + app + "/server\n  pull_policy: never\n  hostname: " + nodeName(node) +
 		"\n  restart: unless-stopped\n  command: elixir --sname app --cookie ${CLUSTER_COOKIE:-" + defaultCookie +
 		"} -S mix phx.server --no-compile --no-deps-check\n  environment:\n" +
-		indent(4)(yamlEnv(concat(serverEnv(db, cs), []pair{{"CLUSTER_HOSTS", clusterHosts()}}))) +
+		indent(4)(yamlEnv(concat(serverEnv(db, cs), []pair{{"CLUSTER_HOSTS", clusterHosts()}}, nodeUrls(cs, node)))) +
 		"\n  ports:\n" + strings.Join(ports, "\n") + "\n  depends_on:\n    " + app + "_migrate:\n      condition: service_completed_successfully"
 }
 
@@ -134,7 +146,7 @@ func clusterCompose(a appdata.AppData, cs []Component) string {
 	}
 	list = append(list, dbService(db, cs), mailpitService(a))
 	return composeHeader("Cluster: the single server as "+itoa(len(nodes))+" clustered nodes, one Postgres holding every database.") +
-		"services:\n" + services(list) + "\n\nvolumes:\n  " + db + "_data:\n"
+		"\nservices:\n" + services(list) + "\n\nvolumes:\n  " + db + "_data:\n\n" + buildSecrets + "\n"
 }
 
 func GenDockerComposeCluster(a appdata.AppData, cs []Component) ([]string, error) {
@@ -179,7 +191,15 @@ func contexts(app string, c Component) string {
 
 func componentBuild(app string, c Component) string {
 	return "build:\n  context: ..\n  dockerfile: docker/components/" + ComponentFile(c) + "\n  target: " + c.Name +
-		"\n  additional_contexts:\n" + indent(4)(contexts(app, c))
+		"\n  additional_contexts:\n" + indent(4)(contexts(app, c)) + componentSecrets(c)
+}
+
+// componentSecrets: every build but a database's compiles the secrets in
+func componentSecrets(c Component) string {
+	if c.Kind == "db" {
+		return ""
+	}
+	return "\n  secrets:\n    - build_env"
 }
 
 func dbHosts(a appdata.AppData, cs []Component) []pair {
@@ -258,7 +278,7 @@ func isolatedCompose(a appdata.AppData, cs []Component) string {
 		vols = append(vols, "  "+d.App+"_data:")
 	}
 	return composeHeader("Isolated: every component in its own container, every database on its own Postgres.") +
-		"services:\n" + services(list) + "\n\nvolumes:\n" + strings.Join(vols, "\n") + "\n"
+		"\nservices:\n" + services(list) + "\n\nvolumes:\n" + strings.Join(vols, "\n") + "\n\n" + buildSecrets + "\n"
 }
 
 func GenDockerComposeIsolated(a appdata.AppData, cs []Component) ([]string, error) {

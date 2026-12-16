@@ -17,7 +17,7 @@ func componentHeader(c Component, from string) string {
 }
 
 func releaseStage(c Component) string {
-	return "FROM elixir_build AS " + c.Name + "_release\nRUN mix release.component " + c.Name + " /release"
+	return "FROM elixir_build AS " + c.Name + "_release\n" + BuildEnvRun("mix release.component "+c.Name+" /release")
 }
 
 func signingEnv(c Component, key string) string {

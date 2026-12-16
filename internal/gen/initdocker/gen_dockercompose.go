@@ -78,7 +78,7 @@ func devService(app, db string) string {
 		"app":   app,
 		"db":    db,
 		"build": indent(2)(sharedBuild("elixir.dockerfile", "elixir_toolchain", "")),
-		"env":   indent(4)(yamlEnv(concat([]pair{{"MIX_ENV", "docker"}, {"NODE_ENV", "development"}, {"DATABASE_HOST", db}}, appEnv[2:]))),
+		"env":   indent(4)(yamlEnv(concat([]pair{{"MIX_ENV", "docker"}, {"NODE_ENV", "development"}, {"DATABASE_HOST", db}}, appEnv[1:]))),
 	})
 }
 
@@ -86,9 +86,10 @@ func singleCompose(a appdata.AppData, cs []Component) string {
 	app := a.AppNameSnake
 	db := app + "_db"
 	return render("single_compose", tmpl.Vars{
-		"header":   header("Single server: the whole umbrella in one container, one Postgres holding every database."),
-		"services": services([]string{serverService(app, db, cs), dbService(db, cs), mailpitService(a), devService(app, db)}),
-		"db":       db,
+		"header":        header("Single server: the whole umbrella in one container, one Postgres holding every database."),
+		"services":      services([]string{serverService(app, db, cs), dbService(db, cs), mailpitService(a), devService(app, db)}),
+		"db":            db,
+		"BUILD_SECRETS": buildSecrets,
 	})
 }
 

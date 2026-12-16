@@ -3,5 +3,5 @@ ${header}
 ${release}
 
 FROM elixir_runtime AS ${name}
-COPY --from=${name}_release /release ./
+COPY --chown=app:app --from=${name}_release /release ./
 CMD ["bin/${name}", "start"]
