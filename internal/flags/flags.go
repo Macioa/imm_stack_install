@@ -1,15 +1,18 @@
-// Package flags ports utils/flags.ts: flags can go anywhere on the command line.
+// Package flags ports utils/flags.ts (-sqlite, -cache, -quick, -agents, -cloud, -process_on, -env,
+// db aspects): flags can go anywhere on the command line.
 package flags
 
 import "strings"
 
 type Flags struct {
-	DB      string // "postgres" | "sqlite"
-	Cache   bool
-	Quick   bool
-	Agents  []string
-	Aspects []string // add_db aspects: "time_series", "vector"
-	Cloud   string   // -cloud gcp|aws|azure (release)
+	DB        string // "postgres" | "sqlite"
+	Cache     bool
+	Quick     bool
+	Agents    []string
+	Aspects   []string // add_db aspects: "time_series", "vector"
+	Cloud     string   // -cloud gcp|aws|azure (release)
+	ProcessOn string   // -process_on lambda|cloud_run (add_worker)
+	Env       string   // -env <env> (add_worker -process_on)
 }
 
 func defaults() Flags { return Flags{DB: "postgres", Agents: []string{"claude"}, Aspects: []string{}} }
@@ -21,8 +24,10 @@ var boolFlags = map[string]func(*Flags){
 }
 
 var valueFlags = map[string]func(*Flags, string){
-	"-agents": func(f *Flags, v string) { f.Agents = splitAgents(v) },
-	"-cloud":  func(f *Flags, v string) { f.Cloud = strings.ToLower(strings.TrimSpace(v)) },
+	"-agents":     func(f *Flags, v string) { f.Agents = splitAgents(v) },
+	"-cloud":      func(f *Flags, v string) { f.Cloud = strings.ToLower(strings.TrimSpace(v)) },
+	"-process_on": func(f *Flags, v string) { f.ProcessOn = strings.ToLower(strings.TrimSpace(v)) },
+	"-env":        func(f *Flags, v string) { f.Env = strings.ToLower(strings.TrimSpace(v)) },
 }
 
 // add_db aspects add up: -time_series -vector
@@ -83,10 +88,13 @@ func prev(args []string, i int) string {
 	return args[i-1]
 }
 
-func splitAgents(v string) []string {
+func splitAgents(v string) []string { return CommaList(strings.ToLower(v)) }
+
+// CommaList ports utils/comma_list.ts: the trimmed items of a comma-separated list, without blanks.
+func CommaList(text string) []string {
 	out := []string{}
-	for _, a := range strings.Split(v, ",") {
-		if a = strings.ToLower(strings.TrimSpace(a)); a != "" {
+	for _, a := range strings.Split(text, ",") {
+		if a = strings.TrimSpace(a); a != "" {
 			out = append(out, a)
 		}
 	}

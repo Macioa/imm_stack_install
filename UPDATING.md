@@ -87,7 +87,6 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-add_api` | `internal/cmd/addapi` | ported (21/21 files match TS, random keys aside) |
 | `-add_ui` | `internal/cmd/addui` | ported (all files match TS, project paths aside) |
 | `-add_auth` | `internal/cmd/addauth` | ported (155/155 files match TS, secrets, ids and migration timestamps aside) |
-| `-repair` | `internal/cmd/repair` | ported (not compared: it calls the OpenAI API) |
 | `-add_db` | `internal/cmd/adddb` | ported (files TS fully wrote match; profiled) |
 | `-add_queue` | `internal/cmd/addqueue` | ported (files match TS; profiled) |
 | `-add_worker` | `internal/cmd/addworker` | ported (files match TS; profiled) |
