@@ -151,7 +151,13 @@
         "properties": {
           "cwd": { "type": "string" },
           "worker_name": { "type": "string" },
-          "queue": { "type": "string" }
+          "queue": { "type": "string" },
+          "process_on": {
+            "type": "string",
+            "enum": ["lambda", "cloud_run"],
+            "description": "Run the queue's workers off the server in env: writes config :imm_queue, process_on: in config/<env>/config.exs"
+          },
+          "env": { "type": "string", "description": "The env file process_on goes in, e.g. prod" }
         },
         "required": ["cwd", "worker_name"]
       }
@@ -190,11 +196,11 @@
     },
     {
       "name": "settings",
-      "description": "Read or write Immutable settings. Use get/print to read; set to write key/value pairs.",
+      "description": "Manage Immutable settings: set key/value pairs, get one key, print all, or clear all. gitDom (e.g. https://github.com/my_org) turns on one repo per app; gitPrivate (true/false) picks private or public repos.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "action": { "type": "string", "enum": ["set", "get", "print"] },
+          "action": { "type": "string", "enum": ["set", "get", "print", "clear"] },
           "values": {
             "type": "object",
             "additionalProperties": { "type": "string" },
@@ -203,6 +209,23 @@
           "key": { "type": "string", "description": "For get" }
         },
         "required": ["action"]
+      }
+    },
+    {
+      "name": "git",
+      "description": "Run any git command: args are everything after `git` (status, add, commit, push, log, diff, checkout, ...). Always run git from the project home, the umbrella root: pass any folder of the project as cwd and the tool runs from the umbrella root above it. Never run git inside an app folder. When the gitDom setting is set it runs immgit, which gives each app its own repo: commit and push from home and each app's changes reach its repo, new apps get a repo and submodule. Commit after every immutable command.",
+      "template": "Commit everything in this project with the message {{message}}, then push.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string", "description": "Any folder of the project; the tool runs from its umbrella root" },
+          "args": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "git arguments, e.g. [\"commit\", \"-m\", \"Add todos\"]"
+          }
+        },
+        "required": ["cwd", "args"]
       }
     }
   ]

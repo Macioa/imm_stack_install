@@ -74,6 +74,8 @@ func settingsArgs(in Input) []string {
 		return []string{"-get", str(in["key"])}
 	case "print":
 		return []string{"-print"}
+	case "clear":
+		return []string{"-clear"}
 	}
 	values, _ := in["values"].(map[string]any)
 	out := []string{}
@@ -114,7 +116,8 @@ var argv = map[string]func(Input) []string{
 		return []string{"-add_queue", str(in["queue_name"]), t}
 	},
 	"addWorker": func(in Input) []string {
-		return cat([]string{"-add_worker", str(in["worker_name"])}, valueFlag(in["queue"], "-queue"))
+		return cat([]string{"-add_worker", str(in["worker_name"])}, valueFlag(in["queue"], "-queue"),
+			valueFlag(in["process_on"], "-process_on"), valueFlag(in["env"], "-env"))
 	},
 	"addPayments": func(Input) []string { return []string{"-add_payments"} },
 	"release":     func(in Input) []string { return cat([]string{"-release"}, releaseArgs(in)) },

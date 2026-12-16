@@ -10,8 +10,14 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
+// DefaultTheme and ThemeNames port DEFAULT_THEME and THEME_NAMES
+// (generators/gen_react/theme/gen_theme.ts: the keys of THEMES in theme_data.ts, in order).
+const DefaultTheme = "default"
+
+var ThemeNames = []string{"default", "business_slate", "schoolyard_chalk", "neo_brutalism", "frosted_glass", "eink_swiss", "cozy_clay"}
+
 // SharedTsAliases ports SHARED_TS_ALIASES (utils/shared_typescript.ts).
-var SharedTsAliases = []string{"utils", "state", "requests", "components"}
+var SharedTsAliases = []string{"utils", "state", "requests", "components", "theme"}
 
 // sharedTsSegments: the shared lib/typescript folder from apps/, as path segments.
 func sharedTsSegments(a appdata.AppData) []string {
@@ -62,11 +68,13 @@ func quotedTsSegments(a appdata.AppData) string {
 
 func tsconfig(a appdata.AppData) string {
 	paths := ojson.Object{}
+	paths.SetRaw("@theme/active", []any{"../" + sharedTsPath(a) + "/theme/" + DefaultTheme + ".ts"})
 	for _, dir := range SharedTsAliases {
 		paths.SetRaw("@"+dir+"/*", []any{"../" + sharedTsPath(a) + "/" + dir + "/*"})
 	}
 	return string(obj("extends", "expo/tsconfig.base",
-		"compilerOptions", obj("strict", true, "skipLibCheck", true, "paths", paths),
+		// Shared lib files with a .native sibling type-check as the version Metro bundles
+		"compilerOptions", obj("strict", true, "skipLibCheck", true, "paths", paths, "moduleSuffixes", []any{".native", ""}),
 		"include", []any{"**/*.ts", "**/*.tsx", "expo-env.d.ts"},
 	).Marshal()) + "\n"
 }
@@ -86,14 +94,22 @@ func mobileFiles(a appdata.AppData, n MobileNames) []mobileFile {
 		{d, "package.json", packageJson(n)},
 		{d, "index.ts", render("index_ts", nil)},
 		{d, "app.json", appJson(n)},
-		{d, "metro.config.js", render("metro_config", tmpl.Vars{"quotedTsSegments(appData)": quotedTsSegments(a)})},
+		{d, "metro.config.js", render("metro_config", tmpl.Vars{"quotedTsSegments(appData)": quotedTsSegments(a), "DEFAULT_THEME": DefaultTheme})},
 		{d, "babel.config.js", render("babel_config", nil)},
-		{d, "babel_import_meta_env.js", render("babel_import_meta_env", nil)},
-		{d, ".env", render("dot_env", nil)},
+		{d, ".env", render("dot_env", tmpl.Vars{`THEME_NAMES.join(", ")`: strings.Join(ThemeNames, ", "), "DEFAULT_THEME": DefaultTheme})},
 		{d, "tsconfig.json", tsconfig(a)},
 		{d, ".gitignore", render("gitignore", nil)},
 		{filepath.Join(d, "src"), "App.tsx", render("app_tsx", appTsxVars(a, n))},
-		{filepath.Join(d, "src", "components"), "Panel.tsx", render("panel_tsx", nil)},
+	}
+}
+
+// sharedMobileFiles: shared by every mobile app, the Babel plugin in apps/, the main screen and
+// its panel in lib/typescript, kept when there.
+func sharedMobileFiles(a appdata.AppData) []mobileFile {
+	return []mobileFile{
+		{a.AppDir, "babel_import_meta_env.js", render("babel_import_meta_env", nil)},
+		{filepath.Join(a.TypescriptDir, "components", "mobile"), "Panel.tsx", render("panel_tsx", nil)},
+		{filepath.Join(a.TypescriptDir, "components"), "Home.native.tsx", render("home_native_tsx", nil)},
 	}
 }
 
@@ -107,11 +123,22 @@ func GenMobileApp(a appdata.AppData, n MobileNames) ([]string, error) {
 		}
 		out = append(out, file)
 	}
+	for _, f := range sharedMobileFiles(a) {
+		file, err := fsgen.GenerateOnce(f.dir, f.name, f.content, "gen_mobile_app")
+		if err != nil {
+			return out, err
+		}
+		if file != "" {
+			out = append(out, file)
+		}
+	}
 	return out, nil
 }
 
 // GenStore ports generators/init_react/gen_store.ts for apps/<app>_<uiName>.
 func GenStore(a appdata.AppData, uiName string) (string, error) {
 	dir := filepath.Join(a.AppDir, a.AppNameSnake+"_"+uiName, "src", "store")
-	return fsgen.Generate(dir, "index.tsx", render("store", tmpl.FromApp(a)), "gen_store")
+	v := tmpl.FromApp(a)
+	v["uiName"] = uiName
+	return fsgen.Generate(dir, "index.tsx", render("store", v), "gen_store")
 }

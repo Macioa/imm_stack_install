@@ -1,4 +1,4 @@
-// Package mcp ports ImmutableStack's mcp/ (stdio MCP server): one tool per command, listed from
+// Package mcp ports ImmutableStack's mcp/ (stdio MCP server): one tool per command, plus git, listed from
 // tools.json (copied verbatim from mcp/tools.json). A call runs this binary in the tool's cwd,
 // streams each output line as a progress notification when the client asks for progress, and
 // returns the exit code and the output's tail. -install registers it with Claude Code and Cursor.
@@ -116,23 +116,30 @@ func call(out io.Writer, raw json.RawMessage) map[string]any {
 	}
 	_ = json.Unmarshal(raw, &p)
 	argv, cwd := ToArgv(p.Name, p.Arguments), str(p.Arguments["cwd"])
+	onLine := progress(out, p.Meta.ProgressToken)
 	switch {
+	case p.Name == "git":
+		return gitTool(p.Arguments, onLine)
 	case argv == nil:
 		return textResult("Unknown tool: "+p.Name, true)
 	case p.Name != "settings" && cwd == "":
 		return textResult(p.Name+" needs cwd", true)
 	}
+	code, tail := runBin(bin(), argv, cwd, onLine)
+	return textResult(fmt.Sprintf("$ immutable %s\nexit code: %d\n\n%s", strings.Join(argv, " "), code, tail), code != 0)
+}
+
+// progress sends one progress notification per output line, when the client sent a progress token.
+func progress(out io.Writer, token any) func(string) {
 	count := 0
-	onLine := func(line string) {
-		if p.Meta.ProgressToken == nil {
+	return func(line string) {
+		if token == nil {
 			return
 		}
 		count++
 		send(out, map[string]any{"jsonrpc": "2.0", "method": "notifications/progress",
-			"params": map[string]any{"progressToken": p.Meta.ProgressToken, "progress": count, "message": line}})
+			"params": map[string]any{"progressToken": token, "progress": count, "message": line}})
 	}
-	code, tail := runSelf(argv, cwd, onLine)
-	return textResult(fmt.Sprintf("$ immutable %s\nexit code: %d\n\n%s", strings.Join(argv, " "), code, tail), code != 0)
 }
 
 // bin is IMMUTABLE_BIN, else this binary.
@@ -144,8 +151,10 @@ func bin() string {
 	return exe
 }
 
-func runSelf(argv []string, cwd string, onLine func(string)) (int, string) {
-	cmd := exec.Command(bin(), argv...)
+// runBin ports runImmutable: runs exe in cwd, hands each output line to onLine and returns the
+// exit code and the last 200 lines.
+func runBin(exe string, argv []string, cwd string, onLine func(string)) (int, string) {
+	cmd := exec.Command(exe, argv...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), "IMM_STACK_NO_BROWSER=1")
 	pr, pw := io.Pipe()
@@ -173,7 +182,7 @@ func runSelf(argv []string, cwd string, onLine func(string)) (int, string) {
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()
 	} else if err != nil {
-		lines, code = append(lines, bin()+": "+err.Error()), 127
+		lines, code = append(lines, exe+": "+err.Error()), 127
 	}
 	return code, strings.Join(lines, "\n")
 }

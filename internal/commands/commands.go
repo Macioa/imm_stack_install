@@ -22,7 +22,6 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmd/gentemplate"
 	"github.com/Macioa/imm_stack_install/internal/cmd/links"
 	"github.com/Macioa/imm_stack_install/internal/cmd/release"
-	"github.com/Macioa/imm_stack_install/internal/cmd/repair"
 	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
 	"github.com/Macioa/imm_stack_install/internal/devkit"
 	"github.com/Macioa/imm_stack_install/internal/home"
@@ -62,7 +61,6 @@ func init() {
 	Register("-add_payments", "-add_payments [-quick]   Add plans and checkout (mishka_pay: Stripe, PayPal) per account; runs add_auth first if needed", addpayments.Run)
 	Register("-add_mobile", "-add_mobile [name] [-quick]   Add an Expo mobile app (<app>_<name>_mobile), released alone for android or ios", addmobile.Run)
 	Register("-release", "-release <env> [component,...] [android|ios] [-cloud gcp|aws|azure]   Write release dockerfile (+ terraform) for an env; never overwritten", release.Run)
-	Register("-repair", "-repair <file> [entity] [-p prompt] [-t TARGETS] [-c ENTITIES] [-f CONTEXT_TARGETS]   Repair a file using AI", repair.Run)
 	Register("-settings", "-settings key: value | -clear | -print | -get key   Manage settings", settings.Run)
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)

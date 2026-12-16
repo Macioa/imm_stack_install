@@ -8,15 +8,16 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/names"
 )
 
 // keysHeader, groupBlock and keysFile port generators/init_configs/gen_keys.ts.
-func keysHeader(env, title string) string {
+func keysHeader(appName, env, title string) string {
 	return "import Config\n\n# " + title + " keys for the " + env + " environment.\n#\n" +
-		"# A value written here always wins. A blank value falls back to its environment\n" +
-		"# variable, named <GROUP>_<KEY> (e.g. EMAIL_API_KEY), when :allow_env_keys is on\n" +
-		"# in config/" + env + "/config.exs (on by default outside prod). Paste each value\n" +
-		"# between the quotes. Never commit real secrets.\n# A feature whose keys are blank is switched off.\n"
+		"# Compiled into " + names.ToUpperCamel(appName) + ".Secrets at build time, never read by the running app. Resolved once,\n" +
+		"# when the app compiles: the environment variable <GROUP>_<KEY> (e.g. EMAIL_API_KEY), then the\n" +
+		"# value written here, then Infisical. Paste each value between the quotes. Never commit real\n" +
+		"# secrets. A feature whose keys are blank is switched off.\n"
 }
 
 type keyGroup struct {
@@ -44,7 +45,7 @@ func keysFile(appName, env, category, title string, groups []keyGroup) string {
 	for _, g := range groups {
 		blocks = append(blocks, groupBlock(g))
 	}
-	return keysHeader(env, title) + "\nconfig :" + appName + ", :keys,\n  " + category + ": [\n" + strings.Join(blocks, ",\n\n") + "\n  ]\n"
+	return keysHeader(appName, env, title) + "\nconfig :" + appName + ", :keys,\n  " + category + ": [\n" + strings.Join(blocks, ",\n\n") + "\n  ]\n"
 }
 
 // One group per mobile app, named after it, so two apps' keys never share an env var.
