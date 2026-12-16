@@ -1,7 +1,8 @@
 defmodule ${Web}.Payments.Gateway.Fake do
   @moduledoc """
-  A gateway that charges nothing: checkouts open at a local URL and complete when \`complete/1\`
-  marks them paid. Set it in config/test.exs, or in dev before keys exist:
+  A gateway that charges nothing, for tests and for dev before keys exist.
+
+  Checkouts open at a local URL and complete when \`complete/1\` marks them paid. Set it in config/test.exs, or in dev before keys exist:
 
       config :${BillingApp}, :payments_gateway, ${Web}.Payments.Gateway.Fake
 

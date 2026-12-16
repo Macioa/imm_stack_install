@@ -12,7 +12,6 @@ defmodule ${AppNameCamel}.${camelName} do
 
   import Ecto.Query, warn: false
 
-  alias Ecto.Multi
   ${repoAlias}
   alias ${AppNameCamel}.Utils.DynamicQuery
   alias ${AppNameCamel}.Utils.Paginate
@@ -20,7 +19,7 @@ defmodule ${AppNameCamel}.${camelName} do
   alias ${AppNameCamel}.Utils.MapUtil
 
   alias ${AppNameCamel}.${genCamelName}
-
+${live_pubsub(dict)}
   ${gen_apis(apiFunctions, dict)}
 
   @doc """

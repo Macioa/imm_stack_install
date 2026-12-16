@@ -15,13 +15,13 @@ import (
 )
 
 type Target struct {
-	Api              string // web, or an add_api name
-	WebDir           string // apps/my_app_web or apps/my_app_billing
-	WebLib           string // my_app_web or my_app_billing: the folder under lib/
-	WebModule        string // MyAppWeb or BillingWeb
-	Db               db.Names
-	MigrationDirFlag string // phx.gen.schema flags for the db's repo and migrations
-	StoreDirs        []string
+	Api          string // web, or an add_api name
+	WebDir       string // apps/my_app_web or apps/my_app_billing
+	WebLib       string // my_app_web or my_app_billing: the folder under lib/
+	WebModule    string // MyAppWeb or BillingWeb
+	Db           db.Names
+	MigrationDir string // the db's migrations folder: apps/<db>/priv/<repo>/migrations
+	StoreDirs    []string
 }
 
 func missing(kind, name, dir string) error {
@@ -61,9 +61,9 @@ func GenTarget(a appdata.AppData, api, dbName string, ui []string, uiPath string
 	if !t.Db.Main && !exists(t.Db.DbDir) {
 		return t, missing("db", dbName, t.Db.DbDir)
 	}
-	t.MigrationDirFlag = db.MainMigrationDirFlag(a)
+	t.MigrationDir = db.MainMigrationDir(a)
 	if !t.Db.Main {
-		t.MigrationDirFlag = " --repo " + t.Db.Repo + " --migration-dir ../" + t.Db.OtpApp + "/" + t.Db.PrivDir + "/migrations"
+		t.MigrationDir = filepath.Join(t.Db.DbDir, t.Db.PrivDir, "migrations")
 	}
 	dirs, err := storeTargets(a, ui, uiPath)
 	t.StoreDirs = dirs

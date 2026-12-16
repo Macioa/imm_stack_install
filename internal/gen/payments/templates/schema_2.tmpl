@@ -15,6 +15,7 @@ ${fields}    field :coverage, :string, default: "self"
     timestamps(type: :utc_datetime)
   end
 
+  @doc "Casts and validates a plan: positive price, 3-letter currency, self or subtree coverage"
   def changeset(plan, attrs) do
     plan
     |> cast(attrs, [:name, :description, :price, :currency, :coverage, :active, :provider_price_ids, :metadata, :billing_account_id${cast}])

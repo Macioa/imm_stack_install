@@ -3,11 +3,12 @@
 //	go run ./tools/bundler [-src <ImmutableStack checkout>] [-out dist] [-keep]
 //
 // Steps (each logs; see UPDATING.md):
-//  1. check out ImmutableStack at PORT_SOURCE's commit and build its TS tool
+//  1. check out ImmutableStack at versions/port_main.json's commit and build its TS tool
 //  2. install the pinned toolchain from versions.sh with mise into staging/toolchain
 //  3. run the real TS init twice with the sentinel name: postgres (base) and -sqlite (overlay)
 //  4. snapshot the base tree, diff the sqlite overlay, collect mix deps, dep beams, pnpm store
 //  5. pack staging into dist/imm_stack_bundle_<os>_<arch>.tar.gz with a .sha256
+//  6. record what it holds in versions/bundle_main.json (this platform's entry)
 package main
 
 import (
@@ -19,10 +20,12 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/Macioa/imm_stack_install/internal/versions"
 )
 
 func main() {
-	src := flag.String("src", "", "ImmutableStack checkout to use (default: fresh clone of PORT_SOURCE)")
+	src := flag.String("src", "", "ImmutableStack checkout to use (default: fresh clone of versions/port_main.json)")
 	out := flag.String("out", "dist", "output dir for the bundle")
 	work := flag.String("work", filepath.Join(os.TempDir(), "imm_stack_bundle"), "scratch dir")
 	keep := flag.Bool("keep", false, "keep the scratch dir")
@@ -34,10 +37,11 @@ func main() {
 }
 
 func build(src, out, work string, keep bool) error {
-	source, err := readPortSource("PORT_SOURCE")
+	port, err := versions.ReadPort(".", versions.PortMain)
 	if err != nil {
 		return err
 	}
+	source := port.Source()
 	// Keep the clone and mise downloads between runs; start staging and init runs fresh
 	_ = os.RemoveAll(filepath.Join(work, "staging"))
 	_ = os.RemoveAll(filepath.Join(work, "runs"))
@@ -45,6 +49,10 @@ func build(src, out, work string, keep bool) error {
 	dirs := layout(staging)
 	if _, statErr := os.Stat(filepath.Join(work, "src", ".git")); src == "" && statErr == nil {
 		src = filepath.Join(work, "src")
+		// A kept clone moves to the ported commit; nothing newer is fetched than that commit
+		if err := sh(src, nil, "git fetch origin "+source["branch"], "git checkout --detach "+source["commit"]); err != nil {
+			return err
+		}
 	}
 	if src == "" {
 		if src, err = checkout(source, filepath.Join(work, "src")); err != nil {
@@ -52,7 +60,7 @@ func build(src, out, work string, keep bool) error {
 		}
 	}
 	srcDir = src
-	versions, err := readVersions(filepath.Join(src, "scripts", "versions.sh"))
+	pins, err := readVersions(filepath.Join(src, "scripts", "versions.sh"), port)
 	if err != nil {
 		return err
 	}
@@ -67,7 +75,7 @@ func build(src, out, work string, keep bool) error {
 		return err
 	}
 	step("installing toolchain")
-	if err := toolchain(versions, dirs); err != nil {
+	if err := toolchain(pins, dirs); err != nil {
 		return err
 	}
 	env := toolEnv(dirs)
@@ -83,7 +91,7 @@ func build(src, out, work string, keep bool) error {
 	if err != nil {
 		return err
 	}
-	if err := writeBundleManifest(dirs.root, source, versions, key); err != nil {
+	if err := writeBundleManifest(dirs.root, source, pins, key); err != nil {
 		return err
 	}
 	// Resolution metadata (abbreviated, not metadata-full) for every package the TS runs installed:
@@ -93,6 +101,10 @@ func build(src, out, work string, keep bool) error {
 	}
 	step("packing")
 	if err := pack(staging, out); err != nil {
+		return err
+	}
+	step("recording versions/" + versions.BundleMain)
+	if err := recordBundle(runs, out, source["commit"], pins); err != nil {
 		return err
 	}
 	if !keep {

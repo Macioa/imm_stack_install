@@ -24,9 +24,11 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmd/release"
 	"github.com/Macioa/imm_stack_install/internal/cmd/repair"
 	"github.com/Macioa/imm_stack_install/internal/cmd/settings"
+	"github.com/Macioa/imm_stack_install/internal/devkit"
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/initproj"
 	"github.com/Macioa/imm_stack_install/internal/install"
+	"github.com/Macioa/imm_stack_install/internal/mcp"
 )
 
 // Version is set at release time with -ldflags.
@@ -45,7 +47,7 @@ func Register(flag, usage string, run func([]string) error) {
 }
 
 func init() {
-	Register("-install", "-install [-force] [-url <bundle base url>]   Download and unpack the toolchain bundle", runInstall)
+	Register("-install", "-install [-force] [-url <bundle base url>] [-agents]   Download and unpack the toolchain bundle, then set up Claude Code / Cursor (graphify, MCP, AgentSync); -agents does only the agent setup", runInstall)
 	Register("-init", "-init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
 	Register("-genfile", "-genfile <name>   Create or update a generator file", genfile.Run)
 	Register("-gentemplate", "-gentemplate <name> <filepath>   Create a string literal template from existing code", gentemplate.Run)
@@ -65,6 +67,8 @@ func init() {
 	Register("-links", "-links   Quick links to common files and directories", links.Run)
 	Register("-delete_repos", "-delete_repos <app_name>   Delete the app's GitHub repositories", deleterepos.Run)
 	Register("-toolchain-path", "-toolchain-path   Print the bundled toolchain bin dirs, one per line (for PATH)", runToolchainPath)
+	Register("-devkit", "-devkit [-url <bundle base url>] | -devkit -delete   Download all dev kit installers (Windows) at once, then install each one you pick, in the terminal or the browser page; -delete removes the downloads", devkit.Run)
+	Register("-mcp", "-mcp   Run the Immutable MCP server on stdio (registered with agents by -install)", mcp.Run)
 	Register("-version", "-version   Print version and ported ImmutableStack commit", runVersion)
 }
 
@@ -96,6 +100,8 @@ func runInstall(args []string) error {
 		switch a {
 		case "-force":
 			o.Force = true
+		case "-agents":
+			o.AgentsOnly = true
 		case "-url":
 			if i+1 < len(args) {
 				o.BaseURL = args[i+1]
@@ -110,8 +116,8 @@ func runToolchainPath([]string) error {
 	return nil
 }
 
-// PortCommit is set at release time from PORT_SOURCE with -ldflags.
-var PortCommit = "see PORT_SOURCE"
+// PortCommit is set at release time from versions/port_main.json with -ldflags.
+var PortCommit = "see versions/port_main.json"
 
 func runVersion([]string) error {
 	fmt.Printf("imm_stack_install %s (ImmutableStack beta %s)\n", Version, PortCommit)

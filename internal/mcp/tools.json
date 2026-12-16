@@ -1,0 +1,209 @@
+{
+  "tools": [
+    {
+      "name": "init",
+      "description": "Create a new Immutable Stack project. Creates <project_name>_umbrella in cwd.",
+      "template": "Create a new Immutable Stack project called {{project_name}} using {{database}} with the shared dep cache, then list its links.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string", "description": "Parent directory for the new project" },
+          "project_name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "agents": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": ["claude"]
+          }
+        },
+        "required": ["cwd", "project_name"]
+      }
+    },
+    {
+      "name": "genfile",
+      "description": "Step 1 of 2: create a genfile, then edit its fields and targets. Use the default api and db unless the entity belongs to an existing add_api app or add_db database. Don't create a new api or db to fit an entity; ask the user. ui: only the apps that show it.",
+      "template": "In this project, create a genfile for {{entity}} with fields {{fields}}, fill it in, then run it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string", "description": "Umbrella project directory" },
+          "name": { "type": "string" }
+        },
+        "required": ["cwd", "name"]
+      }
+    },
+    {
+      "name": "gen",
+      "description": "Step 2 of 2: run a genfile. Check its api, db and ui targets first. Review the diff, then commit. Then finish the feature by hand: gen writes the scaffold only.",
+      "template": "Create {{project_name}}, generate a {{entity}} entity, add auth and payments, then prepare a staging release.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "genfile_path": { "type": "string" }
+        },
+        "required": ["cwd", "genfile_path"]
+      }
+    },
+    {
+      "name": "genChannel",
+      "description": "Generate a Phoenix channel and its client code.",
+      "template": "Generate a channel called {{channel_name}}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "channel_name": { "type": "string", "description": "Singular snake_case" }
+        },
+        "required": ["cwd", "channel_name"]
+      }
+    },
+    {
+      "name": "addApi",
+      "description": "Add a new API app <app>_<api_name> to the core and libraries.",
+      "template": "Add an API app called {{api_name}} on port {{port}}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "api_name": { "type": "string" },
+          "port": { "type": "integer" }
+        },
+        "required": ["cwd", "api_name"]
+      }
+    },
+    {
+      "name": "addUi",
+      "description": "Add a React UI app <app>_<ui_name>_ui.",
+      "template": "Add a UI called {{ui_name}} (default admin) and add auth only to it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "ui_name": { "type": "string" }
+        },
+        "required": ["cwd", "ui_name"]
+      }
+    },
+    {
+      "name": "addAuth",
+      "description": "Add authentication framework or add auth components to existing UI applications.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "uis": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "e.g. [\"admin\", \"web\", \"mobile\"]"
+          },
+          "port": { "type": "integer" }
+        },
+        "required": ["cwd"]
+      }
+    },
+    {
+      "name": "addDb",
+      "description": "Add a new database. Use sparingly. Consider architectural and security implementations and prompt user for consent before running.",
+      "template": "Add a database called {{name}} with {{aspects}}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "name": { "type": "string" },
+          "time_series": { "type": "boolean", "default": false },
+          "vector": { "type": "boolean", "default": false }
+        },
+        "required": ["cwd", "name"]
+      }
+    },
+    {
+      "name": "addMobile",
+      "description": "Add an Expo mobile app <app>_mobile or <app>_<name>_mobile.",
+      "template": "Add a mobile app {{name}} and add auth to it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "required": ["cwd"]
+      }
+    },
+    {
+      "name": "addQueue",
+      "description": "Add a queue utility: work queue (default), pub/sub, or log stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "queue_name": { "type": "string" },
+          "type": { "type": "string", "enum": ["queue", "pubsub", "logstream"], "default": "queue" }
+        },
+        "required": ["cwd", "queue_name"]
+      }
+    },
+    {
+      "name": "addWorker",
+      "description": "Add a worker. Works an existing queue when given, otherwise generates a new dedicated queue.",
+      "template": "Add a {{type}} called {{queue_name}} and a worker {{worker_name}} that works it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "worker_name": { "type": "string" },
+          "queue": { "type": "string" }
+        },
+        "required": ["cwd", "worker_name"]
+      }
+    },
+    {
+      "name": "addPayments",
+      "description": "Adds a payment and billing framework.",
+      "template": "Add authentication to every UI, then add payments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" }
+        },
+        "required": ["cwd"]
+      }
+    },
+    {
+      "name": "release",
+      "description": "Write release dockerfiles (and terraform with cloud) to docker/build/<env>/. Never overwrites existing files.",
+      "template": "Prepare a {{env}} release for {{components}} on {{cloud}} and summarize the files written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": { "type": "string" },
+          "env": { "type": "string", "description": "e.g. prod, staging" },
+          "components": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Empty = every component but mobile"
+          },
+          "platform": { "type": "string", "enum": ["android", "ios"] },
+          "cloud": { "type": "string", "enum": ["gcp", "aws", "azure"] }
+        },
+        "required": ["cwd", "env"]
+      }
+    },
+    {
+      "name": "settings",
+      "description": "Read or write Immutable settings. Use get/print to read; set to write key/value pairs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["set", "get", "print"] },
+          "values": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "For set"
+          },
+          "key": { "type": "string", "description": "For get" }
+        },
+        "required": ["action"]
+      }
+    }
+  ]
+}

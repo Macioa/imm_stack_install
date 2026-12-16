@@ -226,6 +226,8 @@ func require2fa(a api.ApiAppData) error {
 
 var (
 	apiPipeline = `(pipeline :api do\s*\n\s*plug\(:accepts, \["json"\]\)\n)`
+	// A live entity's stream pipeline, when gen made one before add_auth ran
+	ssePipeline = `(pipeline :sse do\s*\n\s*plug\(:sse_token\)\n)`
 	openConnect = `def connect\(_params, socket, _connect_info\) do\s*\{:ok, socket\}\s*end`
 )
 
@@ -241,7 +243,8 @@ func webApiAuth(a api.ApiAppData) error {
 			return rep(c, appDep, "", "$1      {:"+authApp+", in_umbrella: true},\n")
 		}},
 		{filepath.Join(a.WebDir, "lib/"+a.AppNameSnake+"_web/router.ex"), plug, apiPipeline, func(c string) string {
-			return rep(c, apiPipeline, "", "$1    plug("+plug+")\n")
+			c = rep(c, apiPipeline, "", "$1    plug("+plug+")\n")
+			return rep(c, ssePipeline, "", "$1    plug("+plug+")\n")
 		}},
 		{filepath.Join(a.WebDir, "lib/channels/user_socket.ex"), plug, openConnect, func(c string) string {
 			c = rep(c, openConnect, "", "def connect(params, socket, _connect_info) do\n    case "+plug+".user_from_token(params[\"token\"]) do\n      nil -> :error\n      user -> {:ok, socket |> assign(:current_user, user) |> assign(:token, params[\"token\"])}\n    end\n  end")

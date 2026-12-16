@@ -7,6 +7,7 @@ defmodule ${ApiNameCamel}.ErrorJSON do
       ${ApiNameCamel}.ErrorJSON.render("404.json", %{})
       # => %{errors: %{detail: "Not Found"}}
   """
+  @doc "Renders a JSON error body from the status in the template name, e.g. 404.json."
   def render(template, _assigns) do
     %{errors: %{detail: Phoenix.Controller.status_message_from_template(template)}}
   end

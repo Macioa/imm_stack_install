@@ -1,0 +1,4 @@
+insert${pluralUpperCamel}(state: ${appstate}, action: PayloadAction<{ ${pluralLowerCamel}: ${singleUpperCamel}[]; at?: number }>) {
+          const { ${pluralLowerCamel}, at } = action.payload;
+          state.${pluralLowerCamel} = upsertAllAt(state.${pluralLowerCamel}, ${pluralLowerCamel}, at);
+        }

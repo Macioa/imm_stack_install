@@ -1,0 +1,3 @@
+remove${pluralUpperCamel}(state: ${appstate}, action: PayloadAction<string[]>) {
+          state.${pluralLowerCamel} = withoutIds(state.${pluralLowerCamel}, action.payload);
+        }

@@ -27,6 +27,7 @@ defmodule ${Web}.Plugs.ApiAuth do
     end
   end
 
+  @doc "The user for an API access token or a session token, or nil"
   def user_from_token(encoded) when is_binary(encoded) do
     if ApiToken.access_token?(encoded), do: ApiToken.user_from_token(encoded), else: session_user(encoded)
   end
