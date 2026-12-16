@@ -13,7 +13,6 @@ defmodule ${Web}.ApiSchemas do
   @timestamp %{type: "string", format: "date-time"}
   @nullable_timestamp %{type: ["string", "null"], format: "date-time"}
   @money %{type: "string", format: "decimal"}
-  # metadata is free-form JSON the plan's owner chose
   @json_object %{
     type: "object",
     additionalProperties: %{type: ["string", "number", "boolean", "object", "array", "null"]}

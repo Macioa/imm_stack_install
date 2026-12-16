@@ -1,0 +1,6 @@
+
+  @doc "Limits this channel's queries to the account the socket connected with."
+  def join_account(socket) do
+    ${AppNameCamel}.Repo.put_account_id(socket.assigns[:account_id])
+    {:ok, socket}
+  end

@@ -5,10 +5,11 @@ defmodule ${ApiNameCamel}.StatusController do
   ## Examples
 
       get("/nodes", ${ApiNameCamel}.StatusController, :index)
+
+  @field_types says node names are strings: they are atoms, sent as strings, and PhoenixSpec cannot infer computed fields.
   """
   use ${ApiNameCamel}, :controller
 
-  # Node names are atoms, sent as strings: PhoenixSpec cannot infer computed fields
   Module.register_attribute(__MODULE__, :field_types, persist: true)
   @field_types current_node: :string, connected_nodes: {:array, :string}, total_nodes: :integer
 

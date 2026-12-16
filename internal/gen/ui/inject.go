@@ -63,7 +63,7 @@ func InjectFormatter(a appdata.AppData, ui string) (string, error) {
 const serveUiMarker = "  # The UI's build in priv/static"
 
 func uiAction(action, ui string) string {
-	return "  def " + action + "(conn, _params), do: serve_ui(conn, \"" + ui + "\")\n"
+	return "  @doc \"Serves the " + ui + " UI: its built index.html, a redirect to its own server, or 404.\"\n  def " + action + "(conn, _params), do: serve_ui(conn, \"" + ui + "\")\n"
 }
 
 func serveUi(appSnake string) string {

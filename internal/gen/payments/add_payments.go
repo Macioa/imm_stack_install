@@ -34,20 +34,25 @@ func addBillingDb(app appdata.AppData, billingDir string) ([]string, error) {
 	return nil, adddb.AddDb(app, "billing", adddb.Options{UsedBy: []string{billingDir}, SkipMovePackages: true})
 }
 
-// The billing API (<app>_billing) and its database (<app>_billing_db, BillingRepo), once.
-// add_api runs with movePackages false: the Go add_api never moves packages, so nothing to pass.
+// The billing API (<app>_billing) and its database (<app>_billing_db, BillingRepo), each added
+// only when missing, so a billing API made earlier by -add_api still gets its database.
+// add_api runs with movePackages false: the caller moves packages at its end.
 func ensureBilling(app appdata.AppData) error {
 	billing := ApiData(app, BillingAPI)
 	d := Data(billing)
-	if exists(d.BillingDir) {
-		return nil
+	if !exists(d.BillingDir) {
+		logx.Log(2, "BLUE", "\nAdding the billing API...")
+		if err := api.AddApi(billing, api.Opts{KeepPackages: true}); err != nil {
+			return err
+		}
 	}
-	logx.Log(2, "BLUE", "\nAdding the billing API and database...")
-	if err := api.AddApi(billing); err != nil {
-		return err
+	if !exists(d.DbDir) {
+		logx.Log(2, "BLUE", "\nAdding the billing database...")
+		if _, err := addBillingDb(app, d.BillingDir); err != nil {
+			return err
+		}
 	}
-	_, err := addBillingDb(app, d.BillingDir)
-	return err
+	return nil
 }
 
 type step func(PaymentsAppData) ([]string, error)
@@ -90,8 +95,13 @@ func AddPayments(app appdata.AppData) error {
 		return err
 	}
 	// shared config files, injected one after another
-	if err := runSteps(d, AddPaymentsConfig, AddPaymentsTestConfig, AddPaymentsKeys, AddPaymentsApplication,
+	if err := runSteps(d, AddPaymentsConfig, AddPaymentsRuntimeConfig, AddPaymentsTestConfig, AddPaymentsKeys, AddPaymentsApplication,
 		AddPaymentsEndpoint, AddPaymentsRouter, AddPaymentsSeeds, AddPaymentsGitignore); err != nil {
+		return err
+	}
+	// Formatted before the dep manager recompiles: until the next compile, mix format then fails with
+	// "Unknown dependency" for every import_deps entry, and the queued files are left as written
+	if err := fsgen.Flush(); err != nil {
 		return err
 	}
 	if _, err := release.InjectPackagesToDepManager(d.AppData); err != nil {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/db"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
@@ -31,9 +32,16 @@ func GenDemoComponent(n names.Names, a appdata.AppData) (string, error) {
 		render("gen_demo_component", vars(n, a)), "gen_channel_demo_component")
 }
 
+// GenPhxChannel ports gen_phx_channel: with a tenant repo, joining limits the channel's queries
+// to the socket's account.
 func GenPhxChannel(n names.Names, a appdata.AppData) (string, error) {
+	joined, joinAccount := "{:ok, socket}", ""
+	if db.HasTenantRepo(a) {
+		joined, joinAccount = "join_account(socket)", render("join_account", tmpl.FromApp(a))
+	}
+	v := tmpl.Merge(vars(n, a), tmpl.Vars{"joined": joined, "joinAccount": joinAccount})
 	return fsgen.Generate(filepath.Join(a.WebDir, "lib/channels"), n.SingleSnake+"_channel.ex",
-		render("gen_phx_channel", vars(n, a)), "gen_phx_channel")
+		render("gen_phx_channel", v), "gen_phx_channel")
 }
 
 func GenPhxChannelCase(a appdata.AppData) (string, error) {

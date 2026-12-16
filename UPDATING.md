@@ -82,16 +82,16 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-delete_repos` | `internal/cmd/deleterepos` | ported |
 | `-genfile` | `internal/cmd/genfile` | ported (byte-identical template at f5213ac) |
 | `-gentemplate` | `internal/cmd/gentemplate` | ported |
-| `-gen_channel` | `internal/cmd/genchannel` | ported (7/7 files match TS) |
+| `-gen_channel` | `internal/cmd/genchannel` | ported to a4a7c71 (all files match TS) |
 | `-gen` | `internal/cmd/gen` | ported to f5213ac incl. `live`/`liveRequests`, `array<T>`, static schema/migration (unit tested; not yet compared with TS: bundle predates beta init) |
-| `-add_api` | `internal/cmd/addapi` | ported (21/21 files match TS, random keys aside) |
-| `-add_ui` | `internal/cmd/addui` | ported (all files match TS, project paths aside) |
+| `-add_api` | `internal/cmd/addapi` | ported to a4a7c71 (files match TS, random keys aside; README row and docker files come from `sync_docker`, not yet ported) |
+| `-add_ui` | `internal/cmd/addui` | ported to a4a7c71 (edits match TS, project paths aside; new files from the bundle cache) |
 | `-add_auth` | `internal/cmd/addauth` | ported (155/155 files match TS, secrets, ids and migration timestamps aside) |
 | `-repair` | `internal/cmd/repair` | ported (not compared: it calls the OpenAI API) |
-| `-add_db` | `internal/cmd/adddb` | ported (files TS fully wrote match; profiled) |
-| `-add_queue` | `internal/cmd/addqueue` | ported (files match TS; profiled) |
-| `-add_worker` | `internal/cmd/addworker` | ported (files match TS; profiled) |
-| `-add_payments` | `internal/cmd/addpayments` | ported (runs offline; not compared byte for byte) |
+| `-add_db` | `internal/cmd/adddb` | ported to a4a7c71 (files match TS, README row and docker files aside) |
+| `-add_queue` | `internal/cmd/addqueue` | ported to a4a7c71 (files match TS, README row and docker files aside) |
+| `-add_worker` | `internal/cmd/addworker` | ported to a4a7c71 incl. `-process_on`/`-env` (files match TS, README row and docker files aside) |
+| `-add_payments` | `internal/cmd/addpayments` | ported to a4a7c71 (files match TS after a TS `-add_auth`, README row, docker files and migration timestamp aside) |
 | `-release` | `internal/cmd/release` | ported (unit tested; not compared byte for byte) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported (installs online until the mobile bundle exists; not compared) |
 

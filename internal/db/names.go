@@ -79,3 +79,18 @@ func MainMigrationDir(a appdata.AppData) string {
 	}
 	return filepath.Join(a.LibDir, "priv/repo/migrations")
 }
+
+// MainRepoFile: the main repo's file, in the main database's own app once add_db made it.
+func MainRepoFile(a appdata.AppData) string {
+	dir := DbNames(a, a.AppNameSnake, nil).DbDir
+	if _, err := os.Stat(dir); err != nil {
+		dir = a.LibDir
+	}
+	return filepath.Join(dir, "lib", a.AppNameSnake, "repo.ex")
+}
+
+// HasTenantRepo: the main repo scopes queries by account (it defines put_account_id).
+func HasTenantRepo(a appdata.AppData) bool {
+	raw, err := os.ReadFile(MainRepoFile(a))
+	return err == nil && strings.Contains(string(raw), "def put_account_id")
+}

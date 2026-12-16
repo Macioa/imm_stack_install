@@ -19,6 +19,14 @@ defmodule ${Web}.Payments do
       ${Web}.Payments.list_subscription_plans(account_id)
       ${Web}.Payments.entitlements(account_id)
       ${Web}.Payments.checkout(user, %{"kind" => "subscription", "plan_id" => plan_id, "account_id" => account_id})
+
+  An account's billing comes from the billing accounts that exist for its chain, nearest first.
+  It holds the rows held by the account itself, or by an ancestor through a plan with subtree coverage.
+
+
+
+  Starting a subscription or purchase inserts it and its first payment in one transaction;
+  checkout returns to the UI that asked (the controller sets "origin").
   """
   import Ecto.Query
 
@@ -75,7 +83,6 @@ defmodule ${Web}.Payments do
   @doc "The auth account a billing account belongs to"
   def account_id(billing_account_id), do: Repo.get!(BillingAccount, billing_account_id).account_id
 
-  # Billing accounts that exist for the chain, nearest first, as {account_id, billing_account_id}
   defp chain_billing(chain) do
     ids = Repo.all(from b in BillingAccount, where: b.account_id in ^chain, select: {b.account_id, b.id}) |> Map.new()
     chain |> Enum.filter(&Map.has_key?(ids, &1)) |> Enum.map(&{&1, ids[&1]})
@@ -154,7 +161,6 @@ defmodule ${Web}.Payments do
   @doc "Everything that covers the account now"
   def entitlements(account_id), do: %{subscriptions: active_subscriptions(account_id), purchases: purchases(account_id)}
 
-  # Rows held by the account itself, or by an ancestor through a plan with subtree coverage
   defp covering(account_id, schema, plan_schema) do
     chain = account_id |> account_chain() |> chain_billing()
     own = Enum.find_value(chain, fn {id, billing_id} -> id == account_id && billing_id end)
@@ -205,7 +211,6 @@ defmodule ${Web}.Payments do
 
   def checkout(_user, _params), do: {:error, :bad_request}
 
-  # The subscription or purchase and its first payment, in one transaction
   defp start(kind, billing, plan, user, provider, tenant) do
     owner = %{billing_account_id: billing.id, plan_id: plan.id, user_id: user.id, tenant_id: tenant, provider: provider}
 
@@ -241,7 +246,6 @@ defmodule ${Web}.Payments do
     }
   end
 
-  # Back to the UI that asked (the controller sets "origin")
   defp return_url(params, result) do
     origin = Map.get_lazy(params, "origin", &${Web}.Endpoint.url/0)
     "#{origin}/?payment=#{result}&checkout_id={CHECKOUT_SESSION_ID}"

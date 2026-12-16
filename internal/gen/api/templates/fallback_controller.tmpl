@@ -7,12 +7,15 @@ defmodule ${WebModule}.FallbackController do
   ## Examples
 
       action_fallback(${WebModule}.FallbackController)
+
+  One clause handles changeset errors returned by Ecto's insert/update/delete; another shows how
+  to handle resources that cannot be found.
   """
   use ${WebModule}, :controller
 
   alias Ecto.Changeset
 
-  # This clause handles errors returned by Ecto's insert/update/delete.
+  @doc "Turns a controller's error result (changeset, not found, status atom or plug error) into a JSON error response."
   def call(conn, {:error, %Ecto.Changeset{} = changeset}) do
     conn
     |> put_status(:unprocessable_entity)
@@ -25,7 +28,6 @@ defmodule ${WebModule}.FallbackController do
     |> json(%{errors: error_transform(failed_changesets)})
   end
 
-  # This clause is an example of how to handle resources that cannot be found.
   def call(conn, {:error, :not_found}) do
     conn
     |> put_status(:not_found)
@@ -39,12 +41,14 @@ defmodule ${WebModule}.FallbackController do
     |> json(%{error: Atom.to_string(error)})
   end
 
+  @doc "Answers a plug error (status and message set by a plug in conn.private) as a JSON error."
   def call(%Plug.Conn{private: %{plug_error: %{status: status, message: message}}} = conn) do
     conn
     |> put_status(status)
     |> json(%{error: message})
   end
 
+  @doc "Maps a changeset, or a list of them, to its changes plus an errors map of field => reason."
   def error_transform(changesets) when is_list(changesets),
     do: changesets |> Enum.map(&error_transform/1)
 

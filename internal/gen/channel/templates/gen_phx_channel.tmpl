@@ -17,14 +17,14 @@ defmodule ${AppNameCamel}Web.${singleUpperCamel}Channel do
       room_id == "full_room" -> {:error, %{reason: "room_at_capacity"}}
       room_id == "cluster_error" -> {:error, %{reason: "cluster_join_failed"}}
       Map.has_key?(params, "invalid") -> {:error, %{reason: "invalid_parameters"}}
-      true -> {:ok, socket}
+      true -> ${joined}
     end
   end
 
   def join(_invalid_topic, _params, _socket) do
     {:error, %{reason: "invalid_topic_format"}}
   end
-
+${joinAccount}
   def handle_in("ping", payload, socket) do
     {:reply, {:ok, payload}, socket}
   end

@@ -4,3 +4,6 @@ ${key}
   ${authRepoTuning}${connection}
   pool: Ecto.Adapters.SQL.Sandbox,
   pool_size: System.schedulers_online() * 2
+
+# mix test needs no database; mix test.db starts the repo (IMM_TEST_DB=true)
+config :${OtpApp}, start_repo: false

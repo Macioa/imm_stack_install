@@ -11,6 +11,8 @@ defmodule ${AppNameCamel}.DataCase do
 
   using do
     quote do
+      @moduletag :db
+
       alias ${Repo}
 
       import Ecto

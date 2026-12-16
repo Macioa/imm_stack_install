@@ -1,6 +1,8 @@
 package queue
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
@@ -111,14 +114,28 @@ const (
 	list   = "queues_and_streams: ["
 )
 
-var componentsBlock = regexp.MustCompile(`(config :imm_release_manager,\s*components:\s*\[[^\]]*\]\n)`)
+var componentsList = regexp.MustCompile(`config :imm_release_manager,\s*components:\s*\[`)
 
-func withBlock(content string) string {
-	if strings.Contains(content, marker) {
-		return content
+// endOfComponents: the end of the components list, which holds lists of its own (db: {:my_db, db: []}); 0 when there is none.
+func endOfComponents(content string) int {
+	loc := componentsList.FindStringIndex(content)
+	if loc == nil {
+		return 0
 	}
-	block := render("queue_block", tmpl.Vars{"MARKER": marker, "LIST": list})
-	return components.ReplaceFirstFunc(componentsBlock, content, func(g []string) string { return g[1] + block })
+	return textutil.ClosingBracket(content, loc[1]-1) + 1
+}
+
+// withBlock: after the components list (imm_release_manager), so queues sit with the other
+// components. The block points Oban at the main repo, not whichever repo is listed first.
+func withBlock(appCamel string) func(string) string {
+	return func(content string) string {
+		end := endOfComponents(content)
+		if strings.Contains(content, marker) || end == 0 {
+			return content
+		}
+		block := render("queue_block", tmpl.Vars{"MARKER": marker, "AppNameCamel": appCamel, "LIST": list})
+		return content[:end] + "\n" + block + strings.TrimPrefix(content[end:], "\n")
+	}
 }
 
 // entryLine: a queue or logstream without a worker stops startup, so it waits commented.
@@ -129,9 +146,9 @@ func entryLine(o Opts) string {
 	return `# [id: "` + o.Name + `", type: :` + o.Type + `, workers: []], # needs a worker: immutable -add_worker <name> -queue ` + o.Name
 }
 
-func WithEntry(o Opts) func(string) string {
+func WithEntry(appCamel string, o Opts) func(string) string {
 	return func(content string) string {
-		content = withBlock(content)
+		content = withBlock(appCamel)(content)
 		if strings.Contains(content, `id: "`+o.Name+`"`) {
 			return content
 		}
@@ -140,5 +157,13 @@ func WithEntry(o Opts) func(string) string {
 }
 
 func InjectQueueEntry(a appdata.AppData, o Opts) (string, error) {
-	return replaceAll(filepath.Join(a.UmbrellaDir, "config/config.exs"), "inject_queue_entry", WithEntry(o))
+	file := filepath.Join(a.UmbrellaDir, "config/config.exs")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(string(raw), marker) && endOfComponents(string(raw)) == 0 {
+		return "", errors.New("No imm_release_manager components list in config/config.exs to add queues after")
+	}
+	return replaceAll(filepath.Join(a.UmbrellaDir, "config/config.exs"), "inject_queue_entry", WithEntry(a.AppNameCamel, o))
 }
