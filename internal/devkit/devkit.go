@@ -2,7 +2,7 @@
 // archive (the Windows installers for the apps in ImmutableStack's scripts/dev_kit.md) from the
 // bundles release at once, then lists each app in the terminal and on the browser page with its
 // own install tile. Each install runs on its own, only when picked; the user finishes it in the
-// installer's own window. "Delete downloads" (d, the page tile, or -devkit -delete) removes the
+// installer's own window. "Delete downloads" (d in the terminal, or -devkit -delete; on the page, Clean up) removes the
 // downloaded installers. Versions are recorded in versions/devkit.json.
 package devkit
 
@@ -37,8 +37,6 @@ var Items = []Item{
 	{"postman", "Postman", "PostmanSetup.exe", "https://dl.pstmn.io/download/latest/win64", nil},
 	{"github", "GitHub Desktop", "GitHubDesktopSetup.exe", "https://central.github.com/deployments/desktop/desktop/latest/win32", nil},
 }
-
-const deleteID = "devkit__delete"
 
 // icons are the page tiles' icon names (SVGs in progress/web.html), by Item ID.
 var icons = map[string]string{"claude": "terminal", "claude_desktop": "monitor", "docker": "box", "dbeaver": "database", "postman": "send", "github": "branch"}
@@ -137,7 +135,6 @@ func (p *Picker) Gone() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.deleted = true
-	progress.Tool(deleteID, "devtools", "trash", "Delete downloads", "Deleted", false, true)
 	for _, it := range Items {
 		if !p.started[it.ID] {
 			progress.Tool("devkit_"+it.ID, "devtools", icons[it.ID], it.Name, "Download deleted", false, true)
@@ -145,7 +142,7 @@ func (p *Picker) Gone() {
 	}
 }
 
-// Offer shows every app as a tile on the page (each click installs that one) and a delete tile.
+// Offer shows every app as a tile on the page; each click installs that one.
 func Offer() *Picker {
 	p := &Picker{started: map[string]bool{}}
 	for _, it := range Items {
@@ -156,12 +153,6 @@ func Offer() *Picker {
 			}
 		}()
 	}
-	progress.Tool(deleteID, "devtools", "trash", "Delete downloads", "Delete", false, false)
-	go func() {
-		for range progress.Answers(deleteID) {
-			p.remove()
-		}
-	}()
 	return p
 }
 
@@ -173,7 +164,6 @@ func (p *Picker) Reset() {
 	for _, it := range Items {
 		progress.Tool("devkit_"+it.ID, "devtools", icons[it.ID], it.Name, "Install", false, false)
 	}
-	progress.Tool(deleteID, "devtools", "trash", "Delete downloads", "Delete", false, false)
 }
 
 // Wait returns once every started installer has finished.

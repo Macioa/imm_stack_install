@@ -103,7 +103,7 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
   - Each app installs on its own, only when picked, from the terminal (numbers, `a` for all) or its
     Install tile on the browser page. Nothing installs automatically; each installer runs in its
     own window and a failed one can be retried.
-  - "Delete downloads" (`d` in the terminal, the page button, or `-devkit -delete`) removes the
+  - "Delete downloads" (`d` in the terminal or `-devkit -delete`; the page has no delete tile, Clean up does it) removes the
     downloaded installers after running installers finish. Installed apps stay installed.
   - Rebuild the archive with `tools/devkit/pack.sh` (rule 9) when an app or its version changes.
 - Clean up (`internal/cleanup`) removes the dev kit downloads and install leftovers (`.partial` staging dirs,
