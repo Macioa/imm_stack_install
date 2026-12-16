@@ -25,11 +25,11 @@ func ArchiveName() string {
 func Dir() string { return filepath.Join(home.Root(), "mobile") }
 
 // Install downloads the mobile bundle (unless current) and merges it into the pnpm store.
-func Install() error {
+func Install(base string) error {
 	if !install.Installed() {
 		return fmt.Errorf("run imm_stack_install -install first")
 	}
-	src := install.BaseURL() + "/" + ArchiveName()
+	src := base + "/" + ArchiveName()
 	if install.Current(src, Dir()) {
 		fmt.Println("  mobile tools already installed and current")
 		return nil

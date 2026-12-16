@@ -21,8 +21,10 @@
   .download .fill { background:var(--dl); } .install .fill { background:var(--in); }
   .busy .fill { width:30% !important; animation:slide 1.2s ease-in-out infinite alternate; }
   @keyframes slide { from { margin-left:0 } to { margin-left:70% } }
-  .choice .top { margin:0; align-items:center; } .choice button { font:inherit; padding:6px 14px; border:0; border-radius:6px; background:var(--dl); color:#fff; cursor:pointer; }
-  .choice.fin button { background:var(--track); color:var(--mut); cursor:default; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+  .tile { font:inherit; color:var(--fg); background:var(--card); border:1px solid transparent; border-radius:10px; padding:14px 8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
+  .tile:hover { border-color:var(--dl); } .tile .icon { font-size:30px; line-height:1; } .tile .status { color:var(--mut); font-size:12px; }
+  .tile.busy, .tile.fin { cursor:default; border-color:transparent; } .tile.busy .status { color:var(--dl); } .tile.fin .status { color:var(--in); }
   dialog { background:var(--card); color:var(--fg); border:0; border-radius:12px; padding:20px; width:min(480px,90vw); box-shadow:0 10px 40px #0008; }
   dialog input { width:100%; box-sizing:border-box; margin:12px 0; padding:8px; font:inherit; border-radius:6px; border:1px solid var(--track); background:var(--bg); color:var(--fg); }
   dialog menu { display:flex; justify-content:flex-end; gap:8px; padding:0; margin:0; } dialog button { font:inherit; padding:6px 14px; border-radius:6px; border:0; cursor:pointer; }
@@ -41,8 +43,9 @@
   </header>
   <section id="download" hidden><h2>Downloads</h2></section>
   <section id="install" hidden><h2>Installs</h2></section>
-  <section id="choice" hidden><h2>Dev kit</h2></section>
-  <section id="success" hidden><b>✓ Immutable Stack installed.</b> Everything finished without errors. Start a project with <code>imm_stack_install -init my_app</code>.</section>
+  <section id="optional" hidden><h2>Optional</h2><div class="tiles"></div></section>
+  <section id="devtools" hidden><h2>Dev tools</h2><div class="tiles"></div></section>
+  <section id="success" hidden><b>✓ Immutable Stack installed.</b> Everything finished without errors. Start a project with <code>imm_stack_install -init my_app</code>. The optional tools below are also offered in the terminal; answer there to finish.</section>
   <dialog id="ask"><form method="dialog"><div id="askq"></div><input id="askv" autocomplete="off"><menu><button value="skip">Skip</button><button class="ok" value="ok">OK</button></menu></form></dialog>
 </main>
 <script>
@@ -55,7 +58,7 @@
     const s = JSON.parse(e.data);
     if (s.kind === "complete") { complete = true; status.textContent = s.text; if (s.fin && !document.querySelector(".row.failed")) success(); return; }
     if (s.kind === "prompt") { prompt(s); return; }
-    if (s.kind === "choice") { choice(s); return; }
+    if (s.kind === "tool") { tool(s); return; }
     all[s.id] = s;
     let row = rows[s.id];
     if (!row) {
@@ -85,23 +88,29 @@
     if (!ask.open) ask.showModal();
   }
   ask.addEventListener("close", () => { if (askId && ask.returnValue !== "done") send(askId, ask.returnValue === "ok" ? document.getElementById("askv").value : ""); askId = null; });
-  function choice(s) {
-    let row = rows[s.id];
-    if (!row) {
-      const sec = document.getElementById("choice"); sec.hidden = false; status.textContent = "Pick what to install";
-      row = document.createElement("div"); row.className = "row choice";
-      row.innerHTML = '<div class="top"><span class="label"></span><button></button></div>';
-      row.querySelector("button").onclick = () => { if (!row.classList.contains("fin")) send(s.id, "install"); };
-      sec.appendChild(row); rows[s.id] = row;
+  function tool(s) {
+    let t = rows[s.id];
+    if (!t) {
+      const sec = document.getElementById(s.group); sec.hidden = false;
+      t = document.createElement("button"); t.type = "button"; t.className = "tile";
+      t.innerHTML = '<span class="icon" aria-hidden="true"></span><span class="label"></span><span class="status"></span>';
+      t.onclick = () => { if (!t.classList.contains("busy") && !t.classList.contains("fin")) send(s.id, "go"); };
+      sec.querySelector(".tiles").appendChild(t); rows[s.id] = t;
     }
-    row.querySelector(".label").textContent = s.label;
-    row.querySelector("button").textContent = s.text;
-    row.classList.toggle("fin", s.fin);
+    t.querySelector(".icon").textContent = s.icon;
+    t.querySelector(".label").textContent = s.label;
+    t.querySelector(".status").textContent = s.text;
+    t.classList.toggle("busy", s.done === 1 && !s.fin);
+    t.classList.toggle("fin", s.fin);
   }
   // A clean run swaps the download and install lists for one success message
+  // (once: bars that later tools add show again in the emptied lists)
+  let succeeded = false;
   function success() {
-    if (document.getElementById("title").textContent !== "Immutable Stack install") return;
-    ["download", "install"].forEach(id => document.getElementById(id).hidden = true);
+    if (succeeded || document.getElementById("title").textContent !== "Immutable Stack install") return;
+    succeeded = true;
+    ["download", "install"].forEach(id => { const sec = document.getElementById(id); sec.hidden = true; sec.querySelectorAll(".row").forEach(r => r.remove()); });
+    Object.keys(all).forEach(id => { delete all[id]; delete rows[id]; });
     document.getElementById("success").hidden = false;
   }
   es.onerror = () => { es.close(); if (!complete) status.textContent = "Disconnected (the install stopped)"; };

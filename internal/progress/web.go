@@ -23,11 +23,13 @@ var logo []byte
 type State struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
-	Kind  string `json:"kind"` // "download", "install", "prompt" (text question) or "choice" (button)
+	Kind  string `json:"kind"` // "download", "install", "prompt" (text question) or "tool" (icon button)
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 	Text  string `json:"text"`
 	Fin   bool   `json:"fin"`
+	Group string `json:"group,omitempty"` // "tool": the tile grid it sits in ("optional" or "devtools")
+	Icon  string `json:"icon,omitempty"`  // "tool": the tile's icon
 }
 
 // hub serves the progress page from inside the binary and streams bar states to it over

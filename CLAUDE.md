@@ -87,6 +87,12 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 - `-install` also sets up coding agents (`internal/agents`): it finds Claude Code and Cursor, installs graphify (not its skill: `graphify <agent> install` is per project, so `-init` runs it in the new project), registers `-mcp` as the `immutable` MCP server at user scope, checks the bundled AgentSync and saves the `agents` setting. With no agent found it asks for the install folder in the terminal and in a pop up on the progress page. `-install -agents` reruns only that step.
 - When `-install` finishes with no failed step, the progress page swaps its download and install lists
   for one success message. A run with a failed step (soft ones included) keeps the lists so the failure shows.
+- After a successful `-install` (not `-install -agents`), `internal/tools` offers optional tools. The terminal asks
+  "Install tools for mobile development?" and (Windows) "Download the dev kit and pick dev tools to install?"
+  (Enter or closed stdin is no, so scripted installs never wait). The progress page shows the same as an
+  Optional section of icon tiles: Tools for mobile development (the mobile bundle), Dev tools (downloads the
+  dev kit, then shows a tile per app; each click installs that one app) and Clean up. The process ends once
+  the terminal is answered and every started job finished.
 - `-mcp` is a Go port of ImmutableStack's `mcp/` (stdio). `internal/mcp/tools.json` is copied verbatim from `mcp/tools.json`; re-copy it when that changes.
 - `-devkit` is separate from the main install (`internal/devkit`), Windows only for now:
   - It never runs or needs the main install, and downloads nothing before `-devkit` runs.

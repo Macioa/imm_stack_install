@@ -1,8 +1,8 @@
 // Package devkit is -devkit. It never runs the main install. It downloads the whole dev kit
 // archive (the Windows installers for the apps in ImmutableStack's scripts/dev_kit.md) from the
 // bundles release at once, then lists each app in the terminal and on the browser page with its
-// own install button. Each install runs on its own, only when picked; the user finishes it in the
-// installer's own window. "Delete downloads" (d, the page button, or -devkit -delete) removes the
+// own install tile. Each install runs on its own, only when picked; the user finishes it in the
+// installer's own window. "Delete downloads" (d, the page tile, or -devkit -delete) removes the
 // downloaded installers. Versions are recorded in versions/devkit.json.
 package devkit
 
@@ -40,6 +40,9 @@ var Items = []Item{
 
 const deleteID = "devkit__delete"
 
+// icons are the page tiles' icons, by Item ID.
+var icons = map[string]string{"claude": "✳️", "claude_desktop": "🖥️", "docker": "🐳", "dbeaver": "🗄️", "postman": "📮", "github": "🐙"}
+
 func ArchiveName() string {
 	return fmt.Sprintf("imm_stack_devkit_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 }
@@ -62,17 +65,22 @@ func Run(args []string) error {
 	if page, err := progress.StartWeb("Immutable Stack dev kit"); err == nil && page != "" {
 		fmt.Println("  dev kit page " + page)
 	}
-	src, err := base+"/"+ArchiveName(), error(nil)
-	if install.Current(src, Dir()) {
-		fmt.Println("  dev kit already downloaded and current")
-	} else {
-		err = install.Unpack(src, Dir(), "  downloading dev kit")
-	}
+	err := Download(base)
 	if err == nil {
-		pick()
+		Offer().Prompt()
 	}
 	progress.Complete(err)
 	return err
+}
+
+// Download fetches the whole dev kit archive, unless the one on disk is current.
+func Download(base string) error {
+	src := base + "/" + ArchiveName()
+	if install.Current(src, Dir()) {
+		fmt.Println("  dev kit already downloaded and current")
+		return nil
+	}
+	return install.Unpack(src, Dir(), "  downloading dev kit")
 }
 
 // Delete removes the downloaded installers (installed apps stay installed).
@@ -84,15 +92,15 @@ func Delete() error {
 	return nil
 }
 
-// picker tracks which installs started; deleted stops new ones once the downloads are gone.
-type picker struct {
+// Picker tracks which installs started; deleted stops new ones once the downloads are gone.
+type Picker struct {
 	mu      sync.Mutex
 	wg      sync.WaitGroup
 	started map[string]bool
 	deleted bool
 }
 
-func (p *picker) start(it Item) {
+func (p *Picker) start(it Item) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.started[it.ID] || p.deleted {
@@ -111,7 +119,7 @@ func (p *picker) start(it Item) {
 }
 
 // remove waits for running installers, then deletes the downloads and greys out the rest.
-func (p *picker) remove() {
+func (p *Picker) remove() {
 	p.mu.Lock()
 	p.deleted = true
 	p.mu.Unlock()
@@ -120,31 +128,39 @@ func (p *picker) remove() {
 		fmt.Println("  delete failed: " + err.Error())
 		return
 	}
-	progress.ChoiceStatus(deleteID, "Delete downloads", "Deleted", true)
+	progress.Tool(deleteID, "devtools", "🗑️", "Delete downloads", "Deleted", false, true)
 	for _, it := range Items {
 		if !p.started[it.ID] {
-			progress.ChoiceStatus("devkit_"+it.ID, it.Name+" (download deleted)", "Install", true)
+			progress.Tool("devkit_"+it.ID, "devtools", icons[it.ID], it.Name, "Download deleted", false, true)
 		}
 	}
 }
 
-// pick serves the list until the terminal answers "q" (or stdin closes).
-func pick() {
-	p := &picker{started: map[string]bool{}}
+// Offer shows every app as a tile on the page (each click installs that one) and a delete tile.
+func Offer() *Picker {
+	p := &Picker{started: map[string]bool{}}
 	for _, it := range Items {
-		progress.Choice("devkit_"+it.ID, it.Name, "Install")
+		progress.Tool("devkit_"+it.ID, "devtools", icons[it.ID], it.Name, "Install", false, false)
 		go func() {
 			for range progress.Answers("devkit_" + it.ID) {
 				p.start(it)
 			}
 		}()
 	}
-	progress.Choice(deleteID, "Delete downloads", "Delete")
+	progress.Tool(deleteID, "devtools", "🗑️", "Delete downloads", "Delete", false, false)
 	go func() {
 		for range progress.Answers(deleteID) {
 			p.remove()
 		}
 	}()
+	return p
+}
+
+// Wait returns once every started installer has finished.
+func (p *Picker) Wait() { p.wg.Wait() }
+
+// Prompt serves the list in the terminal until it answers "q" (or stdin closes).
+func (p *Picker) Prompt() {
 	fmt.Println("\nDev kit (also on the browser page):")
 	for i, it := range Items {
 		fmt.Printf("  %d) %s\n", i+1, it.Name)
@@ -175,16 +191,16 @@ func pick() {
 
 func installOne(it Item) bool {
 	id := "devkit_" + it.ID
-	progress.ChoiceStatus(id, it.Name, "Installing…", true)
+	progress.Tool(id, "devtools", icons[it.ID], it.Name, "Installing…", true, false)
 	fmt.Println("  running " + it.Name + " installer")
 	cmd := exec.Command(filepath.Join(Dir(), it.File), it.Args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Println("  " + it.Name + " installer: " + err.Error())
-		progress.ChoiceStatus(id, it.Name+" (failed: "+err.Error()+")", "Retry", false)
+		progress.Tool(id, "devtools", icons[it.ID], it.Name, "Failed: "+err.Error()+" (click to retry)", false, false)
 		return false
 	}
 	fmt.Println("  " + it.Name + " installed")
-	progress.ChoiceStatus(id, it.Name, "Installed", true)
+	progress.Tool(id, "devtools", icons[it.ID], it.Name, "Installed", false, true)
 	return true
 }

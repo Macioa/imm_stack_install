@@ -9,8 +9,8 @@ import (
 	"sync"
 )
 
-// Prompts and buttons are answered from the terminal or the browser page, whichever comes first.
-// Ask shows a text question (a pop up on the page); Choice shows a row with a button. The page
+// Prompts and tiles are answered from the terminal or the browser page, whichever comes first.
+// Ask shows a text question (a pop up on the page); Tool shows an icon tile. The page
 // posts answers to /answer, and the terminal reads stdin lines through one shared reader.
 
 var (
@@ -71,12 +71,8 @@ func Ask(id, question string) string {
 	}
 }
 
-// Choice shows one row with a button labelled action on the page. Clicks arrive on Answers(id).
-func Choice(id, label, action string) {
-	publish(State{ID: id, Kind: "choice", Label: label, Text: action})
-}
-
-// ChoiceStatus updates a choice row's status text; fin greys out its button.
-func ChoiceStatus(id, label, text string, fin bool) {
-	publish(State{ID: id, Kind: "choice", Label: label, Text: text, Fin: fin})
+// Tool shows (or updates) an icon tile in group on the page. Clicks arrive on Answers(id); a
+// busy or fin tile ignores them. status is the small text under the label.
+func Tool(id, group, icon, label, status string, busy, fin bool) {
+	publish(State{ID: id, Kind: "tool", Group: group, Icon: icon, Label: label, Text: status, Done: map[bool]int64{true: 1}[busy], Fin: fin})
 }
