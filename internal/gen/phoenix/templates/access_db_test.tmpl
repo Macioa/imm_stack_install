@@ -1,0 +1,57 @@
+defmodule ${WebModule}.${singleUpperCamel}AccessDbTest do
+  @moduledoc """
+  The live stream and the API apply the same \`${tag}\` grant through
+  \`${Auth}.Plugs.RequireAccess\`: 403 without it, through to the handler with it.
+
+  The SSE stream never ends, so its test runs it in a task: through the access check, it
+  waits in LiveSSE.loop for changes; refused, the task finishes with the response.
+  """
+  use ${WebModule}.ConnCase, async: false
+
+  alias ${AuthRepo}
+  alias Ithibati.Identity.Sessions
+  alias ${Auth}.Accounts
+  alias ${Auth}.Accounts.{AccessTag, ApiToken, UserAccess}
+
+  setup do
+    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(AuthRepo, shared: true)
+    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+    AuthRepo.insert!(%AccessTag{name: "${tag}"})
+
+    {:ok, user} =
+      Accounts.register_user(%{
+        email: "user#{System.unique_integer([:positive])}@example.com",
+        password: "a valid long password"
+      })
+
+    {:ok, user: user}
+  end
+
+  defp signed_in(conn, user) do
+    token = ApiToken.issue(user, Sessions.generate_session_token(user))
+    put_req_header(conn, "authorization", "Bearer " <> token)
+  end
+
+  defp grant(user), do: AuthRepo.insert!(%UserAccess{user_id: user.id, tag_id: "${tag}"})
+
+  for path <- ${list(all)} do
+    test "#{path} answers 403 without the ${tag} grant", %{conn: conn, user: user} do
+      conn = conn |> signed_in(user) |> get(unquote(path))
+
+      assert conn.halted
+      assert conn.status == 403
+    end
+  end
+${apiTest}
+  test "${sse} opens the stream with the grant", %{conn: conn, user: user} do
+    grant(user)
+    conn = signed_in(conn, user)
+    stream = Task.async(fn -> get(conn, "${sse}") end)
+
+    assert Enum.any?(1..20, fn _ -> Process.sleep(100) && streaming?(stream.pid) end)
+    Task.shutdown(stream, :brutal_kill)
+  end
+
+  defp streaming?(pid),
+    do: Process.info(pid, :current_function) == {:current_function, {${WebModule}.LiveSSE, :loop, 3}}
+end

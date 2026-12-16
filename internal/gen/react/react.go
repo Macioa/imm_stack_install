@@ -313,12 +313,34 @@ func compact(list []string, more ...string) []string {
 	return out
 }
 
+// apiRequestBase ports api_request_base.ts: request imports and base URL for the genfile's API.
+// The main web app ("web") is the default API_URL. An add_api app runs on its own port: the
+// server writes VITE_UI_<API>_URL to the UI .env at boot, and the emitted requests read it. The
+// account travels in the access token, so a tenant entity needs nothing extra.
+func apiRequestBase(api, indexPath string, names []string) (imports, constants, base string) {
+	if api == "" {
+		api = "web"
+	}
+	importLine := func(more ...string) string {
+		all := append(append([]string{"Request"}, names...), more...)
+		return "import { " + strings.Join(all, ", ") + " } from \"" + indexPath + "\";"
+	}
+	if api == "web" {
+		return importLine(), "", ""
+	}
+	envKey := "VITE_UI_" + strings.ToUpper(api) + "_URL"
+	return importLine("withSlash"),
+		"\nconst apiUrl = (import.meta as any).env[\"" + envKey + "\"];\nconst baseUrl = apiUrl ? `${withSlash(apiUrl)}api/` : undefined;\n",
+		"baseUrl, "
+}
+
 // GenEntityRequests ports gen_entitiy_requests.ts.
 func GenEntityRequests(g genfile.Generator) (string, error) {
 	if g.Generate.Requests == nil {
 		return "", nil
 	}
-	v := nameVars(g)
+	imports, constants, base := apiRequestBase(g.Target.Api, "./index", []string{"dispatchSingle"})
+	v := tmpl.Merge(nameVars(g), tmpl.Vars{"requestImports": imports, "constants": constants, "base": base})
 	sc := g.Name.SingleUpperCamel
 	apis := []string{}
 	for _, t := range []string{"req_3", "req_4", "req_5", "req_6", "req_7"} {

@@ -80,10 +80,10 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-settings` | `internal/cmd/settings` | ported |
 | `-links` | `internal/cmd/links` | ported |
 | `-delete_repos` | `internal/cmd/deleterepos` | ported |
-| `-genfile` | `internal/cmd/genfile` | ported (byte-identical template at f5213ac) |
-| `-gentemplate` | `internal/cmd/gentemplate` | ported |
+| `-genfile` | `internal/cmd/genfile` | ported to a4a7c71 (genfile matches TS byte for byte, incl. `tenant:`) |
+| `-gentemplate` | `internal/cmd/gentemplate` | ported to a4a7c71 (template text matches TS; log spacing differs) |
 | `-gen_channel` | `internal/cmd/genchannel` | ported (7/7 files match TS) |
-| `-gen` | `internal/cmd/gen` | ported to f5213ac incl. `live`/`liveRequests`, `array<T>`, static schema/migration (unit tested; not yet compared with TS: bundle predates beta init) |
+| `-gen` | `internal/cmd/gen` | ported to a4a7c71 incl. `tenant`, live access tests, add_api request base (all generated files match TS for plain, tenant, live+array, add_api+add_db and add_api tenant entities; marker ids, migration timestamps and the history log aside) |
 | `-add_api` | `internal/cmd/addapi` | ported (21/21 files match TS, random keys aside) |
 | `-add_ui` | `internal/cmd/addui` | ported (all files match TS, project paths aside) |
 | `-add_auth` | `internal/cmd/addauth` | ported (155/155 files match TS, secrets, ids and migration timestamps aside) |

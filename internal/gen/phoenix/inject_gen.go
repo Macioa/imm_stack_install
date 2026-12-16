@@ -1,6 +1,6 @@
 package phoenix
 
-// Ports injectors/gen_phoenix/inject_gen_db.ts and inject_gen_api_auth.ts.
+// Ports injectors/gen_phoenix/inject_gen_db.ts.
 
 import (
 	"os"
@@ -10,7 +10,6 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
-	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -45,7 +44,7 @@ func replaceFirst(re *regexp.Regexp, s string, fn func(m []string) string) strin
 
 var (
 	ownerRe    = regexp.MustCompile(`( *)pid = Ecto\.Adapters\.SQL\.Sandbox\.start_owner!\([^\n]*\n *on_exit\([^\n]*\n`)
-	mainModeRe = regexp.MustCompile(`(Ecto\.Adapters\.SQL\.Sandbox\.mode\([^\n]*\n)`)
+	mainModeRe = regexp.MustCompile(`( *)(Ecto\.Adapters\.SQL\.Sandbox\.mode\([^\n]*\n)`)
 	endRe      = regexp.MustCompile(`\nend\s*$`)
 )
 
@@ -81,7 +80,7 @@ func InjectGenDb(g genfile.Generator) error {
 		func() (string, error) {
 			return once(filepath.Join(a.LibDir, "test/test_helper.exs"), "mode("+d.Repo+",", "inject_gen_db", func(c string) string {
 				return replaceFirst(mainModeRe, c, func(m []string) string {
-					return m[1] + "Ecto.Adapters.SQL.Sandbox.mode(" + d.Repo + ", :manual)\n"
+					return m[1] + m[2] + m[1] + "Ecto.Adapters.SQL.Sandbox.mode(" + d.Repo + ", :manual)\n"
 				})
 			})
 		},
@@ -92,30 +91,4 @@ func InjectGenDb(g genfile.Generator) error {
 		}
 	}
 	return nil
-}
-
-// InjectGenApiAuth ports inject_gen_api_auth: an add_api app with auth_tags depends on the auth
-// app and gets the ApiAuth plug that signs users in.
-func InjectGenApiAuth(g genfile.Generator) error {
-	t, a := g.Target, g.App
-	if g.Generate.HttpController == nil || len(g.Generate.HttpController.AuthTags) == 0 || t.Api == "web" {
-		return nil
-	}
-	dep := "{:" + a.AppNameSnake + "_auth, in_umbrella: true}"
-	coreDep := regexp.MustCompile(`(\{:` + regexp.QuoteMeta(a.AppNameSnake) + `, in_umbrella: true\},?\n)`)
-	if _, err := fsgen.Inject(filepath.Join(t.WebDir, "mix.exs"), []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(c string) string {
-		if strings.Contains(c, dep) {
-			return c
-		}
-		return replaceFirst(coreDep, c, func(m []string) string { return m[1] + "      " + dep + ",\n" })
-	}}}, fsgen.InjectOpts{Caller: "inject_gen_api_auth"}); err != nil {
-		return err
-	}
-	plug := filepath.Join(t.WebDir, "lib", t.WebLib, "plugs", "api_auth.ex")
-	if fileExists(plug) {
-		return nil
-	}
-	_, err := fsgen.Generate(filepath.Dir(plug), "api_auth.ex",
-		render("api_auth", tmpl.Vars{"Web": t.WebModule, "AuthWeb": "AuthWeb"}), "inject_gen_api_auth")
-	return err
 }

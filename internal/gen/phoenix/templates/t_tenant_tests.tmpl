@@ -1,0 +1,17 @@
+
+  test "another account sees no ${many}" do
+    account_id = ${AppNameCamel}.Repo.get_account_id()
+    ${one} = %${schema}{} |> ${schema}.changeset(@valid_attrs) |> ${AppNameCamel}.Repo.insert!()
+    assert ${one}.account_id == account_id
+    assert [_] = ${AppNameCamel}.Repo.all(${schema})
+
+    ${AppNameCamel}.Repo.put_account_id(Ecto.UUID.generate())
+    assert ${AppNameCamel}.Repo.all(${schema}) == []
+    assert ${AppNameCamel}.Repo.get(${schema}, ${one}.id) == nil
+  end
+
+  test "${many} need an account" do
+    ${AppNameCamel}.Repo.put_account_id(nil)
+    refute ${schema}.changeset(%${schema}{}, @valid_attrs).valid?
+    assert_raise ${AppNameCamel}.TenantRequiredError, fn -> ${AppNameCamel}.Repo.all(${schema}) end
+  end

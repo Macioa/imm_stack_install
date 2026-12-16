@@ -1,0 +1,52 @@
+
+  require Ecto.Query
+
+  @tenant_key {__MODULE__, :account_id}
+  @include_key {__MODULE__, :include_account_ids}
+
+  @doc """
+  Sets the account every tenant query in this process is limited to; nil for none.
+
+  \`include:\` lists sub-accounts whose rows read queries may also return. Updates and deletes
+  made by a query are always limited to the one account.
+  """
+  def put_account_id(account_id, opts \\\\ []) do
+    Process.put(@tenant_key, account_id)
+    Process.put(@include_key, Keyword.get(opts, :include, []))
+  end
+
+  @doc "The account this process acts in, or nil."
+  def get_account_id, do: Process.get(@tenant_key)
+
+  @impl true
+  def default_options(_operation),
+    do: [account_id: get_account_id(), include_account_ids: Process.get(@include_key, [])]
+
+  @impl true
+  def prepare_query(operation, query, opts) do
+    cond do
+      opts[:skip_account_id] || opts[:schema_migration] ->
+        {query, opts}
+
+      not tenant_query?(query) ->
+        {query, opts}
+
+      account_id = opts[:account_id] ->
+        {scope(operation, query, account_id, opts[:include_account_ids] || []), opts}
+
+      true ->
+        raise ${AppNameCamel}.TenantRequiredError
+    end
+  end
+
+  defp scope(:all, query, account_id, [_ | _] = included),
+    do: Ecto.Query.where(query, [q], q.account_id in ^[account_id | included])
+
+  defp scope(_operation, query, account_id, _included),
+    do: Ecto.Query.where(query, account_id: ^account_id)
+
+  defp tenant_query?(%Ecto.Query{from: %{source: {_table, schema}}})
+       when is_atom(schema) and not is_nil(schema),
+       do: Code.ensure_loaded?(schema) and function_exported?(schema, :__tenant__, 0)
+
+  defp tenant_query?(_query), do: false

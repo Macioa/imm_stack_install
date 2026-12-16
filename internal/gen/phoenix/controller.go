@@ -50,10 +50,6 @@ func underscore(s string) string {
 func GenPhxController(g genfile.Generator) (string, error) {
 	n, a, t := g.Name, g.App, g.Target
 	c := g.Generate.HttpController
-	signIn := ""
-	if t.Api != "web" {
-		signIn = t.WebModule + ".Plugs.ApiAuth"
-	}
 	dict := tmpl.Vars{
 		"camelName":       n.SingleUpperCamel,
 		"genName":         n.SingleSnake,
@@ -65,7 +61,7 @@ func GenPhxController(g genfile.Generator) (string, error) {
 	}
 	vars := tmpl.Merge(dict, tmpl.Vars{
 		"pluralSnake":                          n.PluralSnake,
-		"authPlug":                             authPlug(c.AuthTags, signIn),
+		"authPlug":                             authPlug(c.AuthTags),
 		"name":                                 c.Name,
 		"contextName":                          g.Generate.Context.Name,
 		"gen_routes(routes, route_data, dict)": genRoutes(c.Routes, dict),
@@ -153,8 +149,8 @@ func schemaDoc(s string) string {
 }
 
 // authPlug ports auth_plug: RequireAccess for the genfile's auth_tags; __auth_tags__/0 lets
-// mix swagger.update document them. An add_api app signs users in here.
-func authPlug(tags []string, signIn string) string {
+// mix swagger.update document them.
+func authPlug(tags []string) string {
 	if len(tags) == 0 {
 		return ""
 	}
@@ -163,11 +159,7 @@ func authPlug(tags []string, signIn string) string {
 		atoms[i] = accessAtom(t)
 	}
 	quoted := jsonString(tags)
-	head := ""
-	if signIn != "" {
-		head = "plug " + signIn + "\n"
-	}
-	return head + "plug AuthWeb.Plugs.RequireAccess, [" + strings.Join(atoms, ", ") + "]\n\n@doc false\ndef __auth_tags__, do: " + string(quoted) + "\n"
+	return "plug AuthWeb.Plugs.RequireAccess, [" + strings.Join(atoms, ", ") + "]\n\n@doc false\ndef __auth_tags__, do: " + string(quoted) + "\n"
 }
 
 var plainAtom = regexp.MustCompile(`^[a-z_][a-zA-Z0-9_]*$`)

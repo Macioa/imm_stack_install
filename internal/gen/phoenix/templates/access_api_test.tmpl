@@ -1,0 +1,6 @@
+
+  test "${api} answers 200 with the grant", %{conn: conn, user: user} do
+    grant(user)
+
+    assert conn |> signed_in(user) |> get("${api}") |> json_response(200)
+  end

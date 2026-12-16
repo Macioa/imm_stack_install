@@ -1,0 +1,16 @@
+defmodule ${WebModule}.${singleUpperCamel}AccessTest do
+  @moduledoc """
+  The live stream and the API refuse a signed-out request on the server, before any data loads.
+  No database: the request carries no token, so nothing is looked up.
+  """
+  use ${WebModule}.ConnCase, async: true, db: false
+
+  for path <- ${list(all)} do
+    test "#{path} answers 401 without a signed-in user", %{conn: conn} do
+      conn = get(conn, unquote(path))
+
+      assert conn.halted
+      assert conn.status == 401
+    end
+  end
+end

@@ -1,0 +1,10 @@
+defmodule ${AppNameCamel}.TenantRequiredError do
+  @moduledoc """
+  Raised when a tenant entity is queried with no current account. A request answers 400.
+
+  ## Examples
+
+      raise ${AppNameCamel}.TenantRequiredError
+  """
+  defexception message: "An account is required for this request", plug_status: 400
+end
