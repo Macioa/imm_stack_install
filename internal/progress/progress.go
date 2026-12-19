@@ -22,6 +22,7 @@ type Bar struct {
 	last  atomic.Int64
 	out   io.Writer
 	fin   atomic.Bool
+	note  atomic.Value
 }
 
 var nextID atomic.Int64
@@ -80,12 +81,37 @@ func (b *Bar) text() string {
 	done := b.done.Load()
 	switch {
 	case b.kind == "install" && b.total == 1:
-		return fmt.Sprintf("%.1fs", time.Since(b.start).Seconds())
+		return fmt.Sprintf("%.1fs", time.Since(b.start).Seconds()) + b.noteText()
 	case b.kind == "install":
 		return fmt.Sprintf("%d/%d", done, b.total)
 	}
 	rate := float64(done) / max(time.Since(b.start).Seconds(), 0.001)
 	return sizes(done, b.total) + " " + human(int64(rate)) + "/s"
+}
+
+func (b *Bar) noteText() string {
+	if note, _ := b.note.Load().(string); note != "" {
+		return " · " + note
+	}
+	return ""
+}
+
+func (b *Bar) redrawEvery(interval time.Duration) (stop func()) {
+	done, stopped := make(chan struct{}), make(chan struct{})
+	ticker := time.NewTicker(interval)
+	go func() {
+		defer close(stopped)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				b.draw()
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() { close(done); <-stopped }
 }
 
 func bar(done, total int64) string {

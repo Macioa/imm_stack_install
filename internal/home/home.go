@@ -43,6 +43,7 @@ func PnpmInstall() string {
 // PnpmInstallOnline is PnpmInstall without --offline, for packages the bundle does not carry yet (-add_mobile).
 func PnpmInstallOnline() string { return strings.Replace(PnpmInstall(), "--offline ", "", 1) }
 func Settings() string          { return filepath.Join(Root(), "settings.json") }
+func PrimeLog() string          { return filepath.Join(Root(), "prime.log") }
 func Manifest() string          { return filepath.Join(Root(), "bundle.json") }
 func Downloads() string         { return filepath.Join(Root(), "downloads") }
 

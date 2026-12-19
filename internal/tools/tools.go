@@ -1,7 +1,8 @@
 // Package tools is the optional step at the end of a successful -install. The terminal asks
 // whether to install the tools for mobile development and whether to open the dev kit; the
 // progress page shows the same choices as tiles: Tools for mobile development, Dev tools (it
-// downloads the dev kit, then shows a tile per app, each installing on its own) and Clean up.
+// downloads the dev kit, then shows a tile per app, each installing on its own), Clean up and, on
+// Windows while the toolchain is not on the user PATH, Toolchain on PATH.
 // Either side can start each one; the process ends when the terminal is done and every started
 // job finished.
 //
@@ -16,18 +17,22 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/cleanup"
 	"github.com/Macioa/imm_stack_install/internal/devkit"
+	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/mobilekit"
 	"github.com/Macioa/imm_stack_install/internal/progress"
+	"github.com/Macioa/imm_stack_install/internal/userpath"
 )
 
 const (
 	mobileID  = "tools_mobile"
 	devID     = "tools_devkit"
 	cleanID   = "tools_cleanup"
+	pathID    = "tools_path"
 	group     = "optional"
 	mobileLbl = "Tools for mobile development"
 	devLbl    = "Dev tools"
 	cleanLbl  = "Clean up"
+	pathLbl   = "Toolchain on PATH"
 )
 
 // Offer shows the tiles, asks in the terminal, and returns once both sides are done.
@@ -105,11 +110,27 @@ func Offer(base string) {
 		progress.Tool(cleanID, group, "eraser", cleanLbl, msg+" (click to run again)", false, false)
 		return err == nil
 	}
+	addPath := func() bool {
+		progress.Tool(pathID, group, "terminal", pathLbl, "Adding…", true, false)
+		if err := userpath.Append(home.Bins()); err != nil {
+			fmt.Println("  " + err.Error())
+			progress.Tool(pathID, group, "terminal", pathLbl, "Failed: "+err.Error()+" (click to retry)", false, false)
+			return false
+		}
+		fmt.Println("  Added. Open a new terminal to use mix, node and pnpm.")
+		progress.Tool(pathID, group, "terminal", pathLbl, "Added (open a new terminal)", false, true)
+		return true
+	}
+	offerPath := toolchainMissingFromPath()
 	progress.Tool(mobileID, group, "phone", mobileLbl, "Install", false, false)
 	listen(mobileID, func() { once(mobileID, mobile) })
 	if runtime.GOOS == "windows" {
 		progress.Tool(devID, group, "wrench", devLbl, "Download", false, false)
 		listen(devID, func() { once(devID, dev) })
+	}
+	if offerPath {
+		progress.Tool(pathID, group, "terminal", pathLbl, "Add mix, node and pnpm", false, false)
+		listen(pathID, func() { once(pathID, addPath) })
 	}
 	progress.Tool(cleanID, group, "eraser", cleanLbl, "Remove downloads", false, false)
 	listen(cleanID, func() { once(cleanID, clean) })
@@ -124,6 +145,9 @@ func Offer(base string) {
 		mu.Unlock()
 		k.Prompt()
 	}
+	if offerPath && yes("Add the bundled mix, node and pnpm to your PATH?") {
+		once(pathID, addPath)
+	}
 	wg.Wait()
 	mu.Lock()
 	k := kit
@@ -131,6 +155,14 @@ func Offer(base string) {
 	if k != nil {
 		k.Wait()
 	}
+}
+
+func toolchainMissingFromPath() bool {
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	missing, err := userpath.Missing(home.Bins())
+	return err == nil && missing > 0
 }
 
 func listen(id string, fn func()) {

@@ -1,10 +1,13 @@
 package install
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/run"
@@ -14,7 +17,13 @@ import (
 // the first -init costs what later ones do. On a fresh install pnpm's first run pays two
 // one-time costs (see PNPM.md): the first open of every newly written store file, and its
 // lockfile supply-chain check, whose result it caches. Both move here, into -install.
-func Prime() error {
+func Prime(note func(string)) error {
+	log, err := os.Create(home.PrimeLog())
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	install := pnpmPrimer(io.MultiWriter(log, &packageCount{note: note}), time.Now().Add(primeLimit))
 	base := filepath.Join(home.Snapshot(), "base", "apps")
 	dir := filepath.Join(home.Root(), "prime")
 	_ = os.RemoveAll(dir)
@@ -22,18 +31,42 @@ func Prime() error {
 	if err := copyManifests(base, dir); err != nil {
 		return err
 	}
-	// The caller's progress step shows the label and elapsed time
-	if _, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts", run.Opts{Quiet: true, Caller: "prime"}); err != nil {
+	if err := install(dir, "prime"); err != nil {
 		return err
 	}
-	return primeFull()
+	return primeFull(install)
+}
+
+const primeLimit = 10 * time.Minute
+
+type primer func(dir, caller string) error
+
+func pnpmPrimer(output io.Writer, deadline time.Time) primer {
+	return func(dir, caller string) error {
+		o := run.Opts{Quiet: true, Caller: caller, QuietTee: output, Timeout: max(time.Until(deadline), time.Second)}
+		if _, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts --reporter=append-only", o); err != nil {
+			return fmt.Errorf("%w (log: %s)", err, home.PrimeLog())
+		}
+		return nil
+	}
+}
+
+var addedRe = regexp.MustCompile(`added (\d+)`)
+
+type packageCount struct{ note func(string) }
+
+func (c *packageCount) Write(p []byte) (int, error) {
+	if found := addedRe.FindAllSubmatch(p, -1); len(found) > 0 {
+		c.note(string(found[len(found)-1][1]) + " packages")
+	}
+	return len(p), nil
 }
 
 // primeFull does the same for the UI packages post-init commands add (antd and its ~4,500 files
 // from -add_auth): their first import cost 8 s of -add_auth on Windows. The manifests come from
 // the sentinel after every post-init command; local file: and link: deps are dropped, and there is
 // no lockfile, so it resolves from the shipped metadata.
-func primeFull() error {
+func primeFull(install primer) error {
 	src := filepath.Join(home.Snapshot(), "prime_full")
 	if _, err := os.Stat(src); err != nil {
 		return nil
@@ -47,8 +80,7 @@ func primeFull() error {
 	if err := dropLocalDeps(dir); err != nil {
 		return err
 	}
-	_, err := run.Shell(dir, home.PnpmInstall()+" --ignore-scripts", run.Opts{Quiet: true, Caller: "prime_full"})
-	return err
+	return install(dir, "prime_full")
 }
 
 var localDepRe = regexp.MustCompile(`(?m)^\s*"[^"]+":\s*"(file|link):[^"]*",?\r?\n`)

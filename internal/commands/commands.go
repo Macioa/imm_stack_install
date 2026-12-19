@@ -73,10 +73,16 @@ func init() {
 	Register("-toolchain-path", "-toolchain-path   Print the bundled toolchain bin dirs, one per line (for PATH)", runToolchainPath)
 	Register("-devkit", "-devkit [-url <bundle base url>] | -devkit -delete   Download all dev kit installers (Windows) at once, then install each one you pick, in the terminal or the browser page; -delete removes the downloads", devkit.Run)
 	Register("-mcp", "-mcp   Run the Immutable MCP server on stdio (registered with agents by -install)", mcp.Run)
+	Register("-help", "-help   Print this list (also --help and -h)", runHelp)
 	Register("-version", "-version   Print version and ported ImmutableStack commit", runVersion)
 }
 
+var aliases = map[string]string{"--help": "-help", "-h": "-help"}
+
 func Dispatch(flag string, args []string) error {
+	if name, ok := aliases[flag]; ok {
+		flag = name
+	}
 	c, ok := registry[flag]
 	if !ok {
 		return fmt.Errorf("unknown command %s\n\n%s", flag, Usage())
@@ -132,6 +138,11 @@ func runToolchainPath([]string) error {
 
 // PortCommit is set at release time from versions/port_main.json with -ldflags.
 var PortCommit = "see versions/port_main.json"
+
+func runHelp([]string) error {
+	fmt.Print(Usage())
+	return nil
+}
 
 func runVersion([]string) error {
 	fmt.Printf("imm_stack_install %s (ImmutableStack beta %s)\n", Version, PortCommit)

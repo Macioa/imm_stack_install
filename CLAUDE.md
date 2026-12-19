@@ -95,7 +95,12 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
   the terminal is answered and every started job finished. The success message sits above the tiles.
   Tile icons are small inline SVGs (`icons` in `internal/progress/web.html`); Go passes only the icon's name.
   Clean up waits for running dev kit installers, greys out their tiles and lets Dev tools download again.
+  Toolchain on PATH (`internal/userpath`, Windows, only while something is missing) appends `home.Bins()` to
+  the user PATH. Its terminal question comes last, so scripted answers to the earlier ones keep their order.
   Once the installer exits, the page greys out every tile and says to run `-install` again to use them.
+- `-install` copies the bundled Hex and rebar to the user's own mix home (`MIX_HOME`, else `~/.mix`) when it has no
+  Hex (`internal/install/hex.go`). Store priming stops after 10 minutes (`primeLimit`) and logs pnpm to `prime.log`
+  in the tool home.
 - `-mcp` is a Go port of ImmutableStack's `mcp/` (stdio). `internal/mcp/tools.json` is copied verbatim from `mcp/tools.json`; re-copy it when that changes.
 - `-devkit` is separate from the main install (`internal/devkit`), Windows only for now:
   - It never runs or needs the main install, and downloads nothing before `-devkit` runs.

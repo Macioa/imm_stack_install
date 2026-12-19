@@ -38,7 +38,7 @@ Remove-Item $tmp -Recurse -Force
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (($userPath -split ";") -notcontains $binDir) {
     [Environment]::SetEnvironmentVariable("Path", "$binDir;$userPath", "User")
-    Write-Output "Added $binDir to your user PATH (open a new terminal to use it)."
+    Write-Output "Added $binDir to your user PATH. This window is ready; restart other open terminals to use it."
 }
 $env:Path = "$binDir;$env:Path"
 

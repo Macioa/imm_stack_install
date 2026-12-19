@@ -44,6 +44,8 @@ type hub struct {
 
 var web *hub
 
+const redrawInterval = time.Second
+
 // Every command that downloads or installs calls StartWeb before its first download or install
 // and Complete when it ends, and shows each piece of work with New (bytes), NewInstall (counted
 // steps) or Step (one unit of work). Set IMM_STACK_NO_BROWSER=1 to skip the page; it is skipped
@@ -127,9 +129,15 @@ func Success() { publish(State{ID: "_success", Kind: "success", Fin: true}) }
 
 // Step shows one unit of work as an install bar that fills when fn returns.
 func Step(label string, fn func() error) error {
+	return StepWithNote(label, func(func(string)) error { return fn() })
+}
+
+func StepWithNote(label string, fn func(note func(string)) error) error {
 	b := NewInstall(label, 1)
 	b.draw()
-	err := fn()
+	stopRedraw := b.redrawEvery(redrawInterval)
+	err := fn(func(note string) { b.note.Store(note) })
+	stopRedraw()
 	if err == nil {
 		b.Add(1)
 	} else {
