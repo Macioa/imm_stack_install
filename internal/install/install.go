@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/Macioa/imm_stack_install/internal/agents"
 	"github.com/Macioa/imm_stack_install/internal/home"
@@ -233,9 +234,18 @@ func writeEntry(tr *tar.Reader, h *tar.Header, dest string) error {
 		if err != nil {
 			return err
 		}
-		// Keep the bundled mtime: pnpm re-hashes every store file modified after it last checked
-		// it, so fresh mtimes would make the first install re-verify the whole store
-		return os.Chtimes(target, h.ModTime, h.ModTime)
+		modified := bundledTime(h)
+		return os.Chtimes(target, modified, modified)
 	}
 	return nil
+}
+
+// bundledTime is the mtime an extracted file gets. pnpm re-hashes every store file modified after
+// it last checked it, so fresh mtimes would re-verify the whole store. Bundles packed before the
+// bundler rounded down hold times up to half a second late, so store files go back one second.
+func bundledTime(h *tar.Header) time.Time {
+	if strings.HasPrefix(h.Name, "pnpm_store/") {
+		return h.ModTime.Add(-time.Second)
+	}
+	return h.ModTime
 }
