@@ -31,9 +31,18 @@ success message and an **Optional** section; the terminal asks the same question
 |---|---|
 | Tools for mobile development | Downloads the mobile bundle (Expo / React Native packages) so `-add_mobile` installs from disk |
 | Dev tools (Windows) | Downloads the dev kit, then shows one tile per app; click one to install it |
+| Toolchain on PATH (Windows) | Adds the bundled `mix`, `node` and `pnpm` to the end of your user `PATH`, so tools you already have win |
 | Clean up | Removes the dev kit downloads and install leftovers. Installed apps and the toolchain stay |
 
 Press Enter in the terminal to skip them; run `imm_stack_install -install` again to get them later.
+
+To use the bundled toolchain in a macOS or Linux shell, add this to its profile:
+
+```sh
+export PATH="$PATH:$(imm_stack_install -toolchain-path | paste -sd: -)"
+```
+
+If your own `mix` has no Hex yet, `-install` copies the bundled one to `~/.mix`, so `mix` never stops to ask for it.
 
 ### Install options
 
@@ -94,6 +103,7 @@ Run `imm_stack_install` with no arguments to list them.
 | `-delete_repos <app>` | Delete the app's GitHub repositories |
 | `-mcp` | Run the Immutable MCP server (registered with your agents by `-install`) |
 | `-toolchain-path` | Print the bundled toolchain folders, for `PATH` |
+| `-help`, `--help`, `-h` | List the commands |
 | `-version` | Print the version and the Immutable Stack commit it matches |
 
 Project commands also take `-quick`.

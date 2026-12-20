@@ -79,6 +79,11 @@ func Run(o Opts) error {
 		fmt.Println("  to   " + home.Root())
 		err = download(src, base)
 	}
+	if err == nil && !o.AgentsOnly {
+		if hexErr := shareHexWithUserMix(); hexErr != nil {
+			fmt.Println("Note: run mix local.hex before using mix yourself: " + hexErr.Error())
+		}
+	}
 	if err == nil {
 		fmt.Println("Setting up coding agents")
 		agents.Setup()
@@ -138,7 +143,7 @@ func swap(staging string) error {
 	if err := progress.Step("  installing immgit", LinkImmgit); err != nil {
 		fmt.Println("Note: immgit was not installed (needed by the MCP git tool when gitDom is set):" + err.Error())
 	}
-	if err := progress.Step("  priming the package store", Prime); err != nil {
+	if err := progress.StepWithNote("  priming the package store", Prime); err != nil {
 		fmt.Println("Note: priming the pnpm store failed, the first -init will be slower: " + err.Error())
 	}
 	fmt.Println("Installed.")
