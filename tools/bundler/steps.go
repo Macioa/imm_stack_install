@@ -367,6 +367,8 @@ func pack(staging, out, name string) error {
 			return err
 		}
 		h.Name = filepath.ToSlash(rel)
+		// tar rounds to the nearest second; a time rounded up makes pnpm re-hash the store file
+		h.ModTime = h.ModTime.Truncate(time.Second)
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
