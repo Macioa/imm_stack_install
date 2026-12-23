@@ -19,7 +19,7 @@ import (
 func Run(args []string) error {
 	pos := flags.Positional(args)
 	if len(pos) == 0 {
-		return fmt.Errorf("usage: imm_stack_install -add_ui <ui_name> [-quick]\n\nExample: imm_stack_install -add_ui billing (creates <app>_billing_ui)\n\nadmin writes no UI: the admin UI is the Admin tab at /dev/dashboard/admin (add_auth)")
+		return fmt.Errorf("usage: imm_stack_install -add_ui <ui_name> [-quick]\n\nExample: imm_stack_install -add_ui billing (creates <app>_billing_ui)\n\nadmin writes no UI: the admin UI is the Admin tab at /admin (add_auth)")
 	}
 	name := ToUiName(pos[0])
 	app, err := cmdutil.App()
@@ -43,9 +43,9 @@ func Run(args []string) error {
 
 // pointToAdminDashboard: admin writes no UI, the admin UI is the Admin tab of the auth app's LiveDashboard.
 func pointToAdminDashboard(app appdata.AppData) error {
-	msg := "\n\n The admin UI is the Admin tab of the auth app's LiveDashboard. Run immutable -add_auth, then open /dev/dashboard/admin\n\n"
+	msg := "\n\n The admin UI is the Admin tab of the auth app's LiveDashboard. Run immutable -add_auth, then open /admin\n\n"
 	if authui.HasAuthUI(app) {
-		msg = "\n\n The admin UI is the Admin tab of the auth app's LiveDashboard: /dev/dashboard/admin\n\n"
+		msg = "\n\n The admin UI is the Admin tab of the auth app's LiveDashboard: /admin\n\n"
 	}
 	logx.Log(1, "GREEN", msg)
 	return nil
