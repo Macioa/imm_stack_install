@@ -37,7 +37,8 @@ var (
 	ansi  = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 )
 
-func tools() []tool {
+// toolsWithoutTemplate ports toolsWithoutTemplate: template is for people, not part of the MCP tool shape.
+func toolsWithoutTemplate() []tool {
 	var doc struct{ Tools []tool }
 	_ = json.Unmarshal(toolsJSON, &doc)
 	return doc.Tools
@@ -93,7 +94,7 @@ func handle(out io.Writer, req request) {
 			"serverInfo":      map[string]any{"name": "immutable", "version": "0.1.0"},
 		})
 	case "tools/list":
-		reply(out, req.ID, map[string]any{"tools": tools()})
+		reply(out, req.ID, map[string]any{"tools": toolsWithoutTemplate()})
 	case "tools/call":
 		reply(out, req.ID, call(out, req.Params))
 	case "ping":

@@ -44,3 +44,14 @@ func TestMoveOutIn(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestEndpointPort(t *testing.T) {
+	runtime := "config :my_app_auth, AuthWeb.Endpoint,\n  http: [port: String.to_integer(MyApp.Settings.get(\"AUTH_PORT\", \"4001\"))]\n" +
+		"config :my_app_web, MyAppWeb.Endpoint, http: [port: String.to_integer(System.get_env(\"PORT\", \"4000\"))]\n"
+	cases := map[string]int{"my_app_auth": 4001, "my_app_web": 4000, "my_app_worker": 0, "my_app": 0}
+	for app, want := range cases {
+		if got := endpointPort(runtime, app); got != want {
+			t.Errorf("%s: got %d want %d", app, got, want)
+		}
+	}
+}

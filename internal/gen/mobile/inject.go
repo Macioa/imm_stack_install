@@ -10,20 +10,14 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/ojson"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
 )
 
 // ExpoPort ports EXPO_PORT (utils/cors.ts).
-const ExpoPort = 8081
+const ExpoPort = textutil.ExpoPort
 
 // devCorsConfig ports utils/cors.ts.
-func devCorsConfig(app string, mobile bool) string {
-	expo := ""
-	if mobile {
-		expo = ", " + strconv.Itoa(ExpoPort)
-	}
-	return "config :" + app + ", CORSPlug,\n  origin: for(host <- [\"localhost\", \"127.0.0.1\"], port <- Enum.uniq([String.to_integer(System.get_env(\"PORT\", \"4000\")), 4000, 4100, 4200" +
-		expo + " | Enum.to_list(5173..5183)]), do: \"http://#{host}:#{port}\")"
-}
+func devCorsConfig(app string, mobile bool) string { return textutil.DevCorsConfig(app, mobile) }
 
 type Deps = map[string]string
 

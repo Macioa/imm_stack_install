@@ -144,7 +144,7 @@ var AddDb func(a api.ApiAppData, name string, usedBy []string) error
 var PackagesToDepManager func(a api.ApiAppData) error
 
 // HasAuthApp: the auth app exists once add_auth has ever run.
-func HasAuthApp(a appdata.AppData) bool { return exists(a.AuthAppDir) }
+func HasAuthApp(a appdata.AppData) bool { return appdata.HasAuthApp(a) }
 
 // HasAuthSystem: the auth app and the shared UserMenu exist only once add_auth has run.
 func HasAuthSystem(a api.ApiAppData) bool {

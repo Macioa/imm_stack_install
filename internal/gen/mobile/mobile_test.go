@@ -85,7 +85,7 @@ func TestIgnoresAndCors(t *testing.T) {
 		t.Error("rerun changed ignores")
 	}
 	gen := "x\n" + devCorsConfig("my_app", false) + "\n"
-	if got := withExpoOrigin("my_app")(gen); !strings.Contains(got, "4200, 8081 | Enum") {
+	if got := withExpoOrigin("my_app")(gen); !strings.Contains(got, "4300, 8081 | Enum") {
 		t.Error(got)
 	}
 	if got := withExpoOrigin("my_app")("port <- [4000, 4200 | x]"); got != "port <- [4000, 4200, 8081 | x]" {
