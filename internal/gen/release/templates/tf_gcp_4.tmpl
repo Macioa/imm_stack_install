@@ -8,10 +8,10 @@ resource "google_cloud_run_v2_service" "${component.name}" {
     containers {
       image = "\${local.registry}/${component.name}:\${var.image_tag}"
       ports {
-        container_port = ${CONTAINER_PORT}
+        container_port = ${containerPort}
       }
 ${env}
     }
 ${VPC_ACCESS}
-  }
+  }${dependsOn}
 }

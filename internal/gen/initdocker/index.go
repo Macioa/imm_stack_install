@@ -18,7 +18,7 @@ func SyncDocker(a appdata.AppData) error {
 	}
 	steps = append(steps,
 		func() (string, error) { return GenDockerCompose(a, svc) },
-		func() (string, error) { return GenDockerComposeCluster(a, svc) },
+		func() (string, error) { _, err := GenDockerComposeCluster(a, svc); return "", err },
 		func() (string, error) { return GenDockerComposeIsolated(a, svc) },
 		func() (string, error) { return initconfigs.SyncReadme(a) },
 	)

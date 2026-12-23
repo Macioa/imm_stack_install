@@ -35,28 +35,47 @@ func yamlEnv(pairs []pair) string {
 	return strings.Join(lines, "\n")
 }
 
+func portMappings(mappings []string) string {
+	lines := make([]string, len(mappings))
+	for i, m := range mappings {
+		lines[i] = `    - "` + m + `"`
+	}
+	return strings.Join(lines, "\n")
+}
+
 func sharedBuild(file, target, args string) string {
 	return "build:\n  context: ..\n  dockerfile: docker/shared/" + file + "\n  target: " + target + args
 }
 
-// Every Elixir build compiles the secrets in: docker/.env goes in as the build_env build secret
-const mixEnvArg = "\n  args:\n    MIX_ENV: ${MIX_ENV:-docker}\n  secrets:\n    - build_env"
+const mixEnvArg = "\n  args:\n    MIX_ENV: ${MIX_ENV:-docker}"
 
-// buildSecrets: top level of each compose file, the build secret the Elixir builds mount
-const buildSecrets = "secrets:\n  build_env:\n    file: .env"
+// envFiles: .env is in git; .env.local is not, so the Infisical login goes there
+const envFiles = "env_file:\n  - .env\n  - path: .env.local\n    required: false"
 
-var appEnv = []pair{
+const configDir = "config/${MIX_ENV:-docker}"
+
+// settingsSources: what <App>.Settings reads as an Elixir container starts: the env files, the env
+// below, and the env's own config files, mounted because no image holds them. MIX_ENV=prod is
+// APP_ENV=prod unless .env says otherwise, and then only the Infisical login counts.
+func settingsSources(env []pair) string {
+	return envFiles + "\nenvironment:\n  MIX_ENV: ${MIX_ENV:-docker}\n  APP_ENV: ${APP_ENV:-${MIX_ENV:-local}}\n" +
+		indent(2)(yamlEnv(env)) + "\nvolumes:\n" +
+		"  - ../" + configDir + "/external_service_keys:/app/" + configDir + "/external_service_keys:ro\n" +
+		"  - ../" + configDir + "/connections:/app/" + configDir + "/connections:ro"
+}
+
+var localEnv = []pair{
 	{"PHX_HOST", "${PHX_HOST:-localhost}"},
 	{"DATABASE_USER", "postgres"},
 	{"DATABASE_PASSWORD", "postgres"},
 }
 
+// portEnv: an Elixir endpoint listens on its own port; a Node server is told which
 func portEnv(c Component) []pair {
-	out := []pair{}
-	for _, e := range PortEnvs(c) {
-		out = append(out, pair{e, strconv.Itoa(ContainerPort)})
+	if c.Kind == "ui" {
+		return []pair{{"PORT", strconv.Itoa(ContainerPort)}}
 	}
-	return out
+	return []pair{}
 }
 
 var postgresEnv = []pair{{"POSTGRES_USER", "postgres"}, {"POSTGRES_PASSWORD", "postgres"}}

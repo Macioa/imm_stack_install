@@ -63,7 +63,11 @@ func TestGetFunctionQueues(t *testing.T) {
 }
 
 func tf(t *testing.T, a appdata.AppData, cloud string, names ...string) string {
-	r := Release{"prod", pick(GetComponents(a), names)}
+	return tfEnv(t, a, "prod", cloud, names...)
+}
+
+func tfEnv(t *testing.T, a appdata.AppData, env, cloud string, names ...string) string {
+	r := Release{env, namedOrAllButMobile(GetComponents(a), names)}
 	out := providers[cloud](a, r, ReleaseName(r))
 	if strings.Contains(out, "${") && !strings.Contains(out, "${var.") {
 		t.Fatal(out)
@@ -78,7 +82,9 @@ func TestTerraformAwsLambda(t *testing.T) {
 		`resource "aws_sqs_queue" "orders" {`,
 		`resource "aws_lambda_function" "order_worker" {`,
 		`reserved_concurrent_executions = var.order_worker_max_concurrency`,
-		`MY_APP_DATABASE_POOL_SIZE = "2"`,
+		`resource "infisical_secret" "db" {`,
+		`depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs, infisical_secret.db]`,
+		`APP_ENV                 = "prod"`,
 		`resource "aws_db_proxy" "my_app_db" {`,
 		`resource "aws_iam_role_policy" "publish_orders" {`,
 		`default = 7`,
@@ -88,6 +94,15 @@ func TestTerraformAwsLambda(t *testing.T) {
 			t.Fatal(want, "\n", out)
 		}
 	}
+	// Prod containers read their databases from Infisical; every other env gets them as env vars
+	if strings.Contains(out, "DATABASE_POOL_SIZE") {
+		t.Fatal("prod env holds database settings")
+	}
+	// staging has no config file of its own: prod's process_on is read
+	staging := tfEnv(t, a, "staging", "aws")
+	if !strings.Contains(staging, `MY_APP_DATABASE_POOL_SIZE = "2"`) || strings.Contains(staging, "infisical_secret.db") {
+		t.Fatal(staging)
+	}
 	if strings.Contains(out, `resource "aws_ecs_service" "order_worker"`) {
 		t.Fatal("the lambda worker is also a server")
 	}
@@ -96,7 +111,7 @@ func TestTerraformAwsLambda(t *testing.T) {
 	if !strings.Contains(alone, `data "aws_sqs_queue" "orders" {`) || strings.Contains(alone, "aws_ecs_cluster") {
 		t.Fatal(alone)
 	}
-	if w := QueueWarnings(a, Release{"prod", pick(GetComponents(a), []string{"order_worker"})}, "aws"); len(w) != 1 || !strings.Contains(w[0], "first apply a release holding orders_queue") {
+	if w := QueueWarnings(a, Release{"prod", namedOrAllButMobile(GetComponents(a), []string{"order_worker"})}, "aws"); len(w) != 1 || !strings.Contains(w[0], "first apply a release holding orders_queue") {
 		t.Fatal(w)
 	}
 }
@@ -132,13 +147,17 @@ func TestTerraformAzure(t *testing.T) {
 
 func TestTfvars(t *testing.T) {
 	a := queueFixture(t, "lambda")
-	r := Release{"prod", pick(GetComponents(a), nil)}
+	r := Release{"prod", namedOrAllButMobile(GetComponents(a), nil)}
 	got := tfvars(a, r, "aws")
 	if !strings.HasPrefix(got, "# prod__web-db-orders_queue-order_worker__aws: plain values") || !strings.Contains(got, "# order_worker_max_concurrency = 7\n") {
 		t.Fatal(got)
 	}
-	if az := tfvars(a, r, "azure"); strings.Contains(az, "infisical") {
+	az := tfvars(a, r, "azure")
+	if !strings.Contains(az, "TF_VAR_db_password is every database's password.") || !strings.Contains(az, "all of them from this project (required)") {
 		t.Fatal(az)
+	}
+	if strings.Contains(az, "<PREFIX>_DATABASE_PASSWORD") {
+		t.Fatal("azure has no Infisical provider to look passwords up with")
 	}
 }
 

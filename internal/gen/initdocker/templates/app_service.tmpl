@@ -1,8 +1,7 @@
 ${app}:
 ${build}
   restart: unless-stopped
-  environment:
 ${env}
   ports:
-    - "${hostPort}:${CONTAINER_PORT}"
+    - "${hostPort}:${containerPort}"
 ${dependsOn}

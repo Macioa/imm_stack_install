@@ -4,4 +4,4 @@ ${release}
 
 FROM elixir_runtime AS ${name}
 COPY --chown=app:app --from=${name}_release /release ./
-CMD ["bin/${name}", "start"]
+${expose}CMD ["bin/${name}", "start"]

@@ -27,20 +27,32 @@ var cloudValues = map[string][]string{
 	"azure": {`# location = "eastus"`, `# subscription_id = "..."`},
 }
 
-var cloudsWithoutInfisical = []string{"azure"}
+var cloudsWithoutInfisicalProvider = []string{"azure"}
 
-func secretValues(cloud string, r Release) []string {
-	if has(cloudsWithoutInfisical, cloud) {
-		return []string{}
+func passwordSources(cloud string, r Release) []string {
+	if has(cloudsWithoutInfisicalProvider, cloud) {
+		return []string{`# Secrets never go here. TF_VAR_db_password is every database's password.`}
 	}
 	return []string{
-		``,
 		`# Secrets never go here. Database passwords, most specific first:`,
 		`#   TF_VAR_db_password (infisical run --env=` + r.Env + ` -- terraform apply),`,
 		`#   <PREFIX>_DATABASE_PASSWORD in the Infisical project below, or a generated one.`,
-		`# infisical_project_id = "..."`,
-		`# infisical_env        = "` + r.Env + `"`,
 	}
+}
+
+func secretValues(cloud string, r Release) []string {
+	required := " (optional)"
+	if isProd(r.Env) {
+		required = ", all of them from this project (required)"
+	}
+	out := append([]string{``}, passwordSources(cloud, r)...)
+	return append(out,
+		`# TF_VAR_infisical_client_id and TF_VAR_infisical_client_secret are the machine identity the`,
+		`# containers read their settings with`+required+`.`,
+		`# infisical_project_id = "..."`,
+		`# infisical_env        = "`+r.Env+`"`,
+		`# infisical_host       = "https://app.infisical.com"`,
+	)
 }
 
 func queueValues(queues []ReleaseQueue) []string {

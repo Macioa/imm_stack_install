@@ -11,6 +11,7 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
 )
 
 const (
@@ -31,32 +32,21 @@ func indexFrom(s, sub string, from int) int {
 	return from + i
 }
 
-// Closing is the index of the bracket that closes the one at open, or -1.
-func Closing(text string, open int) int {
+// closingBracket ports utils/brackets.ts closingBracket: the index of the ] closing the [ at open,
+// or -1. A list that was never found (open < 0) has no closing bracket either.
+func closingBracket(text string, open int) int {
 	if open < 0 {
 		return -1
 	}
-	depth := 0
-	for i := open; i < len(text); i++ {
-		switch text[i] {
-		case '[':
-			depth++
-		case ']':
-			depth--
-		}
-		if depth == 0 {
-			return i
-		}
-	}
-	return -1
+	return textutil.ClosingBracket(text, open)
 }
 
 func trimEnd(s string) string { return strings.TrimRightFunc(s, unicode.IsSpace) }
 
-// appendComponent adds `name: value` to the components list starting at at, unless it is there.
-func appendComponent(content string, at int, name, app, value string) string {
+// appendComponentOnce adds `name: value` to the components list starting at at, unless it is there.
+func appendComponentOnce(content string, at int, name, app, value string) string {
 	open := indexFrom(content, "[", at)
-	close := Closing(content, open)
+	close := closingBracket(content, open)
 	if open < 0 || close < 0 {
 		return content
 	}
@@ -85,7 +75,7 @@ func WithComponent(name, app, value string) func(string) string {
 		if marker < 0 || at < 0 {
 			return content
 		}
-		return appendComponent(content, at, name, app, value)
+		return appendComponentOnce(content, at, name, app, value)
 	}
 }
 

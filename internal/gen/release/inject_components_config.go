@@ -16,10 +16,10 @@ const (
 	Packages   = "config :imm_dep_manager"
 )
 
-// appendComponent adds `name: value` to the components list starting at `at`, unless it is already there
-func appendComponent(content string, at int, name, app, value string) string {
+// appendComponentOnce adds `name: value` to the components list starting at `at`, unless it is already there
+func appendComponentOnce(content string, at int, name, app, value string) string {
 	open := indexFrom(content, "[", at)
-	close := Closing(content, open)
+	close := closingBracket(content, open)
 	if open < 0 || close < 0 {
 		return content
 	}
@@ -48,7 +48,7 @@ func WithComponent(name, app, value string) func(string) string {
 		if c < 0 || at < 0 {
 			return content
 		}
-		return appendComponent(content, at, name, app, value)
+		return appendComponentOnce(content, at, name, app, value)
 	}
 }
 

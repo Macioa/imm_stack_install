@@ -1,0 +1,11 @@
+upstream port_${port} {
+  zone port_${port} 64k;
+${servers}
+}
+
+server {
+  listen ${port};
+  location / {
+    proxy_pass http://port_${port};
+  }
+}

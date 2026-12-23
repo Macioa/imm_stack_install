@@ -31,7 +31,7 @@ resource "aws_lambda_function" "${worker.name}" {
 ${env}
     }
   }${vpc.config}
-  depends_on = [aws_cloudwatch_log_group.${worker.name}, aws_iam_role_policy_attachment.${worker.name}_sqs]
+  depends_on = [${dependsOn}]
 }
 
 # Failed messages of a batch go back to the queue alone, then to the dead-letter queue

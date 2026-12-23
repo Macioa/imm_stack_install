@@ -21,23 +21,11 @@ func cloudName(parts ...string) string {
 	return strings.ReplaceAll(strings.Join(parts, "-"), "_", "-")
 }
 
-// tfAppEnv: a component's settings as [name, HCL expression]
-func tfAppEnv(a appdata.AppData, cs []Component, c Component, dbHost func(Component) string) []pair {
-	out := []pair{{"DATABASE_USER", `"postgres"`}, {"DATABASE_PASSWORD", "var.db_password"}}
-	for _, e := range PortEnvs(c) {
-		out = append(out, pair{e, `"` + port + `"`})
-	}
-	for _, d := range Databases(cs) {
-		out = append(out, pair{DbEnvPrefix(a, d) + "_DATABASE_HOST", dbHost(d)})
-	}
-	return out
-}
-
-var noTimeSeries = []string{"gcp", "aws"}
+var cloudsWithoutTimescale = []string{"gcp", "aws"}
 
 // TimeSeriesUnsupported: Cloud SQL and RDS have no TimescaleDB
 func TimeSeriesUnsupported(cloud string, cs []Component) []Component {
-	if cloud == "" || !has(noTimeSeries, cloud) {
+	if cloud == "" || !has(cloudsWithoutTimescale, cloud) {
 		return []Component{}
 	}
 	return filter(Databases(cs), func(d Component) bool { return has(d.Aspects, "time_series") })
@@ -69,8 +57,8 @@ func componentTfVars(a appdata.AppData, r Release, c Component, dbHost func(Comp
 		"envAppComponent": cloudName(r.Env, a.AppNameSnake, c.Name),
 		"envComponent":    cloudName(r.Env, c.Name),
 		"componentCloud":  cloudName(c.Name),
-		"CONTAINER_PORT":  port,
-		"env":             envFn(tfAppEnv(a, r.Components, c, dbHost)),
+		"containerPort":   strconv.Itoa(containerPort(c)),
+		"env":             envFn(releaseEnv(a, r, c, dbHost, nil)),
 	}
 }
 
@@ -108,9 +96,28 @@ func releaseResource(a appdata.AppData, r Release) string {
 func secretVariables() string   { return render("tf_secret_variables", nil) }
 func infisicalProvider() string { return render("tf_infisical_provider", nil) }
 
+func isProd(env string) bool { return env == "prod" }
+
+// infisicalVariables: the login the containers read their settings with, a machine identity: in
+// prod it is all they get. Its secret comes from TF_VAR_infisical_client_secret, never from a file.
+func infisicalVariables(env string) string {
+	v := tmpl.Vars{
+		"env":           env,
+		"comment":       "# Empty: no Infisical, for Terraform or for the containers",
+		"type":          "type    = string\n  default = \"\"",
+		"secretDefault": "\n  default   = \"\"",
+	}
+	if isProd(env) {
+		v["comment"], v["type"], v["secretDefault"] = "# The containers read every setting from this project", "type = string", ""
+	}
+	return render("tf_infisical_variables", v)
+}
+
 // infisical: looks secrets up only when a project id is set. The provider logs in with
 // INFISICAL_UNIVERSAL_AUTH_CLIENT_ID / _CLIENT_SECRET from the env, so nothing secret is on disk.
-func infisical(env string) string { return render("tf_infisical", tmpl.Vars{"env": env}) }
+func infisical(env string) string {
+	return render("tf_infisical", tmpl.Vars{"infisicalVariables": infisicalVariables(env)})
+}
 
 // dbPassword: TF_VAR_db_password, then Infisical's <PREFIX>_DATABASE_PASSWORD, then a generated one
 func dbPassword(a appdata.AppData, db Component) pair {
@@ -139,29 +146,87 @@ func hasEndpoint(a appdata.AppData, c Component) bool {
 	return false
 }
 
-// dbEnv: the env vars ImmReleaseManager.Db reads for one database
-func dbEnv(a appdata.AppData, db Component, dbHost func(Component) string) []pair {
+// dbSettings: the settings ImmReleaseManager.Db reads for one database
+func dbSettings(a appdata.AppData, db Component, dbHost func(Component) string) []pair {
 	prefix := DbEnvPrefix(a, db)
 	return []pair{
 		{prefix + "_DATABASE_HOST", dbHost(db)},
 		{prefix + "_DATABASE_NAME", `"` + db.App + `"`},
+		{prefix + "_DATABASE_USER", `"postgres"`},
 		{prefix + "_DATABASE_PASSWORD", `local.db_passwords["` + db.App + `"]`},
 		{prefix + "_DATABASE_SSL", `"true"`},
 	}
 }
 
-// releaseEnv: PORT only for components that serve HTTP
-func releaseEnv(a appdata.AppData, cs []Component, c Component, dbHost func(Component) string) []pair {
-	out := []pair{{"DATABASE_USER", `"postgres"`}}
-	if hasEndpoint(a, c) {
-		for _, e := range PortEnvs(c) {
-			out = append(out, pair{e, `"` + port + `"`})
-		}
-	}
+// allDbSettings: databases(components).flatMap(dbSettings(appData, dbHost))
+func allDbSettings(a appdata.AppData, cs []Component, dbHost func(Component) string) []pair {
+	out := []pair{}
 	for _, db := range Databases(cs) {
-		out = append(out, dbEnv(a, db, dbHost)...)
+		out = append(out, dbSettings(a, db, dbHost)...)
 	}
 	return out
+}
+
+// bootstrapEnv: what <App>.Settings needs to choose its rules and log in to Infisical
+func bootstrapEnv(env string) []pair {
+	return []pair{
+		{"APP_ENV", `"` + env + `"`},
+		{"INFISICAL_PROJECT_ID", "var.infisical_project_id"},
+		{"INFISICAL_ENV", "var.infisical_env"},
+		{"INFISICAL_SITE_URL", "var.infisical_host"},
+		{"INFISICAL_CLIENT_ID", "var.infisical_client_id"},
+		{"INFISICAL_CLIENT_SECRET", "var.infisical_client_secret"},
+	}
+}
+
+// releaseEnv: a UI's Node server gets its port; an app the Infisical login and, but in prod, its
+// databases. dbHost is where a database is reached, as an HCL expression; extra is more env vars,
+// for every env but prod.
+func releaseEnv(a appdata.AppData, r Release, c Component, dbHost func(Component) string, extra []pair) []pair {
+	switch {
+	case c.Kind == "ui":
+		return []pair{{"PORT", `"` + port + `"`}}
+	case isProd(r.Env):
+		return bootstrapEnv(r.Env)
+	default:
+		return append(append(bootstrapEnv(r.Env), allDbSettings(a, r.Components, dbHost)...), extra...)
+	}
+}
+
+func writesDbSecrets(r Release) bool { return isProd(r.Env) && len(Databases(r.Components)) > 0 }
+
+// dbSecrets: prod containers ignore env vars, so Terraform puts its databases' settings in
+// Infisical, in a folder of its own. A secret of the same name in the project's root wins over these.
+func dbSecrets(a appdata.AppData, r Release, dbHost func(Component) string) string {
+	if !writesDbSecrets(r) {
+		return ""
+	}
+	settings := allDbSettings(a, r.Components, dbHost)
+	names := make([]string, len(settings))
+	for i, s := range settings {
+		names[i] = `"` + s[0] + `"`
+	}
+	return render("tf_db_secrets", tmpl.Vars{
+		"releaseResource": releaseResource(a, r),
+		"settings":        attributes(settings, 4),
+		"names":           strings.Join(names, ", "),
+	})
+}
+
+// dbSecretsFirst: a container starts once the settings it reads are in Infisical
+func dbSecretsFirst(r Release) []string {
+	if writesDbSecrets(r) {
+		return []string{"infisical_secret.db"}
+	}
+	return []string{}
+}
+
+// dependsOn: a depends_on line at an indent, or nothing to wait for
+func dependsOn(resources []string, indent int) string {
+	if len(resources) == 0 {
+		return ""
+	}
+	return "\n" + strings.Repeat(" ", indent) + "depends_on = [" + strings.Join(resources, ", ") + "]"
 }
 
 // queueVariables: defaults the developer changes here or in the release's .auto.tfvars

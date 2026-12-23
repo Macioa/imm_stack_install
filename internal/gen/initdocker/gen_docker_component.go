@@ -3,6 +3,7 @@ package initdocker
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
@@ -17,7 +18,7 @@ func componentHeader(c Component, from string) string {
 }
 
 func releaseStage(c Component) string {
-	return "FROM elixir_build AS " + c.Name + "_release\n" + BuildEnvRun("mix release.component "+c.Name+" /release")
+	return "FROM elixir_build AS " + c.Name + "_release\nRUN mix release.component " + c.Name + " /release"
 }
 
 func signingEnv(c Component, key string) string {
@@ -31,7 +32,7 @@ var signingSecrets = [][2]string{
 	{"key_password", "KEY_PASSWORD"},
 }
 
-func secretFlags(c Component) string {
+func secretFlagPerLine(c Component) string {
 	parts := []string{}
 	for _, s := range signingSecrets {
 		parts = append(parts, "--secret id="+s[0]+",env="+signingEnv(c, s[1]))
@@ -47,6 +48,14 @@ func secretMounts() string {
 	return strings.Join(parts, " \\\n")
 }
 
+// expose: `${component.port ? `EXPOSE ${containerPort(component)}\n` : ""}`
+func expose(c Component) string {
+	if c.Port == 0 {
+		return ""
+	}
+	return "EXPOSE " + strconv.Itoa(containerPort(c)) + "\n"
+}
+
 // ComponentDockerfile ports componentDockerfile.
 func ComponentDockerfile(c Component) string {
 	switch c.Kind {
@@ -56,9 +65,9 @@ func ComponentDockerfile(c Component) string {
 	case "ui":
 		return render("ui_component", tmpl.Vars{"header": componentHeader(c, "elixir_build, node_runtime"), "release": releaseStage(c), "name": c.Name})
 	case "mobile":
-		return render("mobile_component", tmpl.Vars{"SYNTAX": Syntax, "name": c.Name, "app": c.App, "secretFlags": secretFlags(c), "secretMounts": secretMounts()})
+		return render("mobile_component", tmpl.Vars{"SYNTAX": Syntax, "name": c.Name, "app": c.App, "secretFlags": secretFlagPerLine(c), "secretMounts": secretMounts()})
 	default:
-		return render("elixir_component", tmpl.Vars{"header": componentHeader(c, "elixir_build, elixir_runtime"), "release": releaseStage(c), "name": c.Name})
+		return render("elixir_component", tmpl.Vars{"header": componentHeader(c, "elixir_build, elixir_runtime"), "release": releaseStage(c), "name": c.Name, "expose": expose(c)})
 	}
 }
 

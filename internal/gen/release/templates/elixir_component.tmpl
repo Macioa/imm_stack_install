@@ -4,4 +4,4 @@ ${releaseStage}
 
 FROM elixir_runtime AS ${component.name}
 COPY --chown=app:app --from=${component.name}_release /release ./
-CMD ["bin/${component.name}", "start"]
+${expose}CMD ["bin/${component.name}", "start"]

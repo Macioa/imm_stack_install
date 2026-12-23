@@ -24,7 +24,7 @@ func stageFile(stage string) string {
 	return "postgres.dockerfile"
 }
 
-func sharedService(app, stage string) string {
+func stageBuiltOnceService(app, stage string) string {
 	args := ""
 	if stage == "elixir_build" {
 		args = mixEnvArg
@@ -32,7 +32,7 @@ func sharedService(app, stage string) string {
 	return render("shared_service", tmpl.Vars{"app": app, "stage": stage, "build": indent(2)(sharedBuild(stageFile(stage), stage, args))})
 }
 
-func stageService(app, stage string) string {
+func serviceHoldingStage(app, stage string) string {
 	if stage == "elixir_build" {
 		return app + "_migrate"
 	}
@@ -42,21 +42,13 @@ func stageService(app, stage string) string {
 func contexts(app string, c Component) string {
 	lines := []string{}
 	for _, s := range BaseStages(c) {
-		lines = append(lines, s+": service:"+stageService(app, s))
+		lines = append(lines, s+": service:"+serviceHoldingStage(app, s))
 	}
 	return strings.Join(lines, "\n")
 }
 
 func componentBuild(app string, c Component) string {
-	return render("component_build", tmpl.Vars{"file": ComponentFile(c), "name": c.Name, "contexts": indent(4)(contexts(app, c)), "secrets": componentSecrets(c)})
-}
-
-// componentSecrets: every build but a database's compiles the secrets in
-func componentSecrets(c Component) string {
-	if c.Kind == "db" {
-		return ""
-	}
-	return "\n  secrets:\n    - build_env"
+	return render("component_build", tmpl.Vars{"file": ComponentFile(c), "name": c.Name, "contexts": indent(4)(contexts(app, c))})
 }
 
 func dbHosts(a appdata.AppData, cs []Component) []pair {
@@ -67,8 +59,9 @@ func dbHosts(a appdata.AppData, cs []Component) []pair {
 	return out
 }
 
-// componentUrls: web reaches every other runnable component at its <NAME>_URL.
-func componentUrls(cs []Component, c Component) []pair {
+// urlsOfSeparateContainers: web holds no UI here: its UI routes redirect to each UI's container and
+// its Swagger signs in on the auth container, each at its <NAME>_URL.
+func urlsOfSeparateContainers(cs []Component, c Component) []pair {
 	out := []pair{}
 	if c.Name != "web" {
 		return out
@@ -81,14 +74,22 @@ func componentUrls(cs []Component, c Component) []pair {
 	return out
 }
 
+// appEnv: a UI is a Node server, it reads no settings
+func appEnv(a appdata.AppData, cs []Component, c Component) string {
+	if c.Kind == "ui" {
+		return "environment:\n" + indent(2)(yamlEnv(portEnv(c)))
+	}
+	return settingsSources(concat(localEnv, dbHosts(a, cs), urlsOfSeparateContainers(cs, c)))
+}
+
 func appService(a appdata.AppData, cs []Component, c Component, i int) string {
 	return render("app_service", tmpl.Vars{
-		"app":            c.App,
-		"build":          indent(2)(componentBuild(a.AppNameSnake, c)),
-		"env":            indent(4)(yamlEnv(concat(appEnv, dbHosts(a, cs), portEnv(c), componentUrls(cs, c)))),
-		"hostPort":       strconv.Itoa(ContainerPort + i),
-		"CONTAINER_PORT": strconv.Itoa(ContainerPort),
-		"dependsOn":      indent(2)("depends_on:\n  " + a.AppNameSnake + "_migrate:\n    condition: service_completed_successfully"),
+		"app":           c.App,
+		"build":         indent(2)(componentBuild(a.AppNameSnake, c)),
+		"env":           indent(2)(appEnv(a, cs, c)),
+		"hostPort":      strconv.Itoa(ContainerPort + i),
+		"containerPort": strconv.Itoa(containerPort(c)),
+		"dependsOn":     indent(2)("depends_on:\n  " + a.AppNameSnake + "_migrate:\n    condition: service_completed_successfully"),
 	})
 }
 
@@ -109,7 +110,7 @@ func isolatedMigrateService(a appdata.AppData, cs []Component) string {
 	return render("isolated_migrate_service", tmpl.Vars{
 		"app":     a.AppNameSnake,
 		"build":   indent(2)(sharedBuild("elixir.dockerfile", "elixir_build", mixEnvArg)),
-		"env":     indent(4)(yamlEnv(concat(appEnv, dbHosts(a, cs)))),
+		"env":     indent(2)(settingsSources(concat(localEnv, dbHosts(a, cs)))),
 		"healthy": indent(2)(healthy(dbs)),
 	})
 }
@@ -127,7 +128,7 @@ func isolatedCompose(a appdata.AppData, cs []Component) string {
 	}
 	list := []string{isolatedMigrateService(a, cs)}
 	for _, s := range stages {
-		list = append(list, sharedService(app, s))
+		list = append(list, stageBuiltOnceService(app, s))
 	}
 	for i, c := range Runnable(cs) {
 		list = append(list, appService(a, cs, c, i))
@@ -137,10 +138,9 @@ func isolatedCompose(a appdata.AppData, cs []Component) string {
 	}
 	list = append(list, mailpitService(a))
 	return render("isolated_compose", tmpl.Vars{
-		"header":        header("Isolated: every component in its own container, every database on its own Postgres."),
-		"services":      services(list),
-		"volumes":       joinMap(Databases(cs), "\n", func(c Component) string { return "  " + c.App + "_data:" }),
-		"BUILD_SECRETS": buildSecrets,
+		"header":   header("Isolated: every component in its own container, every database on its own Postgres."),
+		"services": services(list),
+		"volumes":  joinMap(Databases(cs), "\n", func(c Component) string { return "  " + c.App + "_data:" }),
 	})
 }
 

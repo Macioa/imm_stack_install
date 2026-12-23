@@ -2,64 +2,59 @@ package initdocker
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
-// Ports generators/init_docker/gen_dockercompose.ts.
+// Ports generators/init_docker/gen_dockercompose.ts. One server holds every endpoint, so each
+// Elixir component gets its own port in the one container. One Postgres holds every database, with
+// every aspect any of them needs. The dev service runs mix against the mounted source and starts
+// only through `run`.
 
 type endpointPort struct {
 	component Component
 	port      int
 }
 
-// endpointPorts: one server holds every endpoint, each Elixir component on its own port.
+// endpointPorts: one server holds every endpoint, each on its own port.
 func endpointPorts(cs []Component) []endpointPort {
 	out := []endpointPort{}
 	for _, c := range cs {
-		if c.Kind == "elixir" {
-			out = append(out, endpointPort{c, ContainerPort + len(out)})
+		if c.Port != 0 {
+			out = append(out, endpointPort{c, c.Port})
 		}
 	}
 	return out
 }
 
-func serverEnv(db string, cs []Component) []pair {
-	out := concat(appEnv, []pair{{"DATABASE_HOST", db}})
+func serverEnv(db string) []pair { return concat(localEnv, []pair{{"DATABASE_HOST", db}}) }
+
+func publishedPorts(cs []Component) string {
+	mappings := []string{}
 	for _, ep := range endpointPorts(cs) {
-		for _, env := range PortEnvs(ep.component) {
-			if env != "PORT" {
-				out = append(out, pair{env, strconv.Itoa(ep.port)})
-			}
-		}
+		p := strconv.Itoa(ep.port)
+		mappings = append(mappings, p+":"+p)
 	}
-	return out
+	return portMappings(mappings)
 }
 
 func serverService(app, db string, cs []Component) string {
-	lines := []string{}
-	for _, ep := range endpointPorts(cs) {
-		p := strconv.Itoa(ep.port)
-		lines = append(lines, `    - "`+p+":"+p+`"`)
-	}
-	ports := strings.Join(lines, "\n")
+	ports := publishedPorts(cs)
 	if ports == "" {
 		cp := strconv.Itoa(ContainerPort)
-		ports = `    - "` + cp + ":" + cp + `"`
+		ports = portMappings([]string{cp + ":" + cp})
 	}
 	return render("server_service", tmpl.Vars{
 		"app":   app,
 		"db":    db,
 		"build": indent(2)(sharedBuild("elixir.dockerfile", "elixir_server", mixEnvArg)),
-		"env":   indent(4)(yamlEnv(serverEnv(db, cs))),
+		"env":   indent(2)(settingsSources(serverEnv(db))),
 		"ports": ports,
 	})
 }
 
-// dbService: one Postgres for every database, with every aspect any of them needs.
 func dbService(db string, cs []Component) string {
 	aspects := []string{}
 	for _, d := range Databases(cs) {
@@ -75,10 +70,11 @@ func dbService(db string, cs []Component) string {
 
 func devService(app, db string) string {
 	return render("dev_service", tmpl.Vars{
-		"app":   app,
-		"db":    db,
-		"build": indent(2)(sharedBuild("elixir.dockerfile", "elixir_toolchain", "")),
-		"env":   indent(4)(yamlEnv(concat([]pair{{"MIX_ENV", "docker"}, {"NODE_ENV", "development"}, {"DATABASE_HOST", db}}, appEnv[1:]))),
+		"app":      app,
+		"db":       db,
+		"build":    indent(2)(sharedBuild("elixir.dockerfile", "elixir_toolchain", "")),
+		"envFiles": indent(2)(envFiles),
+		"env":      indent(4)(yamlEnv(concat([]pair{{"MIX_ENV", "docker"}, {"NODE_ENV", "development"}, {"DATABASE_HOST", db}}, localEnv[1:]))),
 	})
 }
 
@@ -86,10 +82,9 @@ func singleCompose(a appdata.AppData, cs []Component) string {
 	app := a.AppNameSnake
 	db := app + "_db"
 	return render("single_compose", tmpl.Vars{
-		"header":        header("Single server: the whole umbrella in one container, one Postgres holding every database."),
-		"services":      services([]string{serverService(app, db, cs), dbService(db, cs), mailpitService(a), devService(app, db)}),
-		"db":            db,
-		"BUILD_SECRETS": buildSecrets,
+		"header":   header("Single server: the whole umbrella in one container, one Postgres holding every database."),
+		"services": services([]string{serverService(app, db, cs), dbService(db, cs), mailpitService(a), devService(app, db)}),
+		"db":       db,
 	})
 }
 

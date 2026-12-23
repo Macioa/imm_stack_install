@@ -1,18 +1,4 @@
-variable "infisical_host" {
-  type    = string
-  default = "https://app.infisical.com"
-}
-
-# Empty: no Infisical lookup, passwords come from TF_VAR_db_password or are generated
-variable "infisical_project_id" {
-  type    = string
-  default = ""
-}
-
-variable "infisical_env" {
-  type    = string
-  default = "${env}"
-}
+${infisicalVariables}
 
 provider "infisical" {
   host = var.infisical_host

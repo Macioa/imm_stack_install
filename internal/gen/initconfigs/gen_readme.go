@@ -4,6 +4,7 @@
 package initconfigs
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,7 +13,11 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
 	"github.com/Macioa/imm_stack_install/internal/settings"
+	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
+
+//go:embed templates/apps_block.tmpl
+var appsBlockTmpl string
 
 const (
 	start = "<!-- immutable:apps -->"
@@ -23,6 +28,11 @@ var (
 	domainRe = regexp.MustCompile(`^(https?://)?[\w-]+(\.[\w-]+)+/`)
 	schemeRe = regexp.MustCompile(`^https?://`)
 )
+
+func isAuth(c components.Component) bool { return c.Name == "auth" }
+
+// tableRow: one Markdown table row
+func tableRow(cells ...string) string { return "| " + strings.Join(cells, " | ") + " |" }
 
 // describe: what an app is, from its component kind and the suffix of its name
 func describe(c components.Component) string {
@@ -39,7 +49,7 @@ func describe(c components.Component) string {
 		return "Queue"
 	case strings.HasSuffix(c.Name, "_worker"):
 		return "Worker"
-	case c.Name == "auth":
+	case isAuth(c):
 		return "Auth API (accounts, sessions, OAuth)"
 	}
 	return "Phoenix API"
@@ -65,10 +75,27 @@ func repoURL(gitDom, repo string) string {
 	return scheme + strings.TrimSuffix(gitDom, "/") + "/" + repo
 }
 
+// prodSecrets: the secrets prod needs from Infisical's prod environment; auth adds its own once added
+func prodSecrets(cs []components.Component) string {
+	keys := []ProdSecret{{"SECRET_KEY_BASE", "`mix phx.gen.secret`", "Signs and encrypts Phoenix sessions"}}
+	for _, c := range cs {
+		if isAuth(c) {
+			keys = append(keys, AuthProdSecrets...)
+			break
+		}
+	}
+	rows := make([]string, len(keys))
+	for i, k := range keys {
+		rows[i] = tableRow("`"+k.Key+"`", k.Generate, k.Purpose)
+	}
+	return strings.Join(rows, "\n")
+}
+
 func appsBlock(a appdata.AppData) string {
 	gitDom := settings.Get("gitDom")
+	cs := components.GetComponents(a)
 	apps := [][2]string{{a.AppNameSnake, "Domain Lib (Elixir + TS)"}}
-	for _, c := range components.GetComponents(a) {
+	for _, c := range cs {
 		apps = append(apps, [2]string{c.App, describe(c)})
 	}
 	lines := []string{}
@@ -78,15 +105,17 @@ func appsBlock(a appdata.AppData) string {
 		if url := repoURL(gitDom, repo); url != "" {
 			link = "[" + repo + "](" + url + ")"
 		}
-		lines = append(lines, "| `apps/"+app[0]+"/` | "+app[1]+" | "+link+" |")
+		lines = append(lines, tableRow("`apps/"+app[0]+"/`", app[1], link))
 	}
 	umbrella := repoURL(gitDom, a.AppNameSnake+"_umbrella")
 	umbrellaLink, hint := "`"+a.AppNameSnake+"_umbrella`", "\nSet a git domain (`immutable -settings gitDom: github.com/my_org`) to link them."
 	if umbrella != "" {
 		umbrellaLink, hint = "["+a.AppNameSnake+"_umbrella]("+umbrella+")", ""
 	}
-	return start + "\n## Structure\n\n| App | What it is | Repository |\n|---|---|---|\n" + strings.Join(lines, "\n") +
-		"\n\n## Repositories\n\nThe umbrella holds each app as its own repository: " + umbrellaLink + "." + hint + "\n" + end
+	return tmpl.Must(appsBlockTmpl, tmpl.Vars{
+		"START": start, "END": end, "apps": strings.Join(lines, "\n"), "umbrellaLink": umbrellaLink, "hint": hint,
+		"AppNameCamel": a.AppNameCamel, "prodSecrets": prodSecrets(cs),
+	})
 }
 
 // SyncReadme ports sync_readme: rewrites the Structure and Repositories block for the apps the

@@ -82,19 +82,19 @@ end
 `
 
 func TestMovePackages(t *testing.T) {
-	moved := []group{}
-	out := moveOut(mix, "my_app", &moved)
+	moved := []appPackages{}
+	out := movePackagesOut(mix, "my_app", &moved)
 	want := "    [\n      {:my_app, in_umbrella: true},\n      {:floki, \">= 0.30.0\", only: :test},\n      " + depManager + "\n    ]"
 	if !strings.Contains(out, want) {
 		t.Fatal(out)
 	}
-	cfg := moveIn(config, moved)
+	cfg := movePackagesIn(config, moved)
 	if !strings.Contains(cfg, "  packages: [\n    my_app: [\n      {:jason, \"~> 1.2\"},\n      {:req, \"~> 0.5\"}\n    ]\n  ]") {
 		t.Fatal(cfg)
 	}
 	// Running again moves nothing new
-	again := []group{}
-	if moveIn(cfg, again) != cfg {
+	again := []appPackages{}
+	if movePackagesIn(cfg, again) != cfg {
 		t.Fatal("not idempotent")
 	}
 }

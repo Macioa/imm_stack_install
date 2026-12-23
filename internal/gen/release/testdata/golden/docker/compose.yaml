@@ -1,0 +1,92 @@
+# Single server: the whole umbrella in one container, one Postgres holding every database.
+# Rewritten from config :imm_release_manager, components: each time immutable adds a component.
+# Change the images in docker/components and docker/shared; this file is regenerated.
+# Mailpit runs only with the dev profile (COMPOSE_PROFILES in .env); production leaves it out.
+
+services:
+  my_app_server:
+    build:
+      context: ..
+      dockerfile: docker/shared/elixir.dockerfile
+      target: elixir_server
+      args:
+        MIX_ENV: ${MIX_ENV:-docker}
+    restart: unless-stopped
+    env_file:
+      - .env
+      - path: .env.local
+        required: false
+    environment:
+      MIX_ENV: ${MIX_ENV:-docker}
+      APP_ENV: ${APP_ENV:-${MIX_ENV:-local}}
+      PHX_HOST: "${PHX_HOST:-localhost}"
+      DATABASE_USER: "postgres"
+      DATABASE_PASSWORD: "postgres"
+      DATABASE_HOST: "my_app_db"
+    volumes:
+      - ../config/${MIX_ENV:-docker}/external_service_keys:/app/config/${MIX_ENV:-docker}/external_service_keys:ro
+      - ../config/${MIX_ENV:-docker}/connections:/app/config/${MIX_ENV:-docker}/connections:ro
+    ports:
+      - "4000:4000"
+      - "4001:4001"
+      - "4002:4002"
+    depends_on:
+      my_app_db:
+        condition: service_healthy
+
+  my_app_db:
+    build:
+      context: ..
+      dockerfile: docker/shared/postgres.dockerfile
+      target: pg_time_series_vector
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "postgres"
+      POSTGRES_PASSWORD: "postgres"
+      POSTGRES_DATABASES: "my_app_db,my_app_auth_db"
+    volumes:
+      - my_app_db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  my_app_mailpit:
+    build:
+      context: ..
+      dockerfile: docker/shared/mailpit.dockerfile
+      target: mailpit
+    profiles: [dev]
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  my_app_dev:
+    build:
+      context: ..
+      dockerfile: docker/shared/elixir.dockerfile
+      target: elixir_toolchain
+    profiles: [tools]
+    env_file:
+      - .env
+      - path: .env.local
+        required: false
+    working_dir: /app
+    volumes:
+      - ../:/app:cached
+      - dev_build:/app/_build
+    environment:
+      MIX_ENV: "docker"
+      NODE_ENV: "development"
+      DATABASE_HOST: "my_app_db"
+      DATABASE_USER: "postgres"
+      DATABASE_PASSWORD: "postgres"
+    ports:
+      - "5173-5183:5173-5183"
+    depends_on:
+      - my_app_db
+    tty: true
+    stdin_open: true
+
+volumes:
+  my_app_db_data:
+  dev_build:

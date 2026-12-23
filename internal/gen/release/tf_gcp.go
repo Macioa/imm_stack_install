@@ -1,6 +1,8 @@
 package release
 
 import (
+	"strconv"
+
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
@@ -39,9 +41,10 @@ func gcpService(a appdata.AppData, r Release, queues []ReleaseQueue, c Component
 		"envAppComponent":         cloudName(r.Env, a.AppNameSnake, c.Name),
 		"internalOnlyIngress":     internalOnlyIngress(a, c),
 		"publisherServiceAccount": publisherServiceAccount(c, queues),
-		"CONTAINER_PORT":          port,
-		"env":                     envBlocks(releaseEnv(a, r.Components, c, gcpDbHost)),
+		"containerPort":           strconv.Itoa(containerPort(c)),
+		"env":                     envBlocks(releaseEnv(a, r, c, gcpDbHost, nil)),
 		"VPC_ACCESS":              vpcAccess,
+		"dependsOn":               dependsOn(dbSecretsFirst(r), 2),
 	})
 }
 
@@ -58,6 +61,7 @@ func tfGcp(a appdata.AppData, r Release, name string) string {
 	for _, db := range dbs {
 		resources = append(resources, gcpDatabase(r.Env, db))
 	}
+	resources = append(resources, dbSecrets(a, r, gcpDbHost))
 	for _, c := range serverComponents(r, queues) {
 		resources = append(resources, gcpService(a, r, queues, c))
 	}

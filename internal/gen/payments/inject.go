@@ -247,10 +247,11 @@ var paymentGroups = []keyGroup{
 func keysHeader(appName, env, title string) string {
 	return "import Config\n\n# " + title + " keys for the " + env + ` environment.
 #
-# Compiled into ` + names.ToUpperCamel(appName) + `.Secrets at build time, never read by the running app. Resolved once,
-# when the app compiles: the environment variable <GROUP>_<KEY> (e.g. EMAIL_API_KEY), then the
-# value written here, then Infisical. Paste each value between the quotes. Never commit real
-# secrets. A feature whose keys are blank is switched off.
+# Read by ` + names.ToUpperCamel(appName) + `.Settings when the app starts, and named <GROUP>_<KEY> (email: [api_key: ""] is
+# EMAIL_API_KEY). A value here wins over the env var of that name, which wins over Infisical; a blank
+# one leaves it to them. With APP_ENV=prod this file is ignored: set the value in Infisical, or push
+# it there with MIX_ENV=prod mix infisical.add_local_keys. Never commit real secrets.
+# A feature whose keys are missing everywhere is switched off.
 `
 }
 

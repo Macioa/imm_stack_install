@@ -1,6 +1,7 @@
 package release
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
@@ -31,11 +32,17 @@ func webIngressVariable(web bool) string {
 	return ""
 }
 
-func webIngress(web bool) string {
-	if web {
-		return render("tf_aws_4", tmpl.Vars{"CONTAINER_PORT": port})
+// webIngress: one rule per port the release's endpoints listen on
+func webIngress(endpoints []Component) string {
+	out, seen := "", map[int]bool{}
+	for _, c := range endpoints {
+		p := containerPort(c)
+		if !seen[p] {
+			out += render("tf_aws_4", tmpl.Vars{"port": strconv.Itoa(p)})
+		}
+		seen[p] = true
 	}
-	return ""
+	return out
 }
 
 func publisherRoleAndLogs(c Component, publishes bool) (string, string) {
@@ -53,7 +60,7 @@ func awsService(a appdata.AppData, r Release, queues []ReleaseQueue, c Component
 		{"essential", "true"},
 	}
 	if hasEndpoint(a, c) {
-		definition = append(definition, pair{"portMappings", "[{ containerPort = " + port + " }]"})
+		definition = append(definition, pair{"portMappings", "[{ containerPort = " + strconv.Itoa(containerPort(c)) + " }]"})
 	}
 	return render("tf_aws_10", tmpl.Vars{
 		"component.name":  c.Name,
@@ -61,7 +68,8 @@ func awsService(a appdata.AppData, r Release, queues []ReleaseQueue, c Component
 		"extras.role":     role,
 		"extras.logs":     logs,
 		"definition":      attributes(definition, 6),
-		"env":             containerEnv(releaseEnv(a, r.Components, c, awsDbHost)),
+		"env":             containerEnv(releaseEnv(a, r, c, awsDbHost, nil)),
+		"dependsOn":       dependsOn(dbSecretsFirst(r), 2),
 	})
 }
 
@@ -72,11 +80,17 @@ func ecsClusterAndRole(a appdata.AppData, r Release) string {
 func tfAws(a appdata.AppData, r Release, name string) string {
 	queues := releaseQueues(a, r, "aws")
 	servers := serverComponents(r, queues)
-	web := len(filter(Runnable(r.Components), func(c Component) bool { return hasEndpoint(a, c) })) > 0
+	endpoints := filter(Runnable(r.Components), func(c Component) bool { return hasEndpoint(a, c) })
+	web := len(endpoints) > 0
+	host := awsDbHost
+	if len(functionWorkers(queues)) > 0 {
+		host = lambdaDbHost
+	}
 	resources := []string{}
 	for _, db := range Databases(r.Components) {
 		resources = append(resources, awsDatabase(r.Env, db))
 	}
+	resources = append(resources, dbSecrets(a, r, host))
 	for _, c := range servers {
 		resources = append(resources, awsService(a, r, queues, c))
 	}
@@ -95,7 +109,7 @@ func tfAws(a appdata.AppData, r Release, name string) string {
 		"dbPasswords":        dbPasswords(a, r.Components),
 		"ecsClusterAndRole":  cluster,
 		"releaseResource":    releaseResource(a, r),
-		"webIngress":         webIngress(web),
+		"webIngress":         webIngress(endpoints),
 		"resources":          joinNonEmpty(resources, "\n\n"),
 	})
 }
