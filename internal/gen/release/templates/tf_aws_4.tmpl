@@ -1,7 +1,7 @@
 
   ingress {
-    from_port   = ${CONTAINER_PORT}
-    to_port     = ${CONTAINER_PORT}
+    from_port   = ${port}
+    to_port     = ${port}
     protocol    = "tcp"
     cidr_blocks = var.ingress_cidrs
   }

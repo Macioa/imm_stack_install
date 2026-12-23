@@ -1,8 +1,13 @@
-${header}
+${header}${spoofingWarning}
+
 services:
 ${services}
 
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${SUBNET}.0/24
+
 volumes:
   ${db}_data:
-
-${BUILD_SECRETS}

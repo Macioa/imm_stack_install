@@ -26,7 +26,7 @@ func uuid() string {
 }
 
 var (
-	doSplit = fsgen.MustRe(`[ \n]+do`, "")
+	doSplit = fsgen.MustRe(`[ \n]+do(?=[\s:]|$)`, "")
 	defRe   = fsgen.MustRe(`(defp{0,1})(.*)`, "s")
 	trailRe = fsgen.MustRe(`,{0,1}\s*(do){0,1}$`, "")
 )

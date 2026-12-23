@@ -15,6 +15,7 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/injshared"
 	"github.com/Macioa/imm_stack_install/internal/logx"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
@@ -24,7 +25,7 @@ const vaultDevOrigin = "http://localhost:4100"
 const vaultMarker = "# ** VAULT **"
 
 var (
-	apiScope          = fsgen.MustRe(`^  scope "\/api", [\w.]+ do\n\s*pipe_through[\s(]{1,3}:api\)?(?=\s*\n)`, "m")
+	apiScope          = fsgen.MustRe(injshared.ApiScope, injshared.ApiScopeFlags)
 	apiPipeline       = fsgen.MustRe(`^  pipeline :api do`, "m")
 	childrenListStart = fsgen.MustRe(`children =\s*(?:ImmQueue\.children\(\s*)?\[\s*\n`, "")
 )

@@ -5,6 +5,7 @@ defmodule ${Web}.Payments.Keys do
   config/<env>/external_service_keys/payments.exs, Infisical, or env vars (STRIPE_SECRET_KEY,
   PAYPAL_CLIENT_ID...). Answer per tenant here to give each master account its own.
   A provider whose secret is blank answers nil, so mishka_pay reports MissingCredentials.
+  Stripe's merchant of record (Managed Payments) is off: it refuses items without a tax code.
 
   ## Examples
 
@@ -20,6 +21,7 @@ defmodule ${Web}.Payments.Keys do
       secret_key: stripe[:secret_key],
       publishable_key: stripe[:publishable_key],
       webhook_secret: stripe[:webhook_secret],
+      merchant_of_record: false,
       mode: mode(stripe[:secret_key])
     })
   end

@@ -2,9 +2,9 @@
   "meta": {
     "repo": "https://github.com/Macioa/ImmutableStack.git",
     "branch": "beta",
-    "commit": "a4a7c7153ea66939cfc5f9c13ecf1255ec818727",
+    "commit": "73df58e541cf86ee045896d8729416a011425be9",
     "description": "Main stack: the pinned toolchain (Erlang, Elixir, Node, pnpm, AgentSync), the CLI tools init runs, the hex deps of the Phoenix umbrella and the npm deps of its React/Vite UI.",
-    "ported_at": "2026-12-15"
+    "ported_at": "2026-12-22"
   },
   "toolchain": {
     "AGENTSYNC_VERSION": "1.53.2",
@@ -43,9 +43,9 @@
     "phoenix_live_dashboard": "~> 0.9.1",
     "phoenix_live_view": "1.2.15",
     "phoenix_pubsub": "~> 2.4",
-    "phoenix_spec": "~> 0.2",
     "phoenix_test_playwright": "~> 0.19.0",
     "postgrex": ">= 0.0.0",
+    "remote_ip": "~> 1.3",
     "req": "~> 0.5, ~> 0.7",
     "scrivener": "~> 2.7",
     "scrivener_ecto": "~> 3.1",

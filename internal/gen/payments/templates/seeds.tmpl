@@ -1,7 +1,7 @@
 defmodule ${Web}.Payments.Seeds do
   @moduledoc """
-  Example billing data, every price $0.01. Plans are offered to every account. The demo user
-  demo@example.com owns Acme, which has two subaccounts, East and West:
+  Example billing data, every price $0.50, Stripe's minimum. Plans are offered to every account.
+  The demo user demo@example.com owns Acme, which has two subaccounts, East and West:
 
     * individual subscription: Individual Monthly (coverage self) on Acme East, 2 payments
     * account subscription: Team Monthly (coverage subtree) on Acme, covers East and West, 1 payment
@@ -16,13 +16,16 @@ defmodule ${Web}.Payments.Seeds do
   """
   import Ecto.Query
 
-  alias ${AuthWeb}.Accounts.{Account, User}
-  alias ${Web}.Payments
-  alias ${Web}.Payments.{Payment, Purchase, PurchasePlan, Subscription, SubscriptionPlan}
   alias ${AuthRepo}, as: AuthRepo
+
+  alias ${AuthWeb}.Accounts.{Account, User}
+
   alias ${Repo}, as: Repo
 
-  @cent Decimal.new("0.01")
+  alias ${Web}.Payments
+  alias ${Web}.Payments.{Payment, Purchase, PurchasePlan, Subscription, SubscriptionPlan}
+
+  @price Decimal.new("0.50")
   @email "demo@example.com"
 
   @subscription_plans [
@@ -56,7 +59,7 @@ defmodule ${Web}.Payments.Seeds do
 
   defp plan(schema, %{name: name} = attrs) do
     Repo.one(from p in schema, where: p.name == ^name and is_nil(p.billing_account_id)) ||
-      schema |> struct() |> schema.changeset(Map.merge(attrs, %{price: @cent, currency: "USD"})) |> Repo.insert!()
+      schema |> struct() |> schema.changeset(Map.merge(attrs, %{price: @price, currency: "USD"})) |> Repo.insert!()
   end
 
   defp seed_tree do
@@ -124,7 +127,7 @@ defmodule ${Web}.Payments.Seeds do
         user_id: user.id,
         provider: "fake",
         status: "paid",
-        amount: @cent,
+        amount: @price,
         currency: "USD",
         provider_payment_id: "seed_pi_" <> Ecto.UUID.generate(),
         paid_at: paid_at

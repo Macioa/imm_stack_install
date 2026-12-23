@@ -36,7 +36,7 @@ func obj(kv ...any) ojson.Object {
 	return o
 }
 
-func packageJson(n MobileNames) string {
+func scriptsOnlyPackageJson(n MobileNames) string {
 	return string(obj("name", n.App, "private", true, "version", "1.0.0", "main", "index.ts",
 		"scripts", obj("start", "expo start", "android", "expo start --android", "ios", "expo start --ios",
 			"web", "expo start --web", "export:web", "expo export --platform web", "typecheck", "tsc --noEmit"),
@@ -58,7 +58,7 @@ func appJson(n MobileNames) string {
 	)).Marshal()) + "\n"
 }
 
-func quotedTsSegments(a appdata.AppData) string {
+func sharedTsPathArguments(a appdata.AppData) string {
 	q := []string{}
 	for _, s := range sharedTsSegments(a) {
 		q = append(q, `"`+s+`"`)
@@ -73,7 +73,6 @@ func tsconfig(a appdata.AppData) string {
 		paths.SetRaw("@"+dir+"/*", []any{"../" + sharedTsPath(a) + "/" + dir + "/*"})
 	}
 	return string(obj("extends", "expo/tsconfig.base",
-		// Shared lib files with a .native sibling type-check as the version Metro bundles
 		"compilerOptions", obj("strict", true, "skipLibCheck", true, "paths", paths, "moduleSuffixes", []any{".native", ""}),
 		"include", []any{"**/*.ts", "**/*.tsx", "expo-env.d.ts"},
 	).Marshal()) + "\n"
@@ -91,10 +90,10 @@ func appTsxVars(a appdata.AppData, n MobileNames) tmpl.Vars {
 func mobileFiles(a appdata.AppData, n MobileNames) []mobileFile {
 	d := n.Dir
 	return []mobileFile{
-		{d, "package.json", packageJson(n)},
+		{d, "package.json", scriptsOnlyPackageJson(n)},
 		{d, "index.ts", render("index_ts", nil)},
 		{d, "app.json", appJson(n)},
-		{d, "metro.config.js", render("metro_config", tmpl.Vars{"quotedTsSegments(appData)": quotedTsSegments(a), "DEFAULT_THEME": DefaultTheme})},
+		{d, "metro.config.js", render("metro_config", tmpl.Vars{"sharedTsPathArguments(appData)": sharedTsPathArguments(a), "DEFAULT_THEME": DefaultTheme})},
 		{d, "babel.config.js", render("babel_config", nil)},
 		{d, ".env", render("dot_env", tmpl.Vars{`THEME_NAMES.join(", ")`: strings.Join(ThemeNames, ", "), "DEFAULT_THEME": DefaultTheme})},
 		{d, "tsconfig.json", tsconfig(a)},

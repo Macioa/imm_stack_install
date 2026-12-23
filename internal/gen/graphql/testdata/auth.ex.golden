@@ -1,0 +1,47 @@
+defmodule GraphqlWeb.GraphQL.Auth do
+  @moduledoc """
+  Who may read what through GraphQL. The router has signed the user in already.
+
+  `@access` gives each schema the rule of its REST controller (`@auth`). A schema without a rule
+  answers "Forbidden", so add one for each schema clients should reach.
+
+  | Rule | Who may read |
+  |---|---|
+  | `:user` | Any signed-in user |
+  | `[access: [:reports]]` | A user holding any of these tags or groups |
+  | `[owner: [account: :current]]` | The account in the access token. The repo limits the rows |
+  | `false` | Nobody |
+
+  To limit rows in another way, add ImmQL's `scope/3`.
+
+  ## Examples
+
+      GraphqlWeb.GraphQL.Auth.authorize(%{user: user}, :list, MyApp.Post, %{})
+      # => :ok
+  """
+  @behaviour ImmQL.Auth
+
+  alias AuthWeb.Accounts
+
+  @access %{}
+
+  @impl ImmQL.Auth
+  def authenticate(%{assigns: %{current_user: %{} = user}}), do: {:ok, %{user: user}}
+  def authenticate(_conn), do: {:error, "Not authenticated"}
+
+  @impl ImmQL.Auth
+  def authorize(%{user: user}, _action, schema, _subject),
+    do: if(allowed?(Map.get(@access, schema), user), do: :ok, else: {:error, "Forbidden"})
+
+  defp allowed?(:user, _user), do: true
+  defp allowed?([_ | _] = rules, user), do: Enum.all?(rules, &holds?(&1, user))
+  defp allowed?(_no_rule, _user), do: false
+
+  defp holds?({:access, names}, user) do
+    names = Enum.map(names, &to_string/1)
+    Accounts.user_has_access?(user, names, names)
+  end
+
+  defp holds?({:owner, [account: :current]}, _user), do: true
+  defp holds?(_unknown, _user), do: false
+end

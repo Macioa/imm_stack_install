@@ -439,10 +439,10 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 		overwrites []string
 	}{
 		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI, []string{
-			lib + "utils/lorem.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
+			lib + "utils/lorem.ts", lib + "utils/page.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
 			lib + "ssr/client.ts", lib + "ssr/render.tsx", lib + "ssr/vite.ts", lib + "ssr/build.ts",
 			// gen_home_tsx and gen_theme (generators/gen_react/theme/theme_data.ts THEMES)
-			lib + "components/Home.tsx", lib + "theme/base.css",
+			lib + "components/Home.tsx", lib + "components/pager.tsx", lib + "theme/base.css",
 			lib + "theme/default.css", lib + "theme/default.ts", lib + "theme/business_slate.css", lib + "theme/business_slate.ts",
 			lib + "theme/cozy_clay.css", lib + "theme/cozy_clay.ts", lib + "theme/eink_swiss.css", lib + "theme/eink_swiss.ts",
 			lib + "theme/frosted_glass.css", lib + "theme/frosted_glass.ts", lib + "theme/neo_brutalism.css", lib + "theme/neo_brutalism.ts",
@@ -455,6 +455,7 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 		{"add_payments", "node \"" + build + "/add_payments.js\"", nil},
 		{"add_queue", "node \"" + build + "/add_queue.js\" zqxqueue", nil},
 		{"add_worker", "node \"" + build + "/add_worker.js\" zqxworker -queue zqxqueue", nil},
+		{"add_graphql", "node \"" + build + "/add_graphql.js\"", nil},
 	}
 	if filepath.Base(gensDir) == "postgres" {
 		steps = append(steps, struct {

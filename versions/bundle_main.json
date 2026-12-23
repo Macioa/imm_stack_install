@@ -3,8 +3,8 @@
     "description": "What each OS/arch main bundle actually holds, resolved from its init runs' mix.lock and pnpm-lock.yaml: the toolchain, every hex package and every npm package.",
     "last_run": {
       "darwin_arm64": "2026-12-07T19:18:09Z",
-      "linux_amd64": "2026-12-07T07:08:20Z",
-      "windows_amd64": "2026-12-16T08:45:45Z"
+      "linux_amd64": "2026-12-23T07:09:47Z",
+      "windows_amd64": "2026-12-23T08:06:22Z"
     }
   },
   "platforms": {
@@ -21,10 +21,10 @@
     },
     "linux_amd64": {
       "meta": {
-        "source": "unverified",
-        "built_at": "2026-12-07T07:08:20Z",
+        "source": "73df58e541cf86ee045896d8729416a011425be9",
+        "built_at": "2026-12-23T07:09:47Z",
         "archive": "imm_stack_bundle_linux_amd64.tar.gz",
-        "sha256": "163eaeee73c41bdb7812426bc49ce7a417394610a7b7d4c9075968d6f3d29b89"
+        "sha256": "f3a0f56610c0bc0ff8d095f0566689e92a043a31499830de828e72cc00c4bcb7"
       },
       "toolchain": {},
       "hex": {},
@@ -32,10 +32,10 @@
     },
     "windows_amd64": {
       "meta": {
-        "source": "a4a7c7153ea66939cfc5f9c13ecf1255ec818727",
-        "built_at": "2026-12-16T08:45:44Z",
+        "source": "73df58e541cf86ee045896d8729416a011425be9",
+        "built_at": "2026-12-23T08:06:22Z",
         "archive": "imm_stack_bundle_windows_amd64.tar.gz",
-        "sha256": "8e6fde0e6d62264402baf047a1b6f89ea026e763703683f85eb926a178f027e5"
+        "sha256": "0c17f29fdf8c6bacb20cb32a7caac4f834c72808fa3e2a2e939f3c9defcccc38"
       },
       "toolchain": {
         "AGENTSYNC_VERSION": "1.53.2",
@@ -48,13 +48,16 @@
         "PNPM_VERSION": "12.23.0"
       },
       "hex": {
+        "absinthe": "1.14.2",
         "asn1_compiler": "0.1.1",
         "bandit": "1.15.0",
         "bunt": "1.0.0",
         "cbor": "1.0.2",
         "cc_precompiler": "0.1.11",
+        "combine": "0.10.0",
         "cors_plug": "3.0.3",
         "credo": "1.7.19",
+        "dataloader": "2.1.0",
         "db_connection": "2.10.3",
         "decimal": "3.2.0",
         "dns_cluster": "0.3.1",
@@ -109,6 +112,7 @@
         "plug": "1.20.5",
         "plug_crypto": "2.2.1",
         "postgrex": "0.23.0",
+        "remote_ip": "1.3.0",
         "req": "0.7.5",
         "scrivener": "2.7.2",
         "scrivener_ecto": "3.1.0",

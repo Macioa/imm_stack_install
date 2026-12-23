@@ -13,6 +13,7 @@ defmodule ${target.WebModule}.${generate.http_controller} do
   use ${target.WebModule}, :controller
 
   alias ${contextModule(generator)}, as: Vault
+
   alias ${generator.AppData.AppNameCamel}.Vault.{Guard, Tokens}
 
   ${auth_plug(auth_tags)}

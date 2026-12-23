@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
 )
 
 // Component mirrors the TS Component: a key in config :imm_release_manager, components:.
@@ -20,29 +22,20 @@ type Component struct {
 	App     string // its umbrella app (my_app_web, my_app_auth_db)
 	Kind    string // db | ui | elixir | mobile
 	Aspects []string
+	// Port: the port its endpoint listens on unless a setting changes it; 0 without an endpoint
+	Port int
 }
 
 // web: :my_app_web, auth_db: {:my_app_auth_db, db: [:vector]}, or mobile: {:my_app_mobile, mobile: [:android, :ios]}
 var entryRe = regexp.MustCompile(`(\w+):\s*(?::(\w+)|\{:(\w+),\s*db:\s*\[([^\]]*)\]\s*\}|\{:(\w+),\s*mobile:\s*\[[^\]]*\]\s*\})`)
 
-// Closing returns the index of the bracket that closes the one at open, or -1.
-func Closing(text string, open int) int {
+// closingBracket ports utils/brackets.ts closingBracket: the index of the ] closing the [ at open,
+// or -1. A list that was never found (open < 0) has no closing bracket either.
+func closingBracket(text string, open int) int {
 	if open < 0 {
 		return -1
 	}
-	depth := 0
-	for i := open; i < len(text); i++ {
-		switch text[i] {
-		case '[':
-			depth++
-		case ']':
-			depth--
-		}
-		if depth == 0 {
-			return i
-		}
-	}
-	return -1
+	return textutil.ClosingBracket(text, open)
 }
 
 func indexFrom(s, sub string, from int) int {
@@ -66,9 +59,9 @@ func componentsList(config string) string {
 	if start < 0 || open < 0 {
 		return ""
 	}
-	end := Closing(config, open)
+	end := textutil.ClosingBracket(config, open)
 	if end < 0 {
-		return config[open:]
+		return ""
 	}
 	return config[open : end+1]
 }
@@ -88,20 +81,31 @@ func isVite(dir string) bool {
 	return err == nil
 }
 
-// ParseComponents reads the components declared in config.exs content, in declaration order.
-func ParseComponents(config, appDir string) []Component {
+// endpointPort: config :my_app_auth, AuthWeb.Endpoint, http: [port: String.to_integer(...get("AUTH_PORT", "4001"))]
+func endpointPort(runtime, app string) int {
+	m := regexp.MustCompile(`config :` + app + `, [\w.]+,\s*http: \[port: String\.to_integer\([^"]*"\w+", "(\d+)"\)`).FindStringSubmatch(runtime)
+	if m == nil {
+		return 0
+	}
+	port, _ := strconv.Atoi(m[1])
+	return port
+}
+
+// ParseComponents reads the components declared in config.exs content, in declaration order;
+// runtime is config/runtime.exs's content, which holds each endpoint's port.
+func ParseComponents(config, runtime, appDir string) []Component {
 	out := []Component{}
 	for _, m := range entryRe.FindAllStringSubmatch(componentsList(config), -1) {
 		name, app, dbApp, aspects, mobileApp := m[1], m[2], m[3], m[4], m[5]
 		switch {
 		case mobileApp != "":
-			out = append(out, Component{name, mobileApp, "mobile", []string{}})
+			out = append(out, Component{Name: name, App: mobileApp, Kind: "mobile", Aspects: []string{}})
 		case dbApp != "":
-			out = append(out, Component{name, dbApp, "db", aspectsOf(aspects)})
+			out = append(out, Component{Name: name, App: dbApp, Kind: "db", Aspects: aspectsOf(aspects)})
 		case isVite(filepath.Join(appDir, app)):
-			out = append(out, Component{name, app, "ui", []string{}})
+			out = append(out, Component{Name: name, App: app, Kind: "ui", Aspects: []string{}})
 		default:
-			out = append(out, Component{name, app, "elixir", []string{}})
+			out = append(out, Component{Name: name, App: app, Kind: "elixir", Aspects: []string{}, Port: endpointPort(runtime, app)})
 		}
 	}
 	return out
@@ -110,5 +114,6 @@ func ParseComponents(config, appDir string) []Component {
 // GetComponents ports get_components: every component the project declares, in declaration order.
 func GetComponents(a appdata.AppData) []Component {
 	raw, _ := os.ReadFile(filepath.Join(a.UmbrellaDir, "config", "config.exs"))
-	return ParseComponents(string(raw), a.AppDir)
+	runtime, _ := os.ReadFile(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"))
+	return ParseComponents(string(raw), string(runtime), a.AppDir)
 }

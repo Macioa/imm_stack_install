@@ -18,7 +18,7 @@ import (
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // hasAuthApp ports has_auth_app (composite/add_auth).
-func hasAuthApp(app appdata.AppData) bool { return exists(app.AuthAppDir) }
+func hasAuthApp(app appdata.AppData) bool { return appdata.HasAuthApp(app) }
 
 // Payments need accounts and signed-in users: run add_auth first when the project has none
 func ensureAuth(app appdata.AppData) error {

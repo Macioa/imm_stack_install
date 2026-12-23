@@ -24,7 +24,7 @@ func copiesMatch(t *testing.T, a appdata.AppData) {
 			t.Fatal(err, files)
 		}
 		raw, _ := os.ReadFile(files[0])
-		if want := ComponentDockerfile(Component{c.Name, c.App, c.Kind, c.Aspects}); string(raw) != want {
+		if want := ComponentDockerfile(Component{c.Name, c.App, c.Kind, c.Aspects, c.Port}); string(raw) != want {
 			t.Fatalf("%s differs:\n%s\n---\n%s", c.Name, raw, want)
 		}
 	}

@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,14 +37,14 @@ func TestFiles(t *testing.T) {
 	if env := files[5].content; files[5].name != ".env" || !strings.HasSuffix(env, "# Keep in step with THEME in config/config.exs: default, business_slate, schoolyard_chalk, neo_brutalism, frosted_glass, eink_swiss, cozy_clay\nEXPO_PUBLIC_UI_THEME=default\n") {
 		t.Errorf("%q", env)
 	}
-	if got := connectStoreAuth("x\nexport { MyAppStore };\n"); got != "x\n// The access token lives in this store only; boot trades the refresh cookie for one\nconnectAuth(MyAppStore);\n\nexport { MyAppStore };\n" {
+	if got := connectStoreAuth("x\nexport { MyAppStore };\n"); got != "x\nconnectAuth(MyAppStore);\n\nexport { MyAppStore };\n" {
 		t.Errorf("%q", got)
 	}
 	byName := map[string]string{}
 	for _, f := range files {
 		byName[f.name] = f.content
 	}
-	if !strings.Contains(byName["metro.config.js"], `path.join(appsDir, "my_app", "lib", "typescript")`) {
+	if !strings.Contains(byName["metro.config.js"], "const activeThemeFile = path.join(appsDir, \"my_app\", \"lib\", \"typescript\", \"theme\", `${theme}.ts`);") {
 		t.Error(byName["metro.config.js"])
 	}
 	if !strings.Contains(byName["tsconfig.json"], `"@utils/*": [`+"\n"+`        "../my_app/lib/typescript/utils/*"`) {
@@ -60,7 +61,8 @@ func TestFiles(t *testing.T) {
 func TestKeysFile(t *testing.T) {
 	n := Names(testApp(), "")
 	got := keysFile("my_app", "prod", n.Name, n.App+" signing", mobileKeyGroups(n))
-	if !strings.Contains(got, "config :my_app, :keys,\n  mobile: [\n    # Android release signing.") ||
+	if !strings.Contains(got, "# Read by MyApp.Settings when the app starts, and named <GROUP>_<KEY> (email: [api_key: \"\"] is\n") ||
+		!strings.Contains(got, "config :my_app, :keys,\n  mobile: [\n    # Android release signing.") ||
 		!strings.Contains(got, "    mobile_android: [\n      keystore_base64: \"\",\n") || !strings.HasSuffix(got, "      key_password: \"\"\n    ]\n  ]\n") {
 		t.Error(got)
 	}
@@ -85,10 +87,24 @@ func TestIgnoresAndCors(t *testing.T) {
 		t.Error("rerun changed ignores")
 	}
 	gen := "x\n" + devCorsConfig("my_app", false) + "\n"
-	if got := withExpoOrigin("my_app")(gen); !strings.Contains(got, "4200, 8081 | Enum") {
+	if got := withExpoOrigin("my_app")(gen); !strings.Contains(got, "4300, 8081 | Enum") {
 		t.Error(got)
 	}
 	if got := withExpoOrigin("my_app")("port <- [4000, 4200 | x]"); got != "port <- [4000, 4200, 8081 | x]" {
 		t.Error(got)
+	}
+	if got := withExpoOrigin("my_app")("port <- [4000, 4200,\n 4300 | x]"); got != "port <- [4000, 4200,\n 4300, 8081 | x]" {
+		t.Error(got)
+	}
+}
+
+// testdata/keys_header.golden holds what keysHeader (generators/init_configs/gen_keys.ts) renders.
+func TestKeysHeaderMatchesTS(t *testing.T) {
+	raw, err := os.ReadFile("testdata/keys_header.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := keysHeader("my_app", "prod", "my_app_mobile signing"), strings.ReplaceAll(string(raw), "\r\n", "\n"); got != want {
+		t.Errorf(" got %q\nwant %q", got, want)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"embed"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -33,18 +32,15 @@ var images = tmpl.Vars{
 	"IMAGES.postgres":  "postgres:17-alpine",
 	"IMAGES.timescale": "timescale/timescaledb:latest-pg17",
 	"IMAGES.pgvector":  "0.8.0",
+	"IMAGES.nginx":     "nginx:1.28-alpine",
 	"IMAGES.android":   "reactnativecommunity/react-native-android:v22.0",
 }
 
-// ContainerPort: every container listens on 4000; compose maps each to its own host port
+// ContainerPort: compose maps each container to its own host port. An Elixir endpoint listens on
+// the port in runtime.exs, since prod ignores env vars; a UI's Node server gets PORT=4000.
 const ContainerPort = 4000
 
 const Syntax = "# syntax=docker/dockerfile:1"
-
-// BuildEnvRun: a RUN that compiles: the build_env secret is loaded for it only
-func BuildEnvRun(command string) string {
-	return "RUN --mount=type=secret,id=build_env \\\n    set -a; [ -f /run/secrets/build_env ] && . /run/secrets/build_env; set +a; \\\n    " + command
-}
 
 var port = strconv.Itoa(ContainerPort)
 
@@ -95,15 +91,13 @@ func DbEnvPrefix(a appdata.AppData, c Component) string {
 	return names.ToCAPS(strings.TrimSuffix(c.Name, "_db"))
 }
 
-var trailingDigits = regexp.MustCompile(`\d+$`)
-
-// PortEnvs: web reads PORT; an API reads <NAME>_PORT (or PORT<n> for a numbered one)
-func PortEnvs(c Component) []string {
-	out := []string{"PORT", names.ToCAPS(c.Name) + "_PORT"}
-	if n := trailingDigits.FindString(c.Name); n != "" {
-		out = append(out, "PORT"+n)
+// containerPort: an Elixir endpoint keeps its own port, which prod can't change by env var; the
+// rest get PORT
+func containerPort(c Component) int {
+	if c.Port != 0 {
+		return c.Port
 	}
-	return out
+	return ContainerPort
 }
 
 func filter(cs []Component, keep func(Component) bool) []Component {
@@ -127,6 +121,14 @@ func Mobiles(cs []Component) []Component {
 }
 func Databases(cs []Component) []Component {
 	return filter(cs, func(c Component) bool { return c.Kind == "db" })
+}
+
+func mapComponents(cs []Component, fn func(Component) string) []string {
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = fn(c)
+	}
+	return out
 }
 
 // generateOnce ports generateFileOnce: existing files are left as they are.

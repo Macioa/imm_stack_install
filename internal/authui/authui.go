@@ -42,7 +42,7 @@ var storeExportRe = fsgen.MustRe(`\nexport \{ (\w+Store) \};`, "")
 
 // connectStoreAuth: the access token lives in the store only; boot trades the refresh cookie for one.
 func connectStoreAuth(c string) string {
-	return fsgen.JSReplace(storeExportRe, "", c, "\n// The access token lives in this store only; boot trades the refresh cookie for one\nconnectAuth($1);\n\nexport { $1 };")
+	return fsgen.JSReplace(storeExportRe, "", c, "\nconnectAuth($1);\n\nexport { $1 };")
 }
 
 // AddToUI ports add_auth_to_ui for one UI or mobile app dir (apps/<app>_<ui>); port is the auth API port.
@@ -57,7 +57,7 @@ func AddToUI(uiDir string, a appdata.AppData, port ...int) error {
 		func() error { return uiApp(a) },
 		func() error {
 			return injectOnce(filepath.Join(uiDir, "src/main.tsx"), "v5-patch-for-react-19", []fsgen.Injection{
-				{Kind: fsgen.After, Pattern: `import \{ createRoot \} from ['"]react-dom\/client['"];?`, Content: "\n// antd 5 static Modal/message need this to render under React 19.\nimport '@ant-design/v5-patch-for-react-19'"},
+				{Kind: fsgen.After, Pattern: `import \{ createRoot \} from ['"]react-dom\/client['"];?`, Content: "\nimport '@ant-design/v5-patch-for-react-19'"},
 			}, "add_auth_ui_main")
 		},
 		func() error { return fakeAuthServer(uiDir, a) },
@@ -73,7 +73,7 @@ func AddToUI(uiDir string, a appdata.AppData, port ...int) error {
 // uiApp: the UserMenu on the shared Home page every UI renders; added once.
 func uiApp(a appdata.AppData) error {
 	return injectOnce(filepath.Join(a.TypescriptDir, "components/Home.tsx"), "<UserMenu", []fsgen.Injection{
-		{Kind: fsgen.After, Pattern: `import ['"]\.\/Home\.css['"];?`, Content: "\nimport { lazy, Suspense } from \"react\";\n\n// The account menu brings antd and the auth dialogs; load it after first paint\nconst UserMenu = lazy(() => import(\"./UserMenu\").then(({ UserMenu }) => ({ default: UserMenu })));"},
+		{Kind: fsgen.After, Pattern: `import ['"]\.\/Home\.css['"];?`, Content: "\nimport { lazy, Suspense } from \"react\";\n\nconst UserMenu = lazy(() => import(\"./UserMenu\").then(({ UserMenu }) => ({ default: UserMenu })));"},
 		{Kind: fsgen.After, Pattern: `const Home = \(\) => \(\s*<>`, Content: "\n    <Suspense fallback={<span className=\"user-menu user-menu-placeholder\" />}>\n      <UserMenu />\n    </Suspense>"},
 	}, "add_auth_ui_app")
 }

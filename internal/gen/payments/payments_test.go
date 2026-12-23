@@ -105,7 +105,7 @@ func TestEditOnce(t *testing.T) {
 	d := data(t)
 	d.BillingDir = filepath.Dir(file)
 	got, err := editOnce(file, "PaymentsJSONController", `(\n\s*if Application\.compile_env\(:\w+, :dev_routes\) do)`,
-		func(m string) string { return routes(d.Web) + m }, "test")
+		func(m string) string { return signedInPaymentRoutes(d.Web) + m }, "test")
 	if err != nil || len(got) != 1 {
 		t.Fatal(got, err)
 	}
@@ -143,5 +143,71 @@ func TestWithQuietOptionalDeps(t *testing.T) {
 	}
 	if withQuietOptionalDeps(got) != got {
 		t.Fatal("not idempotent")
+	}
+}
+
+// testdata/ts_templates.golden holds what the TS templates render for shop_app, in this order:
+// signedInPaymentRoutes and runtimePayments (injectors/add_payments/index.ts), keysHeader (gen_keys.ts).
+func TestTemplatesMatchTS(t *testing.T) {
+	raw, err := os.ReadFile("testdata/ts_templates.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := data(t)
+	want := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n=====\n")
+	got := []string{signedInPaymentRoutes(d.Web), runtimePayments(d), keysHeader("shop_app", "dev", "Payments")}
+	if len(want) != len(got) {
+		t.Fatalf("golden has %d templates, want %d", len(want), len(got))
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			t.Errorf("template %d:\n got %q\nwant %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestRuntimeKeysFollowSettings(t *testing.T) {
+	d := data(t)
+	file := filepath.Join(d.UmbrellaDir, "config", "runtime.exs")
+	_ = os.MkdirAll(filepath.Dir(file), 0o755)
+	load := "ShopApp.Settings.load!(config_env(), __DIR__)\n"
+	_ = os.WriteFile(file, []byte("import Config\n\n"+load+"\nif config_env() == :prod do\nend\n"), 0o644)
+	if _, err := addPaymentsRuntimeKeys(d); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(file)
+	want := "import Config\n\n" + load + runtimePayments(d) + "\nif config_env() == :prod do\nend\n"
+	if string(raw) != want {
+		t.Fatalf("got %q\nwant %q", raw, want)
+	}
+	if again, err := addPaymentsRuntimeKeys(d); err != nil || len(again) != 0 {
+		t.Fatal("second run edited", again, err)
+	}
+	_ = os.WriteFile(file, []byte("import Config\n"), 0o644)
+	if _, err := addPaymentsRuntimeKeys(d); err == nil {
+		t.Fatal("a project without the settings loader must fail")
+	}
+}
+
+func TestGatewayTestsAndRefunds(t *testing.T) {
+	d := data(t)
+	gw := render("gateway_test", vars(d))
+	for _, want := range []string{"defmodule BillingWeb.Payments.Gateway.MishkaPayTest do", "Application.get_env(:shop_app_billing, :payments, [])", "defp stub_cancel(answer, status \\\\ \"ACTIVE\") do"} {
+		if !strings.Contains(gw, want) {
+			t.Errorf("gateway test misses %q", want)
+		}
+	}
+	for name, want := range map[string]string{
+		"mishka_gateway": "MishkaPay.cancel_subscription(provider, id, tenant, at: :period_end)",
+		"keys":           "      merchant_of_record: false,\n",
+		"seeds":          "  @price Decimal.new(\"0.50\")\n",
+		"context":        "  alias ShopApp.AuthRepo, as: AuthRepo\n\n  alias AuthWeb.Accounts.{Account, User}\n\n  alias ShopApp.BillingRepo, as: Repo\n",
+	} {
+		if got := render(name, vars(d)); !strings.Contains(got, want) {
+			t.Errorf("%s misses %q", name, want)
+		}
+	}
+	if setup := render("test_setup", vars(d)); !strings.HasPrefix(setup, "  alias Ecto.Adapters.SQL.Sandbox\n\n  alias AuthWeb.Accounts.{Account, User}\n") {
+		t.Error(setup)
 	}
 }

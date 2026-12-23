@@ -2,7 +2,7 @@ import Config
 
 # ${title} connection settings for the ${env} environment.
 #
-# Compiled into ${appCamel}.Secrets at build time, never read by the running app. Resolved once,
-# when the app compiles: the environment variable <GROUP>_<KEY> (e.g. cluster: [hosts: ""] ->
-# CLUSTER_HOSTS), then the value written here, then Infisical, then the built-in default.
-# mix infisical.add_local_keys pushes the values written here. Never commit real passwords.
+# Read by ${appCamel}.Settings when the app starts, and named <GROUP>_<KEY> (email: [api_key: ""] is
+# EMAIL_API_KEY). A value here wins over the env var of that name, which wins over Infisical; a blank
+# one leaves it to them. With APP_ENV=prod this file is ignored: set the value in Infisical, or push
+# it there with MIX_ENV=prod mix infisical.add_local_keys. Never commit real secrets.

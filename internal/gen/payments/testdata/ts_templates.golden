@@ -1,0 +1,33 @@
+
+  pipeline :payments_api do
+    plug(:accepts, ["json"])
+    plug(AuthWeb.Plugs.ApiAuth)
+  end
+
+  scope "/api/payments", BillingWeb do
+    pipe_through(:payments_api)
+
+    get("/providers", PaymentsJSONController, :providers)
+    get("/plans", PaymentsJSONController, :plans)
+    post("/plans", PaymentsJSONController, :create_plan)
+    get("/entitlements", PaymentsJSONController, :entitlements)
+    post("/checkout", PaymentsJSONController, :checkout)
+    get("/", PaymentsJSONController, :index)
+    get("/:id", PaymentsJSONController, :show)
+  end
+
+=====
+
+# Payments (external_service_keys/payments.exs): a provider takes payments once its secret resolves
+config :shop_app_billing, payments: ShopApp.Settings.groups(stripe: [:secret_key, :publishable_key, :webhook_secret], paypal: [:client_id, :secret, :webhook_id, :live])
+
+=====
+import Config
+
+# Payments keys for the dev environment.
+#
+# Read by ShopApp.Settings when the app starts, and named <GROUP>_<KEY> (email: [api_key: ""] is
+# EMAIL_API_KEY). A value here wins over the env var of that name, which wins over Infisical; a blank
+# one leaves it to them. With APP_ENV=prod this file is ignored: set the value in Infisical, or push
+# it there with MIX_ENV=prod mix infisical.add_local_keys. Never commit real secrets.
+# A feature whose keys are missing everywhere is switched off.

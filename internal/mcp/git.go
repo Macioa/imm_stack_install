@@ -22,28 +22,28 @@ func isUmbrella(dir string) bool {
 	return apps == nil && mix == nil
 }
 
-// umbrellaAbove is the nearest umbrella root at or above dir, or "" at the filesystem root.
-func umbrellaAbove(dir string) string {
+// nearestUmbrellaRoot is the nearest umbrella root at or above dir, or "" at the filesystem root.
+func nearestUmbrellaRoot(dir string) string {
 	switch {
 	case isUmbrella(dir):
 		return dir
 	case filepath.Dir(dir) == dir:
 		return ""
 	}
-	return umbrellaAbove(filepath.Dir(dir))
+	return nearestUmbrellaRoot(filepath.Dir(dir))
 }
 
 // ProjectHome ports projectHome.
 func ProjectHome(cwd string) string {
 	abs, _ := filepath.Abs(cwd)
-	if home := umbrellaAbove(abs); home != "" {
+	if home := nearestUmbrellaRoot(abs); home != "" {
 		return home
 	}
 	return abs
 }
 
-// gitDomain is the gitDom setting, or "" when unset or "false".
-func gitDomain() string {
+// gitDomainOrEmpty is the gitDom setting, or "" when unset or "false".
+func gitDomainOrEmpty() string {
 	if d := settings.Get("gitDom"); d != "false" {
 		return d
 	}
@@ -52,7 +52,7 @@ func gitDomain() string {
 
 // gitBin is "immgit" when gitDom is set, else "git".
 func gitBin() string {
-	if gitDomain() != "" {
+	if gitDomainOrEmpty() != "" {
 		return "immgit"
 	}
 	return "git"

@@ -33,7 +33,16 @@ defmodule ${AppNameCamel}.Tenancy do
     |> Enum.filter(&(Code.ensure_loaded?(&1) and function_exported?(&1, :__tenant__, 0)))
   end
 
+  @typedoc "Rows deleted per tenant schema, keyed by the schema's module name."
+  @type purge_counts :: %{optional(String.t()) => non_neg_integer()}
+
+  @doc "Purges the account's rows and answers the counts as the API's data envelope."
+  @spec purged(Ecto.UUID.t()) :: %{data: purge_counts()}
+  def purged(account_id),
+    do: %{data: Map.new(purge_account(account_id), fn {schema, count} -> {inspect(schema), count} end)}
+
   @doc "Deletes the account's rows in every tenant schema. Returns \`%{schema => count}\`."
+  @spec purge_account(Ecto.UUID.t()) :: %{optional(module()) => non_neg_integer()}
   def purge_account(account_id) do
     Map.new(tenant_schemas(), fn schema ->
       {count, _} =

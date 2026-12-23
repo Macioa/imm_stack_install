@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+# Shared Elixir stages (Alpine). Components build FROM elixir_build and elixir_runtime;
+# compose builds each stage once, and a release dockerfile inlines them.
+#   elixir_toolchain: OS packages, Hex and Rebar (also the dev container that mounts the source)
+#   elixir_deps:      dependencies, cached until a manifest or config changes
+#   elixir_build:     the whole umbrella compiled, ready for any component's release
+#   elixir_server:    the whole umbrella as one server (the single server compose)
+#   elixir_runtime:   what a release needs to run
+# No stage holds a secret or an env's settings: <App>.Settings loads them each time a container
+# starts. Crash dumps are off, since one would write them to disk.
+
+FROM elixir:1.20-alpine AS elixir_toolchain
+RUN apk add --no-cache build-base git nodejs npm bash postgresql-dev inotify-tools && npm install -g pnpm && \
+    mix local.hex --force && mix local.rebar --force
+WORKDIR /app
+
+# Only dependency manifests, so a source edit does not invalidate the deps layer
+FROM alpine:3.22 AS elixir_manifests
+COPY apps /apps
+RUN find /apps -type f ! -name mix.exs ! -name package.json ! -name pnpm-lock.yaml ! -name pnpm-workspace.yaml -delete
+
+FROM elixir_toolchain AS elixir_deps
+ARG MIX_ENV=prod
+ENV MIX_ENV=$MIX_ENV
+COPY mix.exs mix.lock ./
+COPY config config
+COPY --from=elixir_manifests /apps apps
+RUN mix deps.get && mix deps.compile --skip-umbrella-children
+
+FROM elixir_deps AS elixir_build
+COPY apps apps
+RUN mix compile && mix phx.digest
+
+FROM elixir_build AS elixir_server
+# Every app runs here, so every spec is written (when auto_swagger is on)
+RUN mix swagger.update --auto
+ENV PHX_SERVER=true ERL_CRASH_DUMP_BYTES=0
+CMD ["sh", "-c", "mix ecto.migrate --no-compile && mix phx.server --no-compile --no-deps-check"]
+
+FROM alpine:3.22 AS elixir_runtime
+RUN apk add --no-cache libstdc++ openssl ncurses-libs ca-certificates && \
+    addgroup -S app && adduser -S -G app -h /app app
+WORKDIR /app
+USER app
+ENV PHX_SERVER=true ERL_CRASH_DUMP_BYTES=0

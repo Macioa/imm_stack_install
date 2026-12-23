@@ -1,8 +1,9 @@
 defmodule ${webModule(generator)}.VaultIoController${generator.name.singleUpperCamel}Test do
   use ${webModule(generator)}.ConnCase, async: true
 
-  alias ${contextModule(generator)}, as: Vault
   alias ${AppNameCamel}.Vault.Tokens
+
+  alias ${contextModule(generator)}, as: Vault
 
   setup %{conn: conn} do
     {:ok, record} = Vault.create_for_user("u1")

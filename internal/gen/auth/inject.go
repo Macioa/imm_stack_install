@@ -16,6 +16,7 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/api"
+	"github.com/Macioa/imm_stack_install/internal/injshared"
 	"github.com/Macioa/imm_stack_install/internal/ojson"
 )
 
@@ -164,49 +165,26 @@ func testConfig(a api.ApiAppData) (string, error) {
 	}, fsgen.InjectOpts{Caller: "add_auth_test_config"})
 }
 
-const runtimeKeysMarker = "# OAuth sign in (external_service_keys/oauth.exs)"
-const runtimeEmailMarker = "# Email (external_service_keys/email.exs)"
-
-func runtimeKeys(a api.ApiAppData) (string, error) {
-	block := "\n" + runtimeKeysMarker + ": a provider shows once its client ID and secret resolve\nconfig :" + a.Name() + ", oauth: keys.(:oauth)\n"
-	return whole(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"), "add_auth_keys", func(c string) string {
-		if strings.Contains(c, runtimeKeysMarker) {
-			return c
-		}
-		return rep(c, keysLine, "", "$1"+escapeRepl(block))
-	})
-}
-
 const (
-	keysLine              = `(_ = \{key, keys[^}]*\}\n)`
+	runtimeEmailMarker    = "# Email (external_service_keys/email.exs)"
 	runtimeApiTokenMarker = "# API access tokens (external_service_keys/api_token.exs)"
 )
 
 // runtimeApiToken: the signing seed for ApiToken; outside prod a blank seed falls back to a fixed one.
-func runtimeApiToken(a api.ApiAppData) (string, error) {
-	block := "\n" + runtimeApiTokenMarker + ": prod needs its own signing seed\napi_token_seed =\n  key.(:api_token, :api_token, :signing_seed) ||\n    (config_env() != :prod &&\n       Base.url_encode64(:crypto.hash(:sha256, \"" + a.AppNameSnake +
-		" development api token seed\"), padding: false)) ||\n    raise(\"API_TOKEN_SIGNING_SEED is missing: set it in Infisical or config/prod/external_service_keys/api_token.exs\")\n\nconfig " + a.AuthAppAtom + ", " + a.ApiNameCamel + ".Accounts.ApiToken, seed: api_token_seed, ttl: 900\n"
-	return whole(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"), "add_auth_keys", func(c string) string {
-		if strings.Contains(c, runtimeApiTokenMarker) {
-			return c
-		}
-		return rep(c, keysLine, "", "$1"+escapeRepl(block))
-	})
+func runtimeApiToken(a api.ApiAppData) ([]string, error) {
+	block := "\n" + runtimeApiTokenMarker + ": prod needs its own signing seed\napi_token_seed =\n  " + a.AppNameCamel + ".Settings.get(\"API_TOKEN_SIGNING_SEED\") ||\n    (config_env() != :prod &&\n       Base.url_encode64(:crypto.hash(:sha256, \"" + a.AppNameSnake +
+		" development api token seed\"), padding: false)) ||\n    " + a.AppNameCamel + ".Settings.fetch!(\"API_TOKEN_SIGNING_SEED\")\n\nconfig " + a.AuthAppAtom + ", " + a.ApiNameCamel + ".Accounts.ApiToken, seed: api_token_seed, ttl: 900\n"
+	return injshared.InjectAfterSettings(a.AppData, injshared.Block{Marker: runtimeApiTokenMarker, Block: block}, "add_auth_keys")
 }
 
-func runtimeEmail(a api.ApiAppData) (string, error) {
+func runtimeEmail(a api.ApiAppData) ([]string, error) {
 	app, camel := a.AppNameSnake, a.AppNameCamel
-	block := "\n" + runtimeEmailMarker + ": an API key switches the mailer to\n# that provider. Without one, dev and docker deliver to Mailpit (:mailpit_url),\n# tests keep Swoosh.Adapters.Test and prod only logs emails.\nemail = &key.(:email, :email, &1)\nmailpit_url = Application.get_env(:" + app + ", :mailpit_url)\n\ncond do\n  config_env() == :test ->\n    :ok\n\n  email.(:api_key) ->\n    config :" +
-		app + ", " + camel + ".Mailer,\n      [adapter: Module.concat(Swoosh.Adapters, Macro.camelize(email.(:provider) || \"postmark\"))] ++\n        for(name <- [:api_key, :domain], email.(name), do: {name, email.(name)})\n\n    config :swoosh, :api_client, Swoosh.ApiClient.Req\n\n  mailpit_url ->\n    config :" +
+	block := "\n" + runtimeEmailMarker + ": an API key switches the mailer to\n# that provider. Without one, dev and docker deliver to Mailpit (:mailpit_url),\n# tests keep Swoosh.Adapters.Test and prod only logs emails.\nemail = &" + camel + ".Settings.get(\"EMAIL_#{&1}\")\nmailpit_url = Application.get_env(:" + app + ", :mailpit_url)\n\ncond do\n  config_env() == :test ->\n    :ok\n\n  email.(\"API_KEY\") ->\n    config :" +
+		app + ", " + camel + ".Mailer,\n      [adapter: Module.concat(Swoosh.Adapters, Macro.camelize(email.(\"PROVIDER\") || \"postmark\"))] ++\n        for({key, name} <- [api_key: \"API_KEY\", domain: \"DOMAIN\"], value = email.(name), do: {key, value})\n\n    config :swoosh, :api_client, Swoosh.ApiClient.Req\n\n  mailpit_url ->\n    config :" +
 		app + ", " + camel + ".Mailer, adapter: Swoosh.Adapters.Mailpit, base_url: mailpit_url\n    config :swoosh, :api_client, Swoosh.ApiClient.Req\n\n  true ->\n    config :" +
 		app + ", " + camel + ".Mailer, adapter: Swoosh.Adapters.Logger\n    config :swoosh, :api_client, false\nend\n\n# enabled: whether features that need email (like email sign-in codes) are offered\nconfig :" +
-		app + ", :email,\n  enabled: config_env() != :prod or !!email.(:api_key),\n  from: {email.(:from_name) || \"" + camel + "\", email.(:from_address) || \"contact@example.com\"}\n"
-	return whole(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"), "add_auth_email", func(c string) string {
-		if strings.Contains(c, runtimeEmailMarker) {
-			return c
-		}
-		return rep(c, keysLine, "", "$1"+escapeRepl(block))
-	})
+		app + ", :email,\n  enabled: config_env() != :prod or !!email.(\"API_KEY\"),\n  from: {email.(\"FROM_NAME\") || \"" + camel + "\", email.(\"FROM_ADDRESS\") || \"contact@example.com\"}\n"
+	return injshared.InjectAfterSettings(a.AppData, injshared.Block{Marker: runtimeEmailMarker, Block: block}, "add_auth_email")
 }
 
 func envEmail(a api.ApiAppData) error {

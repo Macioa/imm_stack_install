@@ -215,8 +215,8 @@ func FormatNow(files []string) error {
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	wg.Add(2)
-	go func() { defer wg.Done(); errs[0] = formatElixir(ex) }()
-	go func() { defer wg.Done(); errs[1] = formatTS(ts) }()
+	go func() { defer wg.Done(); errs[0] = settled(func() error { return formatElixir(ex) }) }()
+	go func() { defer wg.Done(); errs[1] = settled(func() error { return formatTS(ts) }) }()
 	wg.Wait()
 	for _, e := range errs {
 		if e != nil && !strings.Contains(e.Error(), "Unknown dependency") {
@@ -224,6 +224,33 @@ func FormatNow(files []string) error {
 		}
 	}
 	return nil
+}
+
+var settle func()
+
+// WaitFor names background work that rebuilds node_modules while the command goes on (-add_auth's
+// UI install): wait blocks until it is done. The project's formatters run from node_modules, so a
+// format that fails meanwhile, or finds no oxfmt, waits for that work and runs once more. nil clears it.
+func WaitFor(wait func()) {
+	mu.Lock()
+	defer mu.Unlock()
+	settle = wait
+}
+
+func waiter() func() {
+	mu.Lock()
+	defer mu.Unlock()
+	return settle
+}
+
+func settled(format func() error) error {
+	err := format()
+	wait := waiter()
+	if err == nil || wait == nil || strings.Contains(err.Error(), "Unknown dependency") {
+		return err
+	}
+	wait()
+	return format()
 }
 
 func split(files []string) (ex, ts []string) {
@@ -258,6 +285,10 @@ func formatTS(files []string) error {
 	}
 	dir := filepath.Dir(files[0])
 	bin := localOxfmt(dir)
+	if wait := waiter(); bin == "" && wait != nil {
+		wait()
+		bin = localOxfmt(dir)
+	}
 	if bin == "" {
 		return nil
 	}

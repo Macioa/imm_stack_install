@@ -17,10 +17,12 @@ func TestToArgv(t *testing.T) {
 		in   Input
 		want []string
 	}{
-		"addDb":   {"addDb", Input{"name": "events", "time_series": true}, []string{"-add_db", "events", "-time_series"}},
-		"release": {"release", Input{"env": "prod", "platform": "android"}, []string{"-release", "prod", "", "android"}},
-		"init":    {"init", Input{"project_name": "p", "agents": []any{"claude", "cursor"}}, []string{"-init", "p", "-agents", "claude,cursor"}},
-		"addApi":  {"addApi", Input{"api_name": "pub", "port": float64(4001)}, []string{"-add_api", "pub", "4001"}},
+		"addDb":             {"addDb", Input{"name": "events", "time_series": true}, []string{"-add_db", "events", "-time_series"}},
+		"release":           {"release", Input{"env": "prod", "platform": "android"}, []string{"-release", "prod", "", "android"}},
+		"init":              {"init", Input{"project_name": "p", "agents": []any{"claude", "cursor"}}, []string{"-init", "p", "-agents", "claude,cursor"}},
+		"addGraphql":        {"addGraphql", Input{"apis": []any{"web", "partner"}, "port": float64(4005)}, []string{"-add_graphql", "web", "partner", "4005"}},
+		"addGraphqlDefault": {"addGraphql", Input{}, []string{"-add_graphql"}},
+		"addApi":            {"addApi", Input{"api_name": "pub", "port": float64(4001)}, []string{"-add_api", "pub", "4001"}},
 	}
 	for name, c := range cases {
 		if got := ToArgv(c.tool, c.in); !reflect.DeepEqual(got, c.want) {

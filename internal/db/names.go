@@ -5,10 +5,10 @@ package db
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/names"
 )
 
 // Aspects add_db accepts.
@@ -34,17 +34,11 @@ type AppData struct {
 	Names
 }
 
-var camelRe = regexp.MustCompile(`(^|_)([a-z0-9])`)
-
-func camel(snake string) string {
-	return camelRe.ReplaceAllStringFunc(snake, func(m string) string { return strings.ToUpper(strings.TrimPrefix(m, "_")) })
-}
-
 // DbNames: add_db auth -> my_app_auth_db holding MyApp.AuthRepo; add_db my_app (or main) -> my_app_db holding MyApp.Repo.
 func DbNames(a appdata.AppData, name string, aspects []string) Names {
 	n := strings.TrimSuffix(name, "_db")
 	main := n == a.AppNameSnake || n == "main"
-	otp, prefix, base, comp, repoMid := a.AppNameSnake+"_"+n+"_db", n+"_", n, n+"_db", camel(n)
+	otp, prefix, base, comp, repoMid := a.AppNameSnake+"_"+n+"_db", n+"_", n, n+"_db", names.Camelize(n)
 	if main {
 		otp, prefix, base, comp, repoMid = a.AppNameSnake+"_db", "", a.AppNameSnake, "db", ""
 	}
@@ -52,7 +46,7 @@ func DbNames(a appdata.AppData, name string, aspects []string) Names {
 		aspects = []string{}
 	}
 	return Names{
-		Name: base, Main: main, OtpApp: otp, OtpAppCamel: camel(otp), Component: comp,
+		Name: base, Main: main, OtpApp: otp, OtpAppCamel: names.Camelize(otp), Component: comp,
 		Repo: a.AppNameCamel + "." + repoMid + "Repo", RepoFile: prefix + "repo.ex",
 		EnvPrefix: strings.ToUpper(base), UrlEnv: strings.ToUpper(base) + "_DATABASE_URL",
 		DbDir: filepath.Join(a.AppDir, otp), PrivDir: "priv/" + prefix + "repo", Aspects: aspects,

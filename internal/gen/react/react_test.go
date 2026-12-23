@@ -24,16 +24,16 @@ func liveGen() genfile.Generator {
 func TestLiveReducersAddedOnce(t *testing.T) {
 	g := liveGen()
 	rs := reducers(g)
-	if len(rs) != 3 || !strings.HasPrefix(rs[0], "mountRooms(") || !strings.HasPrefix(rs[2], "removeRooms(") {
+	if len(rs) != 4 || !strings.HasPrefix(rs[0], "mountRooms(") || !strings.HasPrefix(rs[2], "removeRooms(") || !strings.HasPrefix(rs[3], "setRoomsPage(") {
 		t.Fatalf("live reducers: %q", rs)
 	}
-	if len(reducerTests(g)) != 3 {
+	if len(reducerTests(g)) != 4 {
 		t.Fatal("live reducer tests missing")
 	}
 }
 
 func TestInputForExType(t *testing.T) {
-	cases := map[string]string{"array<integer>": "number_list", "array": "list", "boolean": "boolean", "json": "json", "utc_datetime": "datetime", "string": "text"}
+	cases := map[string]string{"array<integer>": "number_list", "array": "list", "boolean": "boolean", "json": "json", "utc_datetime": "datetime", "string": "text", "embedded": "text"}
 	for ex, kind := range cases {
 		if got := inputForExType(ex).kind; got != kind {
 			t.Errorf("%s: %s, want %s", ex, got, kind)

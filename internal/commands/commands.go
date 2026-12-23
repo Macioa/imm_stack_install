@@ -12,6 +12,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/cmd/addapi"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addauth"
 	"github.com/Macioa/imm_stack_install/internal/cmd/adddb"
+	"github.com/Macioa/imm_stack_install/internal/cmd/addgraphql"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addmobile"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addpayments"
 	"github.com/Macioa/imm_stack_install/internal/cmd/addqueue"
@@ -64,6 +65,7 @@ func init() {
 	Register("-add_db", adddb.UsageLine, adddb.Run)
 	Register("-add_queue", addqueue.UsageLine, addqueue.Run)
 	Register("-add_worker", addworker.UsageLine, addworker.Run)
+	Register("-add_graphql", addgraphql.UsageLine, addgraphql.Run)
 	Register("-add_payments", "-add_payments [-quick]   Add plans and checkout (mishka_pay: Stripe, PayPal) per account; runs add_auth first if needed", addpayments.Run)
 	Register("-add_mobile", "-add_mobile [name] [-quick]   Add an Expo mobile app (<app>_<name>_mobile), released alone for android or ios", addmobile.Run)
 	Register("-release", "-release <env> [component,...] [android|ios] [-cloud gcp|aws|azure]   Write release dockerfile (+ terraform) for an env; never overwritten", release.Run)

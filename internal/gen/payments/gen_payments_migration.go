@@ -3,17 +3,15 @@ package payments
 // Ports generators/add_payments/gen_payments_migration.ts.
 
 import (
-	"github.com/Macioa/imm_stack_install/internal/fsgen"
-	"github.com/Macioa/imm_stack_install/internal/tmpl"
 	"os"
 	"strings"
-	"time"
+
+	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
+	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
 const baseName = "create_billing_tables.exs"
-
-// version: new Date().toISOString() digits to the second (UTC)
-func version() string { return time.Now().UTC().Format("20060102150405") }
 
 // A rerun keeps the migration's first version, so Ecto never sees it twice
 func migrationFilename(dir string) string {
@@ -23,7 +21,7 @@ func migrationFilename(dir string) string {
 			return e.Name()
 		}
 	}
-	return version() + "_" + baseName
+	return textutil.MigrationTimestamp() + "_" + baseName
 }
 
 func migration(d PaymentsAppData) string {

@@ -7,6 +7,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/mark"
+	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
@@ -75,10 +76,16 @@ func GenPhxContextTest(g genfile.Generator, types genfile.Types) (string, error)
 		"filterQuery":         filterQuery,
 		"filterResult":        filterResult,
 		"updateAssertions":    updateAssertions(fields, "new_"+n.SingleSnake),
+		"invalidAttrs":        invalidAttrs(fields),
 		"camelName":           camel,
 		"genLowerSnake":       n.SingleSnake,
 		"genUpperCamel":       n.SingleUpperCamel,
 		"genLowerSnakePlural": n.PluralSnake,
+	}
+	// An entity whose rows are valid without any field has no invalidAttrs, so no partial success
+	dict[`invalidAttrs ? partial_success_test(dict) : ""`] = ""
+	if dict["invalidAttrs"] != "" {
+		dict[`invalidAttrs ? partial_success_test(dict) : ""`] = render("t_create_partial", dict)
 	}
 	vars := tmpl.Merge(dict, tmpl.Vars{
 		"AppNameCamel":                             g.App.AppNameCamel,
@@ -96,7 +103,7 @@ func GenPhxContextTest(g genfile.Generator, types genfile.Types) (string, error)
 			"AppNameCamel": g.App.AppNameCamel, "schema": n.SingleUpperCamel, "one": n.SingleSnake, "many": n.PluralSnake,
 		})
 	}
-	return fsgen.Generate(filepath.Join(g.App.LibDir, "/test/"), snake(camel)+"_test.exs",
+	return fsgen.Generate(filepath.Join(g.App.LibDir, "/test/"), names.CamelToSnake(camel)+"_test.exs",
 		render("t_index_4", vars), "gen_phx_contex_test")
 }
 
@@ -153,11 +160,20 @@ func attrsMap(fields []genfile.Field, index int) string {
 	return "%{" + strings.Join(parts, ", ") + "}"
 }
 
+// invalidAttrs ports invalid_attrs: the attrs without the last field a row needs, or "" when
+// every row is valid without any field.
 func invalidAttrs(fields []genfile.Field) string {
-	if len(fields) == 0 {
-		return attrsMap(fields, 0)
+	dropped := -1
+	for i, f := range fields {
+		if invalidWhenMissing(f.Value) {
+			dropped = i
+		}
 	}
-	return attrsMap(fields[:len(fields)-1], 0)
+	if dropped < 0 {
+		return ""
+	}
+	kept := append(append([]genfile.Field{}, fields[:dropped]...), fields[dropped+1:]...)
+	return attrsMap(kept, 0)
 }
 
 // filterField: the first integer or string field, with its valid literal unquoted for strings.
@@ -186,5 +202,9 @@ func updateAssertions(fields []genfile.Field, entity string) string {
 }
 
 func moduleAttrs(fields []genfile.Field) string {
-	return "\n  @valid_attrs " + attrsMap(fields, 0) + "\n  @update_attrs " + attrsMap(fields, 1) + "\n  @invalid_attrs " + invalidAttrs(fields)
+	invalid := invalidAttrs(fields)
+	if invalid != "" {
+		invalid = "\n  @invalid_attrs " + invalid
+	}
+	return "\n  @valid_attrs " + attrsMap(fields, 0) + "\n  @update_attrs " + attrsMap(fields, 1) + invalid
 }

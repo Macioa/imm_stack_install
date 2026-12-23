@@ -21,6 +21,12 @@ ${INGRESS_VARIABLE}
 
 ${COMMON_VARIABLES}
 
+${infisicalVariables}
+
+locals {
+  db_passwords = { ${dbPasswords} }
+}
+
 provider "azurerm" {
   features {}
   subscription_id = var.subscription_id

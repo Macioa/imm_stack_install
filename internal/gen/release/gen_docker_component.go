@@ -1,6 +1,7 @@
 package release
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
@@ -11,7 +12,7 @@ import (
 const mailpitVersion = "1.34.0" // generators/add_auth/add_auth_mailpit.ts MAILPIT_VERSION
 
 func sharedVars() tmpl.Vars {
-	return tmpl.Merge(images, tmpl.Vars{"SYNTAX": Syntax, "CONTAINER_PORT": port, "MAILPIT_VERSION": mailpitVersion, "buildEnvRunCompile": BuildEnvRun("mix compile && mix phx.digest")})
+	return tmpl.Merge(images, tmpl.Vars{"SYNTAX": Syntax, "CONTAINER_PORT": port, "MAILPIT_VERSION": mailpitVersion})
 }
 
 type sharedFile struct{ file, tmpl string }
@@ -51,7 +52,7 @@ func componentVars(c Component, from string) tmpl.Vars {
 		"component.name": c.Name, "component.app": c.App, "pgStage": PgStage(c.Aspects),
 	}
 	v["header"] = render("component_header", v)
-	v["buildEnvRunRelease"] = BuildEnvRun("mix release.component " + c.Name + " /release")
+	v["expose"] = expose(c)
 	v["releaseStage"] = render("release_stage", v)
 	return v
 }
@@ -68,7 +69,7 @@ var SigningSecrets = [][2]string{
 	{"key_password", "KEY_PASSWORD"},
 }
 
-func secretFlags(c Component) string {
+func secretFlagPerLine(c Component) string {
 	parts := []string{}
 	for _, s := range SigningSecrets {
 		parts = append(parts, "--secret id="+s[0]+",env="+SigningEnv(c, s[1]))
@@ -84,6 +85,14 @@ func secretMounts() string {
 	return strings.Join(parts, " \\\n")
 }
 
+// expose: `${component.port ? `EXPOSE ${containerPort(component)}\n` : ""}`
+func expose(c Component) string {
+	if c.Port == 0 {
+		return ""
+	}
+	return "EXPOSE " + strconv.Itoa(containerPort(c)) + "\n"
+}
+
 // ComponentDockerfile ports componentDockerfile.
 func ComponentDockerfile(c Component) string {
 	switch c.Kind {
@@ -92,7 +101,7 @@ func ComponentDockerfile(c Component) string {
 	case "ui":
 		return render("ui_component", componentVars(c, "elixir_build, node_runtime"))
 	case "mobile":
-		return render("mobile_component", tmpl.Merge(componentVars(c, ""), tmpl.Vars{"secretFlags": secretFlags(c), "secretMounts": secretMounts()}))
+		return render("mobile_component", tmpl.Merge(componentVars(c, ""), tmpl.Vars{"secretFlags": secretFlagPerLine(c), "secretMounts": secretMounts()}))
 	default:
 		return render("elixir_component", componentVars(c, "elixir_build, elixir_runtime"))
 	}

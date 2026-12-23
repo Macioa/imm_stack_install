@@ -210,11 +210,15 @@ func SeedPnpmLock(appsDir string) []string {
 	return added
 }
 
+// SkipStoreRecheck ports SKIP_STORE_RECHECK (runners/install.ts): pnpm skips the recheck of its
+// stored files (mix deps.get runs pnpm install too); the project's own pnpm settings keep it on.
+const SkipStoreRecheck = "pnpm_config_verify_store_integrity=false"
+
 // MixDepsGet ports runners/install.ts mix_deps_get: seed the locks, then mix deps.get in the
 // umbrella. skipUI sets SKIP_UI_INSTALL=1 and leaves pnpm-lock.yaml alone.
 func MixDepsGet(umbrella, caller string, skipUI bool) error {
 	SeedMixLock(umbrella)
-	env := []string{}
+	env := []string{SkipStoreRecheck}
 	if skipUI {
 		env = append(env, "SKIP_UI_INSTALL=1")
 	} else {
@@ -227,6 +231,7 @@ func MixDepsGet(umbrella, caller string, skipUI bool) error {
 // PnpmInstall ports runners/install.ts pnpm_install: seed pnpm-lock.yaml, then run the given install.
 func PnpmInstall(appsDir, command string, o run.Opts) error {
 	SeedPnpmLock(appsDir)
+	o.Env = append(append([]string{}, o.Env...), SkipStoreRecheck)
 	_, err := run.Shell(appsDir, command, o)
 	return err
 }

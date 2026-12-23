@@ -72,6 +72,30 @@
       }
     },
     {
+      "name": "addGraphql",
+      "description": "Add a GraphQL server <app>_graphql over the schemas existing APIs use, or add APIs to the one there is. After running, update the whitelist and blacklist in apps/<app>_graphql/lib/<app>_graphql/graphql.ex: both start blank, which exposes every schema the APIs use. Ask the user which to expose, then check GraphqlWeb.GraphQL.list().",
+      "template": "Add a GraphQL server for the {{apis}} APIs, then set its whitelist and blacklist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": {
+            "type": "string"
+          },
+          "apis": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Existing APIs, e.g. [\"web\", \"partner\"]. Default: web"
+          },
+          "port": {
+            "type": "integer"
+          }
+        },
+        "required": ["cwd"]
+      }
+    },
+    {
       "name": "addUi",
       "description": "Add a React UI app <app>_<ui_name>_ui.",
       "template": "Add a UI called {{ui_name}} (default admin) and add auth only to it.",

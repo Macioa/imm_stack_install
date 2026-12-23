@@ -1,0 +1,7 @@
+defmodule ${repo}.Migrations.SetupEmbedded do
+  use Ecto.Migration
+  import ImmEmbed.Migration
+
+  def up, do: setup()
+  def down, do: teardown()
+end

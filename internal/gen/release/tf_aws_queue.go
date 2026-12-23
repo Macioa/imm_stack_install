@@ -2,6 +2,7 @@ package release
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
@@ -52,11 +53,11 @@ func lambdaDbHost(db Component) string {
 const functionPoolSize = 2
 
 func lambdaEnv(a appdata.AppData, r Release, worker Component) []pair {
-	out := releaseEnv(a, r.Components, worker, lambdaDbHost)
+	extra := []pair{}
 	for _, db := range Databases(r.Components) {
-		out = append(out, pair{DbEnvPrefix(a, db) + "_DATABASE_POOL_SIZE", `"` + strconv.Itoa(functionPoolSize) + `"`})
+		extra = append(extra, pair{DbEnvPrefix(a, db) + "_DATABASE_POOL_SIZE", `"` + strconv.Itoa(functionPoolSize) + `"`})
 	}
-	return out
+	return releaseEnv(a, r, worker, lambdaDbHost, extra)
 }
 
 func lambdaVpcAccess(worker Component, withDb bool) (string, string) {
@@ -76,6 +77,7 @@ func lambdaWorker(a appdata.AppData, r Release, queues []ReleaseQueue, worker Co
 		"vpc.config":  config,
 		"env":         attributes(lambdaEnv(a, r, worker), 6),
 		"queueRef":    queueRef(queueOfWorker(queues, worker)),
+		"dependsOn":   strings.Join(append([]string{"aws_cloudwatch_log_group." + worker.Name, "aws_iam_role_policy_attachment." + worker.Name + "_sqs"}, dbSecretsFirst(r)...), ", "),
 	})
 }
 

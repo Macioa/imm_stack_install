@@ -1,0 +1,12 @@
+${app}_nginx:
+  image: ${IMAGES.nginx}
+  restart: unless-stopped
+  volumes:
+    - ./nginx/${NGINX_CONF}:/etc/nginx/conf.d/default.conf:ro
+  ports:
+${ports}
+  depends_on:
+${nodes}
+  networks:
+    default:
+      ipv4_address: ${NGINX_IP}

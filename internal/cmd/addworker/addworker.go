@@ -87,8 +87,8 @@ func moveWorker(a appdata.AppData, name, q string, f flags.Flags) error {
 	return nil
 }
 
-// queueArg: -queue <name>, the existing queue to work, or "".
-func queueArg(args []string) string {
+// existingQueueName: -queue <name>, the existing queue to work, or "".
+func existingQueueName(args []string) string {
 	for i, a := range args {
 		if a == "-queue" {
 			if i+1 < len(args) {
@@ -126,7 +126,7 @@ func ExitIfWorkerTaken(a appdata.AppData, name, q string) error {
 }
 
 func Run(args []string) error {
-	name, q, f := nameArg(args), queueArg(args), flags.Parse(args)
+	name, q, f := nameArg(args), existingQueueName(args), flags.Parse(args)
 	if name == "" {
 		return components.Usage(usage)
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
@@ -68,35 +69,69 @@ func liveReducers(v tmpl.Vars) []headed {
 	}
 }
 
-// withUnlistedLiveReducers ports with_unlisted_live_reducers: with liveRequests, the live reducers
-// the genfile does not list are added after its own.
-func withUnlistedLiveReducers(g genfile.Generator) []string {
-	listed := []string{}
-	if g.Generate.StateSlice != nil {
-		listed = append(listed, g.Generate.StateSlice.Reducers...)
-	}
-	if g.Generate.LiveRequests == nil {
-		return listed
-	}
+// pageReducers ports PAGE_REDUCERS: the reducer that keeps the list's page details.
+func pageReducers(v tmpl.Vars) []headed {
+	return []headed{{render("red_page_h", v), render("red_page", v)}}
+}
+
+// pageSelectors ports PAGE_SELECTORS.
+func pageSelectors(v tmpl.Vars) []headed {
+	return []headed{{render("sel_page_h", v), render("sel_page", v)}}
+}
+
+// samplePage ports SAMPLE_PAGE (state/unlisted.ts): the page details the state tests use.
+const samplePage = "{ page_number: 2, page_size: 100, total_entries: 250, total_pages: 3 }"
+
+// pages ports pages (state/unlisted.ts): an entity with requests keeps its list's page details.
+func pages(g genfile.Generator) bool { return g.Generate.Requests != nil }
+
+// withUnlisted ports with_unlisted (state/unlisted.ts): the listed headers, then the needed
+// generated headers the genfile did not list.
+func withUnlisted(listed []string, needed []headed) []string {
 	out := append([]string{}, listed...)
-	for _, r := range liveReducers(nameVars(g)) {
-		found := false
-		for _, l := range listed {
-			found = found || l == r.header
-		}
-		if !found {
-			out = append(out, r.header)
+	for _, n := range needed {
+		if !slices.Contains(listed, n.header) {
+			out = append(out, n.header)
 		}
 	}
 	return out
 }
 
+// withUnlistedReducers ports with_unlisted_reducers: the live reducers liveRequests needs and the
+// page reducer requests need.
+func withUnlistedReducers(g genfile.Generator) []string {
+	v := nameVars(g)
+	listed, needed := []string{}, []headed{}
+	if g.Generate.StateSlice != nil {
+		listed = g.Generate.StateSlice.Reducers
+	}
+	if g.Generate.LiveRequests != nil {
+		needed = append(needed, liveReducers(v)...)
+	}
+	if pages(g) {
+		needed = append(needed, pageReducers(v)...)
+	}
+	return withUnlisted(listed, needed)
+}
+
+// withUnlistedSelectors ports with_unlisted_selectors.
+func withUnlistedSelectors(g genfile.Generator) []string {
+	listed, needed := []string{}, []headed{}
+	if g.Generate.StateSlice != nil {
+		listed = g.Generate.StateSlice.Selectors
+	}
+	if pages(g) {
+		needed = pageSelectors(nameVars(g))
+	}
+	return withUnlisted(listed, needed)
+}
+
 func reducers(g genfile.Generator) []string {
 	v := nameVars(g)
-	return pick(withUnlistedLiveReducers(g), append([]headed{
+	return pick(withUnlistedReducers(g), append(append([]headed{
 		{render("red_0", v), render("red_1", v)},
 		{render("red_2", v), render("red_3", v)},
-	}, liveReducers(v)...), customReducer)
+	}, liveReducers(v)...), pageReducers(v)...), customReducer)
 }
 
 // reducerTests ports get_reducer_tests: each generated test is keyed by its reducer's header.
@@ -104,12 +139,13 @@ func reducerTests(g genfile.Generator) []string {
 	v := nameVars(g)
 	one, many := render("red_0", v), render("red_2", v)
 	live := liveReducers(v)
-	return pick(withUnlistedLiveReducers(g), []headed{
+	return pick(withUnlistedReducers(g), []headed{
 		{one, render("red_6", tmpl.Merge(v, tmpl.Vars{"header": one}))},
 		{many, render("red_8", tmpl.Merge(v, tmpl.Vars{"header": many}))},
 		{live[0].header, render("red_mount_test", v)},
 		{live[1].header, render("red_insert_test", v)},
 		{live[2].header, render("red_remove_test", v)},
+		{pageReducers(v)[0].header, render("red_page_test", tmpl.Merge(v, tmpl.Vars{"SAMPLE_PAGE": samplePage}))},
 	}, func(h string) string { return render("red_9", tmpl.Vars{"header": h}) })
 }
 
@@ -117,18 +153,19 @@ func selectors(g genfile.Generator) []string {
 	v := nameVars(g)
 	n := g.Name
 	one := "const select" + n.SingleUpperCamel + " = (state: GenericAppState) => state." + n.SingleUpperCamel + "Store." + n.SingleLowerCamel + ";"
-	return pick(g.Generate.StateSlice.Selectors, []headed{
+	return pick(withUnlistedSelectors(g), append([]headed{
 		{render("sel_0", v), one},
 		{render("sel_2", v), render("sel_3", v)},
-	}, func(h string) string { return render("sel_4", tmpl.Vars{"header": h}) })
+	}, pageSelectors(v)...), func(h string) string { return render("sel_4", tmpl.Vars{"header": h}) })
 }
 
 func selectorTests(g genfile.Generator) []string {
 	v := nameVars(g)
 	one, many := render("sel_5", v), render("sel_7", v)
-	return pick(g.Generate.StateSlice.Selectors, []headed{
+	return pick(withUnlistedSelectors(g), []headed{
 		{one, render("sel_6", tmpl.Merge(v, tmpl.Vars{"header": one}))},
 		{many, render("sel_8", tmpl.Merge(v, tmpl.Vars{"header": many}))},
+		{render("sel_page_h", v), render("sel_page_test", tmpl.Merge(v, tmpl.Vars{"SAMPLE_PAGE": samplePage}))},
 	}, func(h string) string { return render("sel_9", tmpl.Vars{"header": h}) })
 }
 
@@ -197,12 +234,16 @@ func typeTS(types genfile.Types, keys ...string) []genfile.Field {
 	return nil
 }
 
-func joinFields(fs []genfile.Field, sep string, value func(string) string) string {
+func fieldList(fs []genfile.Field, value func(string) string) []string {
 	parts := []string{}
 	for _, f := range fs {
 		parts = append(parts, f.Key+": "+value(f.Value))
 	}
-	return strings.Join(parts, sep)
+	return parts
+}
+
+func joinFields(fs []genfile.Field, sep string, value func(string) string) string {
+	return strings.Join(fieldList(fs, value), sep)
 }
 
 func same(s string) string { return s }
@@ -222,12 +263,19 @@ func GenEntityStore(g genfile.Generator, types genfile.Types) error {
 	ss := selectors(g)
 	rx, sx := reducerExports(rs), selectorExports(ss)
 
+	// An entity with requests also keeps its list's page details
+	pageState, pageInitial, pageImport := []string{}, []string{}, ""
+	if pages(g) {
+		pageState = []string{n.PluralLowerCamel + "Page: PageMeta | null"}
+		pageInitial = []string{n.PluralLowerCamel + "Page: null"}
+		pageImport = `import type { PageMeta } from "../requests";`
+	}
 	typeDef := mark.Mark("type "+gen.TsType+" = {id: number;\n"+joinFields(typeSrc, ";\n", same)+"}", sc, "TYPEDEF", "TS")
-	state := mark.Mark("interface "+gen.AppState+" {"+joinFields(stateSrc, ";\n", same)+"}", sc, "APPSTATE", "TS")
+	state := mark.Mark("interface "+gen.AppState+" {"+strings.Join(append(fieldList(stateSrc, same), pageState...), ";\n")+"}", sc, "APPSTATE", "TS")
 	v := tmpl.Merge(nameVars(g), tmpl.Vars{
 		"tstype":           gen.TsType,
 		"factoryFunKeys":   joinFields(typeSrc, ",\n", lorem),
-		"initialStateKeys": joinFields(initialSrc, ",\n", same),
+		"initialStateKeys": strings.Join(append(fieldList(initialSrc, same), pageInitial...), ",\n"),
 	})
 	factoryFun := mark.Mark(render("factory", v), sc, "FACTORY", "TS")
 	initialState := mark.Mark(render("initial_state", v), sc, "INITIAL_APPSTATE", "TS")
@@ -257,6 +305,7 @@ func GenEntityStore(g genfile.Generator, types genfile.Types) error {
 	generic := mark.Mark(render("generic_app_state", v), sc, "GENERIC_APPSTATE", "TS")
 
 	content := render("store_doc", v) + "import { createSlice } from \"@reduxjs/toolkit\";\nimport type { PayloadAction } from \"@reduxjs/toolkit\";\n" +
+		pageImport + "\n" +
 		when(gen.Factory, `import Lorem from "../utils/lorem";`) + "\n" +
 		when(gen.LiveRequests != nil, `import { reconcile, upsertAllAt, withoutIds } from "../utils/list";`) + "\n" +
 		when(gen.TsType != "", `import type { EntityReadProps, EntityWriteProps } from "../utils/props";`) + "\n\n" +
@@ -339,7 +388,7 @@ func GenEntityRequests(g genfile.Generator) (string, error) {
 	if g.Generate.Requests == nil {
 		return "", nil
 	}
-	imports, constants, base := apiRequestBase(g.Target.Api, "./index", []string{"dispatchSingle"})
+	imports, constants, base := apiRequestBase(g.Target.Api, "./index", []string{"dispatchSingle", "pageOf"})
 	v := tmpl.Merge(nameVars(g), tmpl.Vars{"requestImports": imports, "constants": constants, "base": base})
 	sc := g.Name.SingleUpperCamel
 	apis := []string{}

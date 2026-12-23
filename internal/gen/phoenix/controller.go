@@ -8,8 +8,10 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
+	"github.com/Macioa/imm_stack_install/internal/injshared"
 	"github.com/Macioa/imm_stack_install/internal/mark"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
@@ -23,19 +25,76 @@ var routeData = []string{
 	"r_delete_route_0", "r_delete_route_1",
 }
 
-func genRoutes(requested []string, dict tmpl.Vars) string {
+// authDeclaration ports auth_declaration, the @auth every action declares: :public without an
+// auth app, :user when signed in is enough, access: the genfile's auth_tags, owner: the selected
+// account for a tenant entity.
+func authDeclaration(hasAuth bool, tags []string, tenant bool) string {
+	requirement := []string{}
+	if len(tags) > 0 {
+		atoms := make([]string, len(tags))
+		for i, t := range tags {
+			atoms[i] = accessAtom(t)
+		}
+		requirement = append(requirement, "access: ["+strings.Join(atoms, ", ")+"]")
+	}
+	if tenant {
+		requirement = append(requirement, "owner: [account: :current]")
+	}
+	switch {
+	case !hasAuth:
+		return ":public"
+	case len(requirement) == 0:
+		return ":user"
+	}
+	return strings.Join(requirement, ", ")
+}
+
+// actionName ports action_name, a route header's action: "create(conn, post_list) when ..." -> "create".
+func actionName(header string) string {
+	return strings.TrimSpace(strings.Split(header, "(")[0])
+}
+
+// actionDeclaration ports action_declaration: the @spec and @auth an action declares once, above
+// its first clause.
+func actionDeclaration(action, auth string) string {
+	return "@spec " + action + "(Plug.Conn.t(), map() | list()) :: action_result()\n@auth " + auth + "\n"
+}
+
+// declares ports declares: only an action's first clause declares it; routed_index is private, so
+// it declares nothing.
+func declares(headers []string, index int) bool {
+	action := actionName(headers[index])
+	if action == "routed_index" {
+		return false
+	}
+	for i, h := range headers {
+		if actionName(h) == action {
+			return i == index
+		}
+	}
+	return false
+}
+
+// leadingBlank is route.replace(/^\s*\n/, ""): the leading whitespace through its last newline.
+var leadingBlank = regexp.MustCompile(`^\s*\n`)
+
+func genRoutes(requested []string, dict tmpl.Vars, auth string) string {
 	computed := map[string]string{}
 	for _, r := range routeData {
 		def := render(r, dict)
 		computed[mark.Header(def)] = def
 	}
 	out := []string{}
-	for _, h := range requested {
+	for i, h := range requested {
 		route, ok := computed[h]
 		if !ok {
 			route = render("r_custom_0", tmpl.Vars{"header": h})
 		}
-		out = append(out, mark.Mark(route, dict["genName"], "CONTROLLER", "EX"))
+		declaration := ""
+		if declares(requested, i) {
+			declaration = actionDeclaration(actionName(h), auth)
+		}
+		out = append(out, mark.Mark(declaration+leadingBlank.ReplaceAllString(route, ""), dict["genName"], "CONTROLLER", "EX"))
 	}
 	return strings.Join(out, "\n\n")
 }
@@ -59,12 +118,14 @@ func GenPhxController(g genfile.Generator) (string, error) {
 		"WebModule":       t.WebModule,
 		"camelUpperName":  n.SingleUpperCamel,
 	}
+	auth := authDeclaration(appdata.HasAuthApp(a), c.AuthTags, g.Tenant)
 	vars := tmpl.Merge(dict, tmpl.Vars{
 		"pluralSnake":                          n.PluralSnake,
 		"authPlug":                             authPlug(c.AuthTags),
 		"name":                                 c.Name,
 		"contextName":                          g.Generate.Context.Name,
-		"gen_routes(routes, route_data, dict)": genRoutes(c.Routes, dict),
+		`action_declaration("index", auth)`:    actionDeclaration("index", auth),
+		"gen_routes(routes, route_data, dict)": genRoutes(c.Routes, dict, auth),
 	})
 	return fsgen.Generate(filepath.Join(t.WebDir, "/lib/"+t.WebLib+"/controllers/"), underscore(c.Name)+".ex",
 		render("controller", vars), "gen_phx_controller")
@@ -80,14 +141,26 @@ func GenJsonHandler(g genfile.Generator, types genfile.Types) (string, error) {
 	if t := firstType(types, "ImmutableGlobal", "Schema"); t != nil {
 		src = t.EX
 	}
-	keys := []string{}
+	idType := "id"
+	if t.SchemaOptions.BinaryId {
+		idType = "binary_id"
+	}
+	keys, payload := []string{}, []string{"id: " + specType(idType) + " | nil"}
 	for _, f := range src {
 		keys = append(keys, f.Key+": Map.get("+n.SingleSnake+", :"+f.Key+")")
+		payload = append(payload, f.Key+": "+specType(f.Value)+" | nil")
+	}
+	schemaAlias, entityType := "", "map()"
+	if schema := g.Generate.Schema; schema != "" {
+		schemaAlias, entityType = "\n\n  alias "+g.App.AppNameCamel+"."+schema, schema+".t() | map()"
 	}
 	content := render("json_handler", tmpl.Merge(tmpl.FromNames(n), tmpl.Vars{
 		"WebModule":    t.WebModule,
 		"AppNameCamel": g.App.AppNameCamel,
+		"payloadTypes": strings.Join(payload, ",\n          "),
 		"renderKeys":   strings.Join(keys, ",\n      "),
+		"schemaAlias":  schemaAlias,
+		"entityType":   entityType,
 	}))
 	return fsgen.Generate(filepath.Join(t.WebDir, "lib/"+t.WebLib+"/controllers"), n.SingleSnake+"_json.ex",
 		mark.Mark(content, n.SingleSnake, "JSON_HANDLER", "EX"), "gen_json_handler")
@@ -107,8 +180,7 @@ func InjectRouter(g genfile.Generator) (string, error) {
 	resource := g.Name.SingleSnake
 	controller := g.Generate.HttpController.Name
 	file := filepath.Join(g.Target.WebDir, "lib/"+g.Target.WebLib+"/router.ex")
-	// The code's /api scope, not the moduledoc example
-	apiPipe := fsgen.MustRe(`^  scope "\/api", [\w.]+ do\n\s*pipe_through[\s(]{1,3}:api\)?(?=\s*\n)`, "m")
+	apiPipe := fsgen.MustRe(injshared.ApiScope, injshared.ApiScopeFlags)
 	routed := fsgen.MustRe(`resources[\s(]+"/`+regexp.QuoteMeta(resource)+`",\s*`+regexp.QuoteMeta(controller)+`\b`, "")
 	routes := "\nresources \"/" + resource + "\", " + controller + ", except: [:new, :edit]" +
 		"\nput \"/" + resource + "\", " + controller + ", :update" +

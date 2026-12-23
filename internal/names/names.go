@@ -63,7 +63,16 @@ func ToLowerCamel(upper string) string {
 
 var upperRe = regexp.MustCompile(`([A-Z])`)
 
-// CamelToSnake mirrors getNames: "MyApp" -> "my_app".
+var camelizeRe = regexp.MustCompile(`(^|_)([a-z0-9])`)
+
+// Camelize ports camelize: as Elixir's Macro.camelize, order_items -> OrderItems.
+func Camelize(snake string) string {
+	return camelizeRe.ReplaceAllStringFunc(snake, func(m string) string {
+		return strings.ToUpper(strings.TrimPrefix(m, "_"))
+	})
+}
+
+// CamelToSnake ports camelToSnake (and getNames): a module's file name, "OrderItems" -> "order_items".
 func CamelToSnake(camel string) string {
 	s := strings.ToLower(upperRe.ReplaceAllString(camel, "_$1"))
 	return strings.TrimPrefix(s, "_")

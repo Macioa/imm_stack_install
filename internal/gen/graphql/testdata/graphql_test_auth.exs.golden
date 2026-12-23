@@ -1,0 +1,18 @@
+defmodule GraphqlWeb.GraphQLTest do
+  use GraphqlWeb.ConnCase, async: true, db: false
+
+  test "a request without a sign-in is refused", %{conn: conn} do
+    conn = query(conn)
+    assert %{"error" => _} = json_response(conn, 401)
+  end
+
+  test "the whitelist and blacklist name schemas the APIs use" do
+    assert is_list(GraphqlWeb.GraphQL.list())
+  end
+
+  defp query(conn) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post("/graphql", Jason.encode!(%{query: "{ __typename }"}))
+  end
+end

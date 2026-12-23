@@ -24,7 +24,7 @@ ${env}
   }
   ingress {
     external_enabled = true
-    target_port      = ${CONTAINER_PORT}
+    target_port      = ${containerPort}
     dynamic "ip_security_restriction" {
       for_each = var.ingress_cidrs
       content {

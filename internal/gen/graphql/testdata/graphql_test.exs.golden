@@ -1,0 +1,19 @@
+defmodule GraphqlWeb.GraphQLTest do
+  use GraphqlWeb.ConnCase, async: true, db: false
+
+  test "POST /graphql answers, with an error until the APIs use a schema", %{conn: conn} do
+    conn = query(conn)
+    assert conn.status in [200, 400]
+    assert %{} = json_response(conn, conn.status)
+  end
+
+  test "the whitelist and blacklist name schemas the APIs use" do
+    assert is_list(GraphqlWeb.GraphQL.list())
+  end
+
+  defp query(conn) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post("/graphql", Jason.encode!(%{query: "{ __typename }"}))
+  end
+end

@@ -1,0 +1,63 @@
+config :my_app, CORSPlug,
+  origin: for(host <- ["localhost", "127.0.0.1"], port <- [4000, 4100, 4200, 4300 | Enum.to_list(5173..5183)], do: "http://#{host}:#{port}"),
+  credentials: true
+=====
+config :my_app, CORSPlug,
+  origin: for(host <- ["localhost", "127.0.0.1"], port <- [4000, 4100, 4200, 4300, 8081 | Enum.to_list(5173..5183)], do: "http://#{host}:#{port}"),
+  credentials: true
+=====
+# Credentialed requests (the refresh cookie) need exact origins, never "*". A prod build allows only
+# CORS_ORIGINS (comma-separated); others add them, and the web port, to config/<env>/config.exs's
+cors_origins = "CORS_ORIGINS" |> MyApp.Settings.get("") |> MyApp.Utils.Env.list()
+web_port = MyApp.Settings.get("PORT", "4000")
+
+config :my_app, CORSPlug,
+  credentials: true,
+  origin:
+    if(config_env() == :prod,
+      do: if(cors_origins == [], do: ["https://app.example.com"], else: cors_origins),
+      else:
+        Enum.uniq(
+          List.wrap(Application.get_env(:my_app, CORSPlug)[:origin]) ++
+            ["http://localhost:#{web_port}", "http://127.0.0.1:#{web_port}"] ++ cors_origins
+        )
+    )
+
+=====
+# Security headers on every response of every endpoint (Plugs.SecurityHeaders): strict
+# here, for test and prod. Each env's config overrides single entries, and nil drops one.
+# connect-src also gets the origin of every *_URL in config :my_app, :ui, and CSP_CONNECT_SRC
+# (config/runtime.exs) adds more. 'wasm-unsafe-eval' lets the UI run its WebAssembly (Rive), and
+# 'unsafe-inline' styles let its CSS-in-JS inject <style> tags (scripts stay strict).
+config :my_app, :security_headers,
+  headers: [
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "x-permitted-cross-domain-policies": "none"
+  ],
+  csp: [
+    default_src: "'self'",
+    script_src: "'self' 'wasm-unsafe-eval'",
+    style_src: "'self' 'unsafe-inline'",
+    img_src: "'self' data: blob:",
+    font_src: "'self' data:",
+    connect_src: "'self'",
+    frame_ancestors: "'none'",
+    base_uri: "'self'",
+    form_action: "'self'"
+  ]
+
+=====
+# LiveDashboard and Swagger UI run inline scripts and styles, and Swagger UI loads from cdnjs
+config :my_app, :security_headers,
+  csp: [
+    script_src: "'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com",
+    style_src: "'self' 'unsafe-inline' https://cdnjs.cloudflare.com"
+  ]
+=====
+# More connect-src origins for the security headers' CSP, comma-separated: the API and socket
+# origins the UI calls in prod (other envs take them from config :my_app, :ui)
+config :my_app, :security_headers,
+  extra_connect_src: "CSP_CONNECT_SRC" |> MyApp.Settings.get() |> MyApp.Utils.Env.list()

@@ -3,6 +3,7 @@ package release
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
@@ -35,8 +36,8 @@ func TerraformDir(a appdata.AppData, r Release, cloud string) string {
 	return filepath.Join(ReleaseDir(a, r), TerraformName(r, cloud))
 }
 
-// readOr: the project's own copy when there is one, so changes made to it are released
-func readOr(file string, fallback func() string) string {
+// projectCopyOr: the project's own copy when there is one, so changes made to it are released
+func projectCopyOr(file string, fallback func() string) string {
 	if raw, err := os.ReadFile(file); err == nil {
 		return string(raw)
 	}
@@ -47,8 +48,8 @@ func withoutSyntax(dockerfile string) string {
 	return strings.TrimSpace(strings.Replace(dockerfile, Syntax+"\n", "", 1))
 }
 
-// sharedFiles: shared files whose stages these components build FROM (Mailpit is dev only)
-func sharedFiles(cs []Component) []sharedFile {
+// sharedFilesBuiltFrom: shared files whose stages these components build FROM (Mailpit is dev only)
+func sharedFilesBuiltFrom(cs []Component) []sharedFile {
 	stages := []string{}
 	for _, c := range cs {
 		stages = append(stages, BaseStages(c)...)
@@ -76,23 +77,44 @@ func sharedFiles(cs []Component) []sharedFile {
 	return out
 }
 
-func releaseDockerfile(a appdata.AppData, r Release) string {
+var runtimeStage = regexp.MustCompile(`(?m)^FROM elixir_runtime AS \w+$`)
+
+// withAppEnv: each image is built for one env, so a container of it starts under that env's rules
+func withAppEnv(env, dockerfile string) string {
+	m := runtimeStage.FindStringIndex(dockerfile)
+	if m == nil {
+		return dockerfile
+	}
+	return dockerfile[:m[1]] + "\nENV APP_ENV=" + env + dockerfile[m[1]:]
+}
+
+func runtimeSettings(env string) string {
+	if env == "prod" {
+		return "run them with INFISICAL_PROJECT_ID, INFISICAL_ENV,\n# INFISICAL_CLIENT_ID and INFISICAL_CLIENT_SECRET, and every setting is read from Infisical as they start."
+	}
+	return "settings come from Infisical (INFISICAL_* env vars) and env\n# vars as they start, env vars winning."
+}
+
+// selfContainedDockerfile: the shared stages once, taken from the project's own copy when there is
+// one, then a target per component
+func selfContainedDockerfile(a appdata.AppData, r Release) string {
 	parts, targets := []string{}, []string{}
-	for _, f := range sharedFiles(r.Components) {
-		parts = append(parts, withoutSyntax(readOr(filepath.Join(a.SharedDir, f.file), func() string { return sharedContent(f) })))
+	add := func(dockerfile string) { parts = append(parts, withAppEnv(r.Env, withoutSyntax(dockerfile))) }
+	for _, f := range sharedFilesBuiltFrom(r.Components) {
+		add(projectCopyOr(filepath.Join(a.SharedDir, f.file), func() string { return sharedContent(f) }))
 	}
 	for _, c := range r.Components {
-		parts = append(parts, withoutSyntax(readOr(filepath.Join(a.ComponentsDir, ComponentFile(c)), func() string { return ComponentDockerfile(c) })))
+		add(projectCopyOr(filepath.Join(a.ComponentsDir, ComponentFile(c)), func() string { return ComponentDockerfile(c) }))
 		targets = append(targets, c.Name)
 	}
 	return render("release_dockerfile", tmpl.Vars{
 		"SYNTAX": Syntax, "releaseName": ReleaseName(r), "release.env": r.Env,
-		"targets": strings.Join(targets, ", "), "resources": strings.Join(parts, "\n\n"),
+		"targets": strings.Join(targets, ", "), "runtimeSettings": runtimeSettings(r.Env), "resources": strings.Join(parts, "\n\n"),
 	})
 }
 
 func GenReleaseDockerfile(a appdata.AppData, r Release) ([]string, error) {
-	return generateOnce(ReleaseDir(a, r), ReleaseName(r)+".dockerfile", releaseDockerfile(a, r), "gen_release_dockerfile")
+	return generateOnce(ReleaseDir(a, r), ReleaseName(r)+".dockerfile", selfContainedDockerfile(a, r), "gen_release_dockerfile")
 }
 
 var providers = map[string]func(appdata.AppData, Release, string) string{"gcp": tfGcp, "aws": tfAws, "azure": tfAzure}
@@ -116,16 +138,17 @@ func terraformFiles(a appdata.AppData, r Release, cloud string) ([]string, error
 
 var Platforms = []string{"android", "ios"}
 
-// pick: the named components, in declaration order; with none named every component but the mobile apps
-func pick(cs []Component, names []string) []Component {
+// namedOrAllButMobile: the named components, in declaration order; with none named every component
+// but the mobile apps
+func namedOrAllButMobile(cs []Component, names []string) []Component {
 	if len(names) > 0 {
 		return filter(cs, func(c Component) bool { return has(names, c.Name) })
 	}
 	return filter(cs, func(c Component) bool { return c.Kind != "mobile" })
 }
 
-// mobileError: a mobile app is compiled alone, for one platform, and is never deployed to a cloud
-func mobileError(cs []Component, cloud string) string {
+// mobileReleaseError: a mobile app is compiled alone, for one platform, and is never deployed to a cloud
+func mobileReleaseError(cs []Component, cloud string) string {
 	mobile := Mobiles(cs)
 	if len(mobile) == 0 {
 		return ""
@@ -143,8 +166,8 @@ func mobileError(cs []Component, cloud string) string {
 	return ""
 }
 
-// iosSteps: iOS needs macOS and Xcode, so no dockerfile: the steps to run on a Mac
-func iosSteps(c Component) []string {
+// iosStepsOnMac: iOS needs macOS and Xcode, so no dockerfile: the steps to run on a Mac
+func iosStepsOnMac(c Component) []string {
 	return []string{
 		"iOS builds need macOS and Xcode; there is no dockerfile for them. On a Mac:",
 		"  cd apps/" + c.App,
@@ -166,15 +189,15 @@ type Result struct {
 // <env>__<components>__<cloud>/main.tf with its .auto.tfvars. Each is written only when new.
 // When no component matches, nothing is written.
 func Run(a appdata.AppData, env string, names []string, cloud, platform string) (Result, error) {
-	r := Release{env, pick(GetComponents(a), names)}
-	if e := mobileError(r.Components, cloud); e != "" {
+	r := Release{env, namedOrAllButMobile(GetComponents(a), names)}
+	if e := mobileReleaseError(r.Components, cloud); e != "" {
 		return Result{Release: r, Files: []string{}, Error: e, Notes: []string{}}, nil
 	}
 	if len(r.Components) == 0 {
 		return Result{Release: r, Files: []string{}, Notes: []string{}}, nil
 	}
 	if r.Components[0].Kind == "mobile" && platform == "ios" {
-		return Result{Release: r, Files: []string{}, Notes: iosSteps(r.Components[0])}, nil
+		return Result{Release: r, Files: []string{}, Notes: iosStepsOnMac(r.Components[0])}, nil
 	}
 	files, err := GenReleaseDockerfile(a, r)
 	if err != nil {

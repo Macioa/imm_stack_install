@@ -10,6 +10,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/mark"
+	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
@@ -42,11 +43,12 @@ var contextGroups = []group{
 	{"update_0", []api{{"update_many", "update_3", "update_1"}, {"update_single", "update_4", "update_2"}}},
 }
 
-// genGroup ports gen_<x>_apis: requested defs in group order, then what is left.
-func genGroup(g group, requested []string, dict tmpl.Vars) (string, []string) {
+// requestedApis ports requested_apis (gen_phx_context/requested_apis.ts): the APIs a genfile asks
+// for, in group order, and the headers asked for that none of them has.
+func requestedApis(available []api, requested []string, dict tmpl.Vars) ([]api, []string) {
 	matched := []api{}
 	headers := []string{}
-	for _, a := range g.apis {
+	for _, a := range available {
 		h := mark.Header(render(a.def, dict))
 		if contains(requested, h) {
 			matched = append(matched, a)
@@ -59,6 +61,12 @@ func genGroup(g group, requested []string, dict tmpl.Vars) (string, []string) {
 			remaining = append(remaining, r)
 		}
 	}
+	return matched, remaining
+}
+
+// genGroup ports gen_<x>_apis: requested defs in group order, then what is left.
+func genGroup(g group, requested []string, dict tmpl.Vars) (string, []string) {
+	matched, remaining := requestedApis(g.apis, requested, dict)
 	if g.main == "" {
 		parts := []string{}
 		for _, a := range matched {
@@ -91,13 +99,6 @@ func genApis(requested []string, dict tmpl.Vars) string {
 	return computed + "\n" + strings.Join(custom, "\n")
 }
 
-// snake ports camelName.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, "$1_$2").replace(/^_/, "").toLowerCase()
-func snake(camel string) string {
-	re := fsgen.MustRe(`([a-z0-9]|(?=[A-Z]))([A-Z])`, "g")
-	s := fsgen.JSReplace(re, "g", camel, "$1_$2")
-	return strings.ToLower(strings.TrimPrefix(s, "_"))
-}
-
 func contextDict(g genfile.Generator) tmpl.Vars {
 	n := g.Name
 	camel := g.Generate.Context.Name
@@ -127,7 +128,7 @@ func GenPhxContext(g genfile.Generator) (string, error) {
 		"repoAlias":                    repoAlias(g.Target.Db),
 		"gen_apis(apiFunctions, dict)": genApis(g.Generate.Context.ApiFunctions, dict),
 	})
-	return fsgen.Generate(filepath.Join(g.App.LibDir, "/lib/"), snake(g.Generate.Context.Name)+".ex",
+	return fsgen.Generate(filepath.Join(g.App.LibDir, "/lib/"), names.CamelToSnake(g.Generate.Context.Name)+".ex",
 		render("context", vars), "gen_phx_context")
 }
 

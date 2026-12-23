@@ -8,16 +8,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
 func schemaModule(g Generator) string { return g.App.AppNameCamel + ".Vault." + g.Generate.Schema }
-
-// timestamp is new Date().toISOString() as YYYYMMDDHHMMSS (UTC).
-func timestamp() string { return time.Now().UTC().Format("20060102150405") }
 
 // exString quotes a value as an Elixir string literal, so genfile rule values never break out.
 func exString(v any) string { return strings.ReplaceAll(jsString(v), "#{", `\#{`) }
@@ -170,7 +167,7 @@ func GenVaultEntity(g Generator) error {
 			if migrationExists(g.Target.MigrationDir, g.Generate.DatabaseTable) {
 				return nil
 			}
-			_, err := fsgen.Generate(g.Target.MigrationDir, timestamp()+"_create_"+g.Generate.DatabaseTable+".exs", migration(g), caller)
+			_, err := fsgen.Generate(g.Target.MigrationDir, textutil.MigrationTimestamp()+"_create_"+g.Generate.DatabaseTable+".exs", migration(g), caller)
 			return err
 		},
 		func() error {

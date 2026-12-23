@@ -10,14 +10,14 @@ import (
 // Ports generators/add_db/adapters.ts: the time-series and vector facades, in the core app once
 // per project.
 
-func facade(app, camelName, module, doc, callbacks, calls string) string {
-	return render("facade", tmpl.Vars{"app": app, "camel": camelName, "module": module, "doc": doc, "callbacks": callbacks, "calls": calls})
+func facade(app, camelName, module, doc, examples, callbacks, calls string) string {
+	return render("facade", tmpl.Vars{"app": app, "camel": camelName, "module": module, "doc": doc, "examples": examples, "callbacks": callbacks, "calls": calls})
 }
 
 func adapter(d DbAppData, module, file, kind string) error {
 	dir := filepath.Join(d.LibDir, "lib", d.AppNameSnake)
-	api := facade(d.AppNameSnake, d.AppNameCamel, module, render(kind+"_doc", nil), render(kind+"_callbacks", nil), render(kind+"_calls", nil))
-	postgres := render(kind+"_postgres", tmpl.Vars{"AppNameCamel": d.AppNameCamel, "IDENT": render("ident", nil)})
+	api := facade(d.AppNameSnake, d.AppNameCamel, module, render(kind+"_doc", nil), render(kind+"_examples", tmpl.Vars{"AppNameCamel": d.AppNameCamel}), render(kind+"_callbacks", nil), render(kind+"_calls", nil))
+	postgres := render(kind+"_postgres", tmpl.Vars{"AppNameCamel": d.AppNameCamel, "AppNameSnake": d.AppNameSnake, "IDENT": render("ident", nil)})
 	caller := "add_db_" + kind + "_adapter"
 	return cmdutil.Parallel(
 		func() (string, error) { return generateOnce(dir, file+".ex", api, caller) },
