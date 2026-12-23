@@ -1,0 +1,4 @@
+      alias ${AppNameCamel}.Vector
+      Vector.upsert("notes", "n1", [0.1, 0.2, 0.3], %{"tenant" => "a"})
+      Vector.search("notes", [0.1, 0.2, 0.3], 5, %{"tenant" => "a"})
+      # => [%{id: "n1", distance: 0.0, metadata: %{"tenant" => "a"}}]

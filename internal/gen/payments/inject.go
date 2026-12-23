@@ -1,6 +1,8 @@
 package payments
 
-// Ports injectors/add_payments/index.ts, with utils/edit_once.ts, utils/config_paths.ts and the
+// Ports injectors/add_payments/index.ts. Webhooks arrive at /pay/webhooks/<provider>/<master
+// account id>, signed by the provider. They need the raw body, so their plug goes before
+// Plug.Parsers. The other routes are signed in with an auth token. With utils/edit_once.ts, utils/config_paths.ts and the
 // keysFile part of generators/init_configs/gen_keys.ts it uses.
 
 import (
@@ -13,6 +15,7 @@ import (
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/injshared"
 	"github.com/Macioa/imm_stack_install/internal/names"
 )
 
@@ -128,11 +131,10 @@ func AddPaymentsApplication(d PaymentsAppData) ([]string, error) {
 	return formatted(editOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "application.ex"), "MishkaPay.Registry",
 		`(\n\s*)(`+w+`\.Endpoint\n)`,
 		func(m string) string {
-			return strings.Replace(m, w+".Endpoint", "# Payments (immutable -add_payments)\n        MishkaPay.Registry,\n        "+w+".Payments.Keys,\n        "+w+".Payments.WebhookListener,\n        "+w+".Endpoint", 1)
+			return strings.Replace(m, w+".Endpoint", "MishkaPay.Registry,\n        "+w+".Payments.Keys,\n        "+w+".Payments.WebhookListener,\n        "+w+".Endpoint", 1)
 		}, "add_payments_application"))
 }
 
-// Webhooks need the raw body, so the plug goes before Plug.Parsers
 func AddPaymentsEndpoint(d PaymentsAppData) ([]string, error) {
 	return formatted(editOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "endpoint.ex"), "MishkaPay.Webhook",
 		`(\n\s*)(plug\(?Plug\.Parsers)`,
@@ -140,13 +142,12 @@ func AddPaymentsEndpoint(d PaymentsAppData) ([]string, error) {
 			p := fsgen.MustRe(`plug\(?Plug\.Parsers`, "")
 			hit, _ := p.FindStringMatch(m)
 			s := hit.String()
-			return strings.Replace(m, s, "# Payment providers' signed webhooks: /pay/webhooks/<provider>/<master account id>\n  plug(MishkaPay.Webhook, at: \"/pay/webhooks\")\n\n  "+s, 1)
+			return strings.Replace(m, s, "plug(MishkaPay.Webhook, at: \"/pay/webhooks\")\n\n  "+s, 1)
 		}, "add_payments_endpoint"))
 }
 
-func routes(web string) string {
+func signedInPaymentRoutes(web string) string {
 	return `
-  # Plans, checkout, payments and entitlements (immutable -add_payments): signed in with an auth token
   pipeline :payments_api do
     plug(:accepts, ["json"])
     plug(` + AuthAPI.ApiNameCamel + `.Plugs.ApiAuth)
@@ -169,7 +170,7 @@ func routes(web string) string {
 func AddPaymentsRouter(d PaymentsAppData) ([]string, error) {
 	return formatted(editOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "router.ex"), "PaymentsJSONController",
 		`(\n\s*if Application\.compile_env\(:\w+, :dev_routes\) do)`,
-		func(m string) string { return routes(d.Web) + m }, "add_payments_router"))
+		func(m string) string { return signedInPaymentRoutes(d.Web) + m }, "add_payments_router"))
 }
 
 const rootConfig = `
@@ -287,11 +288,30 @@ func addPaymentsEnvKeys(d PaymentsAppData, env string) ([]string, error) {
 
 const runtimeMarker = "# Payments (external_service_keys/payments.exs)"
 
+// paymentGroupsList: Elixir's [stripe: [:secret_key, ...], ...], the settings the gateway reads.
+func paymentGroupsList() string {
+	groups := []string{}
+	for _, g := range paymentGroups {
+		keys := []string{}
+		for _, k := range g.keys {
+			keys = append(keys, ":"+k[0])
+		}
+		groups = append(groups, g.group+": ["+strings.Join(keys, ", ")+"]")
+	}
+	return strings.Join(groups, ", ")
+}
+
+func runtimePayments(d PaymentsAppData) string {
+	return "\n" + runtimeMarker + ": a provider takes payments once its secret resolves\nconfig :" + d.BillingApp + ", payments: " +
+		d.AppNameCamel + ".Settings.groups(" + paymentGroupsList() + ")\n"
+}
+
 func addPaymentsRuntimeKeys(d PaymentsAppData) ([]string, error) {
-	return formatted(editOnce(filepath.Join(d.UmbrellaDir, "config", "runtime.exs"), runtimeMarker, `(_ = \{key, keys[^}]*\}\n)`,
-		func(m string) string {
-			return m + "\n" + runtimeMarker + ": a provider takes payments once its secret resolves\nconfig :" + d.BillingApp + ", payments: keys.(:payments)\n"
-		}, "add_payments_runtime_keys"))
+	files, err := injshared.InjectAfterSettings(d.AppData, injshared.Block{Marker: runtimeMarker, Block: runtimePayments(d)}, "add_payments_runtime_keys")
+	for _, f := range files {
+		fsgen.Track(f, "add_payments_runtime_keys")
+	}
+	return formatted(files, err)
 }
 
 func AddPaymentsKeys(d PaymentsAppData) ([]string, error) {
@@ -313,7 +333,7 @@ func AddPaymentsSeeds(d PaymentsAppData) ([]string, error) {
 		return nil, nil
 	}
 	return editOnce(d.SeedsFile, "Payments.Seeds", `\s*$`, func(string) string {
-		return "\n\n# Example billing at $0.01: plans, a demo account tree, subscriptions, purchases and payments (immutable -add_payments)\nif Code.ensure_loaded?(" +
+		return "\n\n# Example billing at $0.50: plans, a demo account tree, subscriptions, purchases and payments (immutable -add_payments)\nif Code.ensure_loaded?(" +
 			d.Web + ".Payments.Seeds), do: " + d.Web + ".Payments.Seeds.run()\n"
 	}, "add_payments_seeds")
 }

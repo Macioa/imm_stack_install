@@ -24,8 +24,8 @@ var usage = []string{
 
 var types = map[string]queue.Type{"-queue": "queue", "-pubsub": "pub_sub", "-logstream": "logstream"}
 
-// typeArg: the queue type flag given, -queue by default.
-func typeArg(args []string) queue.Type {
+// queueTypeOrDefault: the queue type flag given, -queue by default.
+func queueTypeOrDefault(args []string) queue.Type {
 	for _, a := range args {
 		if t, ok := types[a]; ok {
 			return t
@@ -58,7 +58,7 @@ func DepsGet(a appdata.AppData, caller string) error {
 }
 
 func Run(args []string) error {
-	name, typ := nameArg(args), typeArg(args)
+	name, typ := nameArg(args), queueTypeOrDefault(args)
 	if name == "" {
 		return components.Usage(usage)
 	}

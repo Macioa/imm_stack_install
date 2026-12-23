@@ -54,7 +54,9 @@ func AddDbProjectFiles(d DbAppData) error {
 		func() (string, error) {
 			return generateOnce(filepath.Join(priv, "migrations"), ".formatter.exs", render("migrations_formatter", nil), "add_db_migrations_formatter")
 		},
-		func() (string, error) { return generateOnce(priv, "seeds.exs", render("seeds", nil), "add_db_seeds") },
+		func() (string, error) {
+			return generateOnce(priv, "seeds.exs", render("seeds", tmpl.Vars{"PrivDir": d.PrivDir}), "add_db_seeds")
+		},
 	)
 }
 

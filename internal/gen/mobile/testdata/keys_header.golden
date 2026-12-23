@@ -1,0 +1,9 @@
+import Config
+
+# my_app_mobile signing keys for the prod environment.
+#
+# Read by MyApp.Settings when the app starts, and named <GROUP>_<KEY> (email: [api_key: ""] is
+# EMAIL_API_KEY). A value here wins over the env var of that name, which wins over Infisical; a blank
+# one leaves it to them. With APP_ENV=prod this file is ignored: set the value in Infisical, or push
+# it there with MIX_ENV=prod mix infisical.add_local_keys. Never commit real secrets.
+# A feature whose keys are missing everywhere is switched off.

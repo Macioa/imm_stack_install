@@ -2,7 +2,12 @@ defmodule ${AppNameCamel}.TimeSeries.Postgres do
   @moduledoc """
   TimeSeries on Postgres: a TimescaleDB hypertable when the extension is installed,
   a plain indexed table otherwise. Buckets use date_bin (Postgres 14+), so the same
-  queries run with or without TimescaleDB.
+  queries run with or without TimescaleDB. Table names go into the SQL as text, so only
+  plain identifiers are accepted.
+
+  ## Examples
+
+      config :${AppNameSnake}, ${AppNameCamel}.TimeSeries, adapter: ${AppNameCamel}.TimeSeries.Postgres, repo: ${AppNameCamel}.MetricsRepo
   """
   @behaviour ${AppNameCamel}.TimeSeries
   alias Ecto.Adapters.SQL

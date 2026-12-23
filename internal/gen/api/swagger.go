@@ -23,12 +23,11 @@ func ApiSwagger(a ApiAppData) SwaggerApp {
 // GenApiSpec: an app's ApiSpec, next to its router.
 func GenApiSpec(a ApiAppData, s SwaggerApp) (string, error) {
 	return fsgen.Generate(s.LibDir, "api_spec.ex",
-		render("api_spec", tmpl.Vars{"AppNameCamel": a.AppNameCamel, "spec": s.Spec}), "gen_api_spec")
+		render("api_spec", tmpl.Vars{"spec": s.Spec}), "gen_api_spec")
 }
 
-func swaggerRoutes(a ApiAppData, s SwaggerApp) string {
-	return "  # Swagger UI for this app's /api: the spec its release wrote, with runtime URLs merged in\n  if Application.compile_env(:" + a.AppNameSnake +
-		", [:swagger, :serve_swagger], true) do\n    scope \"/\" do\n      get(\"/openapi.json\", " + a.AppNameCamel + ".Swagger.Spec, app: :" + s.App + ", spec: " + s.Spec +
+func swaggerRoutes(_ ApiAppData, s SwaggerApp) string {
+	return "  if Application.compile_env(:imm_spec_n_swag, :serve_swagger, true) do\n    scope \"/\" do\n      get(\"/openapi.json\", ImmSpecNSwag.Spec, app: :" + s.App + ", spec: " + s.Spec +
 		")\n\n      get(\"/swaggerui\", OpenApiSpex.Plug.SwaggerUI,\n        path: \"/openapi.json\",\n        persist_authorization: true,\n        oauth: [client_id: \"swagger\", use_pkce_with_authorization_code_grant: true]\n      )\n\n      get(\"/oauth2-redirect.html\", OpenApiSpex.Plug.SwaggerUIOAuth2Redirect, [])\n    end\n  end\n\n"
 }
 

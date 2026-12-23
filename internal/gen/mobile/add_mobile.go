@@ -22,7 +22,7 @@ const (
 )
 
 // Files the template brings that the project keeps elsewhere.
-var templateExtras = []string{".claude", "AGENTS.md", "CLAUDE.md", "LICENSE", "App.tsx"}
+var templateFilesKeptElsewhere = []string{".claude", "AGENTS.md", "CLAUDE.md", "LICENSE", "App.tsx"}
 
 // timed mirrors utils/profile.ts's [time] lines.
 func timed(label string, fn func() error) error {
@@ -48,14 +48,14 @@ func installStep(label, dir, command string) error {
 	})
 }
 
-// scaffold: create-expo-app writes the assets and the SDK's package versions.
-func scaffold(a appdata.AppData, n MobileNames) (Deps, error) {
+// scaffoldAssetsAndVersions: create-expo-app writes the assets and the SDK's package versions.
+func scaffoldAssetsAndVersions(a appdata.AppData, n MobileNames) (Deps, error) {
 	cmd := "npx --yes " + CreateExpoApp + " " + n.App + " --template " + ExpoTemplate + " --no-install"
 	if err := installStep("create-expo-app", a.AppDir, cmd); err != nil {
 		return nil, err
 	}
 	deps := readDeps(filepath.Join(n.Dir, "package.json"), "dependencies")
-	for _, f := range templateExtras {
+	for _, f := range templateFilesKeptElsewhere {
 		_ = os.RemoveAll(filepath.Join(n.Dir, f))
 	}
 	return deps, nil
@@ -66,7 +66,7 @@ func scaffold(a appdata.AppData, n MobileNames) (Deps, error) {
 func AddMobile(a appdata.AppData, raw string) error {
 	n := Names(a, raw)
 	logx.Log(1, "BLUE", "\nAdding mobile app "+n.App+" (Expo)...")
-	deps, err := scaffold(a, n)
+	deps, err := scaffoldAssetsAndVersions(a, n)
 	if err != nil {
 		return err
 	}

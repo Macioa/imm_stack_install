@@ -2,6 +2,11 @@ defmodule ${AppNameCamel}.Vector.Postgres do
   @moduledoc """
   Vector on Postgres with pgvector: an HNSW index on cosine distance. Vectors travel
   as text ('[1,2,3]') and are cast in SQL, so the repo needs no extra Postgrex types.
+  Table names go into the SQL as text too, so only plain identifiers are accepted.
+
+  ## Examples
+
+      config :${AppNameSnake}, ${AppNameCamel}.Vector, adapter: ${AppNameCamel}.Vector.Postgres, repo: ${AppNameCamel}.SearchRepo
   """
   @behaviour ${AppNameCamel}.Vector
   alias Ecto.Adapters.SQL
