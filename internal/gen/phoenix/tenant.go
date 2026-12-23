@@ -99,6 +99,20 @@ var (
 	tenantRouterUse = fsgen.MustRe(`^  use [\w.]+, :router\n`, "m")
 )
 
+// InjectAccountPlug ports inject_account_plug: the router's api pipeline reads the current account.
+func InjectAccountPlug(router string, a appdata.AppData) ([]string, error) {
+	return editOnce(router, authWeb+".Plugs.CurrentAccount", tenantApiAuth, func(auth string) string {
+		return auth + "    plug(" + authWeb + ".Plugs.CurrentAccount, repo: " + a.AppNameCamel + ".Repo)\n"
+	})
+}
+
+// InjectTenantError ports inject_tenant_error: the router answers a request with no account as 400 JSON.
+func InjectTenantError(router string, a appdata.AppData) ([]string, error) {
+	return editOnce(router, "TenantRequiredError", tenantRouterUse, func(use string) string {
+		return use + render("tenant_error_handler", appVars(a))
+	})
+}
+
 // InjectTenant ports inject_tenant: the repo limits tenant queries to the current account, the
 // API pipeline reads it from the request, the routers answer a request with no account as 400
 // JSON, and the main router gets the purge route (whichever API serves the entity).
@@ -108,18 +122,10 @@ func InjectTenant(g genfile.Generator) error {
 	apiRouter := filepath.Join(t.WebDir, "lib/"+t.WebLib+"/router.ex")
 	v := appVars(a)
 	accountPlug := func(router string) func() ([]string, error) {
-		return func() ([]string, error) {
-			return editOnce(router, authWeb+".Plugs.CurrentAccount", tenantApiAuth, func(auth string) string {
-				return auth + "    plug(" + authWeb + ".Plugs.CurrentAccount, repo: " + a.AppNameCamel + ".Repo)\n"
-			})
-		}
+		return func() ([]string, error) { return InjectAccountPlug(router, a) }
 	}
 	tenantError := func(router string) func() ([]string, error) {
-		return func() ([]string, error) {
-			return editOnce(router, "TenantRequiredError", tenantRouterUse, func(use string) string {
-				return use + render("tenant_error_handler", v)
-			})
-		}
+		return func() ([]string, error) { return InjectTenantError(router, a) }
 	}
 	steps := []func() ([]string, error){
 		func() ([]string, error) {

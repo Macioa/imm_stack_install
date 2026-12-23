@@ -90,6 +90,7 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-add_db` | `internal/cmd/adddb` | ported to a4a7c71 incl. `sync_docker` (files match TS, README and docker files included) |
 | `-add_queue` | `internal/cmd/addqueue` | ported to a4a7c71 incl. `sync_docker` (files match TS, README and docker files included) |
 | `-add_worker` | `internal/cmd/addworker` | ported to a4a7c71 incl. `-process_on`/`-env` and `sync_docker` (files match TS, README and docker files included) |
+| `-add_graphql` | `internal/cmd/addgraphql`, `internal/gen/graphql` | ported to 73df58e (templates match the TS literals byte for byte; reader and injectors unit-tested on fixtures; not run end to end against a TS project) |
 | `-add_payments` | `internal/cmd/addpayments` | ported to a4a7c71 (files match TS after a TS `-add_auth`, README and docker files included; migration timestamp and offline Hex resolution in `mix.lock` aside) |
 | `-release` | `internal/cmd/release` | ported to a4a7c71 incl. process_on queues, per-cloud `main.tf` and `.auto.tfvars` (dockerfile, `main.tf` and tfvars match TS for all components, gcp, aws, azure and single components; `.immutable_history_*.json` nests its folder keys) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported to a4a7c71 (all add_mobile files match TS on a Postgres project; README app row and compose files come from `initdocker.SyncDocker`, the one `sync_docker` port; not rerun end to end since) |

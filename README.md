@@ -95,6 +95,7 @@ Run `imm_stack_install` with no arguments to list them.
 | `-add_db <name> [-time_series] [-vector]` | Add a database |
 | `-add_queue <name> [-queue \| -pubsub \| -logstream]` | Add a queue, pub/sub topic or log stream |
 | `-add_worker <name> [-queue <queue>] [-process_on lambda\|cloud_run -env <env>]` | Add a worker app |
+| `-add_graphql [apis] [port]` | Add a GraphQL server (imm_ql) over the schemas the APIs use (default: web) |
 | `-add_payments` | Add plans and checkout (Stripe, PayPal) |
 | `-add_mobile [name]` | Add an Expo mobile app |
 | `-release <env> [components] [android\|ios] [-cloud gcp\|aws\|azure]` | Write release dockerfiles (and terraform) |

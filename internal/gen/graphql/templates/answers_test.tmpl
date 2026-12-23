@@ -1,0 +1,6 @@
+
+  test "POST /graphql answers, with an error until the APIs use a schema", %{conn: conn} do
+    conn = query(conn)
+    assert conn.status in [200, 400]
+    assert %{} = json_response(conn, conn.status)
+  end
