@@ -462,11 +462,6 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 			name, cmd  string
 			overwrites []string
 		}{"add_db", "node \"" + build + "/add_db.js\" zqxaspects -time_series -vector", nil})
-		// An entity with an embedded field, for imm_embed and its Hex packages (Postgres only)
-		steps = append(steps, struct {
-			name, cmd  string
-			overwrites []string
-		}{"gen_embedded", "printf '\\n' | node \"" + build + "/genfile.js\" zqxembed && perl -pi -e 's/example3: float;/example3: embedded;/' .genfile_zqxembed.ts && grep -q 'example3: embedded;' .genfile_zqxembed.ts && printf '\\n' | node \"" + build + "/gen.js\" .genfile_zqxembed.ts", nil})
 	}
 	defer func() {
 		// A locked install skips registry metadata, and pnpm also reuses node_modules/.pnpm/lock.yaml.
