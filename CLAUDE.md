@@ -133,9 +133,8 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 
 ## Status
 
-- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-09). Bundles still need a rebuild for that commit (init and cached add_ui/add_auth output changed). Check with step 1 of UPDATING.md
+- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-22, ImmutableStack 1.0.1-beta-alpha.2), with `-add_graphql`. Check with step 1 of UPDATING.md
   before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
-- `v0.1.0` is the latest tool release. Commits after it (default bundle URL) are untagged; the user
-  said not yet to `v0.1.1`. Don't tag without asking.
-- `windows_amd64` and `linux_amd64` bundles are published (2026-12-06). Don't trigger bundle builds without asking.
-- All CI workflows run manually only; none has run since the bundle was published.
+- Tool releases carry the ImmutableStack version they port (`v1.0.1-beta-alpha.2`); installer-only fixes add a digit (`v1.0.1-beta-alpha.1.2`). Don't tag without asking.
+- `windows_amd64` and `linux_amd64` bundles are rebuilt for that commit (2026-12-22). Other platforms' bundles are stale until rebuilt (`versions/bundle_main.json`). Don't trigger bundle builds without asking.
+- All CI workflows run manually only.
