@@ -60,35 +60,37 @@ func InjectFormatter(a appdata.AppData, ui string) (string, error) {
 }
 
 // serveUiMarker, uiAction and serveUi port gen_page_handler's helpers.
-const serveUiMarker = "  # The UI's build in priv/static"
+const serveUiMarker = "  defp serve_ui(conn, ui) do"
 
 func uiAction(action, ui string) string {
 	return "  @doc \"Serves the " + ui + " UI: its built index.html, a redirect to its own server, or 404.\"\n  def " + action + "(conn, _params), do: serve_ui(conn, \"" + ui + "\")\n"
 }
 
-func serveUi(appSnake string) string {
-	return serveUiMarker + ` when this release holds it. A web release without UIs (each
-  # UI its own server) redirects to the UI's server when <UI>_URL is set, or answers 404.
-  defp serve_ui(conn, ui) do
-    path = Path.join([:code.priv_dir(:` + appSnake + `_web), "static", ui, "index.html"])
+func serveUi(a appdata.AppData) string {
+	return serveUiMarker + `
+    path = Path.join([:code.priv_dir(:` + a.AppNameSnake + `_web), "static", ui, "index.html"])
 
     cond do
       File.regular?(path) -> conn |> put_resp_content_type("text/html") |> send_file(200, path)
-      url = System.get_env("#{String.upcase(ui)}_URL") -> redirect(conn, external: url)
+      url = ` + a.AppNameCamel + `.Settings.get("#{String.upcase(ui)}_URL") -> redirect(conn, external: url)
       true -> send_resp(conn, 404, "#{ui} is not served by this release")
     end
   end
 `
 }
 
-// pageControllerInjection: next to index when the controller has serve_ui; an older controller
-// gets the action and serve_ui before its last end.
+// serveUiWithOlderComment ports SERVE_UI_WITH_OLDER_COMMENT: older controllers have a comment above
+// serve_ui, so it is found with or without one.
+const serveUiWithOlderComment = `\n(?:  # The UI's build in priv\/static[^\n]*\n(?:  #[^\n]*\n)*)?  defp serve_ui\(conn, ui\) do`
+
+// pageControllerInjection: next to index when the controller has serve_ui; a controller generated
+// before serve_ui gets the action and serve_ui before its last end.
 func pageControllerInjection(file string, a appdata.AppData, ui string) fsgen.Injection {
 	raw, _ := os.ReadFile(file)
 	if strings.Contains(string(raw), serveUiMarker) {
-		return fsgen.Injection{Kind: fsgen.Before, Pattern: `\n  # The UI's build in priv\/static`, Content: uiAction(ui, ui)}
+		return fsgen.Injection{Kind: fsgen.Before, Pattern: serveUiWithOlderComment, Content: uiAction(ui, ui)}
 	}
-	return fsgen.Injection{Kind: fsgen.Before, Pattern: `^end\s*$(?![\s\S]*^end\s*$)`, Flags: "m", Content: uiAction(ui, ui) + "\n" + serveUi(a.AppNameSnake)}
+	return fsgen.Injection{Kind: fsgen.Before, Pattern: `^end\s*$(?![\s\S]*^end\s*$)`, Flags: "m", Content: uiAction(ui, ui) + "\n" + serveUi(a)}
 }
 
 // InjectPageController ports inject_ui_to_page_controller_add_ui.

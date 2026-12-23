@@ -13,6 +13,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/api"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/injshared"
 )
 
 // authApi is add_payments' AUTH_API: the auth app's name and module prefix.
@@ -165,19 +166,12 @@ func accountsConfig(a appdata.AppData) error {
 	return nil
 }
 
-const securityProd = "if config_env() == :prod do\n"
-
 // securityRuntime ports add_auth_security_runtime: SecurityEnv applied in runtime.exs, before phx.new's prod block.
 func securityRuntime(a appdata.AppData) error {
 	c := a.AppNameCamel
-	config := "System.get_env()\n|> Map.put(\n  \"OAUTH_TOKEN_KEY\",\n  " + c + ".Secrets.env(\"OAUTH_TOKEN_KEY\") || System.get_env(\"OAUTH_TOKEN_KEY\")\n)\n|> " + c +
+	config := c + ".Settings.all()\n|> " + c +
 		".SecurityEnv.config(\n  key_required: config_env() == :prod and Code.ensure_loaded?(" + c + ".AuthRepo)\n)\n|> Enum.each(fn {app, settings} -> config(app, settings) end)\n"
-	_, err := whole(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"), "add_auth_security_runtime", func(x string) string {
-		if strings.Contains(x, c+".SecurityEnv.config(") || !strings.Contains(x, securityProd) {
-			return x
-		}
-		return strings.Replace(x, securityProd, config+"\n"+securityProd, 1)
-	})
+	_, err := injshared.InjectBeforeProd(a, injshared.Block{Marker: c + ".SecurityEnv.config(", Block: config}, "add_auth_security_runtime")
 	return err
 }
 

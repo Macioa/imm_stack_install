@@ -143,6 +143,11 @@ var AddDb func(a api.ApiAppData, name string, usedBy []string) error
 // release package. Nil leaves the auth packages in each app's mix.exs.
 var PackagesToDepManager func(a api.ApiAppData) error
 
+// SyncGraphqlAuth is injectors/add_graphql sync_graphql_auth's port, set by the add_graphql package:
+// a project that already has a GraphQL server gets its auth wiring once the auth system exists.
+// Nil skips it.
+var SyncGraphqlAuth func(a api.ApiAppData) error
+
 // HasAuthApp: the auth app exists once add_auth has ever run.
 func HasAuthApp(a appdata.AppData) bool { return appdata.HasAuthApp(a) }
 
@@ -181,7 +186,6 @@ func addAuthConfig(a api.ApiAppData) error {
 		func() error { return configRoot(a) },
 		func() error { _, err := dockerConfig(a); return err },
 		func() error { _, err := customCompiler(a); return err },
-		func() error { _, err := runtimeKeys(a); return err },
 		func() error { _, err := runtimeApiToken(a); return err },
 		func() error { logx.Log(2, "BLUE", "\nAdding email (Swoosh, Mailpit in dev)..."); return nil },
 		func() error { _, err := runtimeEmail(a); return err },
@@ -202,6 +206,12 @@ func addAuthConfig(a api.ApiAppData) error {
 			return PackagesToDepManager(a)
 		},
 		func() error { logx.Log(2, "BLUE", "\nAdding sign in to Swagger UI..."); return swaggerAuth(a) },
+		func() error {
+			if SyncGraphqlAuth == nil {
+				return nil
+			}
+			return SyncGraphqlAuth(a)
+		},
 	}
 	for _, s := range steps {
 		if err := s(); err != nil {
