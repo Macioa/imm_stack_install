@@ -1,0 +1,21 @@
+defmodule ${AppNameCamel}.AuthRepo.Migrations.Register${singleUpperCamel}AccessTags do
+  @moduledoc """
+  Registers the access tags the ${singleSnake} genfile requires (its auth_tags), so they can be granted.
+  Rolling back keeps them: other routes may require them and users may hold them.
+  """
+  use Ecto.Migration
+
+  @tags ${JSON.stringify(tags).replace(/,/g, ", ")}
+
+  def up do
+    Enum.each(@tags, fn tag ->
+      execute("""
+      INSERT INTO access_tags (name, "desc", inserted_at, updated_at)
+      VALUES ('#{tag}', 'Required by the ${singleSnake} routes', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      ON CONFLICT (name) DO NOTHING
+      """)
+    end)
+  end
+
+  def down, do: :ok
+end

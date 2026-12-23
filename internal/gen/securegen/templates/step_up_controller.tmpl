@@ -15,8 +15,9 @@ defmodule ${webModule(generator)}.VaultStepUpController do
   """
   use ${webModule(generator)}, :controller
 
-  alias ${AppNameCamel}.Vault.{Guard, TokenStore}
   alias Ithibati.Identity.Passkeys
+
+  alias ${AppNameCamel}.Vault.{Guard, TokenStore}
 
   @challenge_seconds 120
 

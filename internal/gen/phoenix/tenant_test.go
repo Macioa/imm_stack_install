@@ -76,7 +76,7 @@ func TestAccessTestsOnlyWithAuthTags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`for path <- ["/sse/order_item", "/api/order_item"] do`, `test "/api/order_item answers 200 with the grant"`, `AuthRepo.insert!(%AccessTag{name: "orders"})`} {
+	for _, want := range []string{`for path <- ["/sse/order_item", "/api/order_item"] do`, `test "/api/order_item answers 200 with the grant"`, `AuthRepo.insert!(%AccessTag{name: "orders"}, on_conflict: :nothing)`} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("db test lacks %q", want)
 		}

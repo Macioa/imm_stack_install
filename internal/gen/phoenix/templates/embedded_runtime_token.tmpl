@@ -1,0 +1,4 @@
+
+${RUNTIME_MARKER}
+if token = ${camel}.Settings.get("HUGGINGFACE_API_KEY"),
+  do: config(:torus, Torus.Embeddings.HuggingFace, token: token)

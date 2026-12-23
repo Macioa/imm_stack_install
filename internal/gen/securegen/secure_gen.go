@@ -4,17 +4,13 @@ package securegen
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 )
 
-// hasAuthApp ports has_auth_app (composite/add_auth).
-func hasAuthApp(a appdata.AppData) bool { _, err := os.Stat(a.AuthAppDir); return err == nil }
-
 // RequireAuthApp ports require_auth_app: auth_tags need the auth app.
 func RequireAuthApp(g Generator) error {
-	if hasAuthApp(g.App) {
+	if appdata.HasAuthApp(g.App) {
 		return nil
 	}
 	return fmt.Errorf("auth_tags %s need the auth app: run immutable -add_auth first", jsArray(g.AuthTags))

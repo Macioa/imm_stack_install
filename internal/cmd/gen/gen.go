@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/cmdutil"
 	"github.com/Macioa/imm_stack_install/internal/flags"
 	"github.com/Macioa/imm_stack_install/internal/gen/phoenix"
@@ -95,6 +96,14 @@ func genPhx(g genfile.Generator, types genfile.Types) error {
 			return err
 		}
 	}
+	if gen.Schema != "" && phoenix.HasEmbedded(types) {
+		if _, err := phoenix.GenEmbeddedSetup(g); err != nil {
+			return err
+		}
+		if err := phoenix.InjectEmbedded(g); err != nil {
+			return err
+		}
+	}
 	if gen.Schema != "" {
 		existed := phoenix.SchemaExists(g)
 		if _, err := phoenix.GenSchema(g, types); err != nil {
@@ -126,23 +135,49 @@ func genPhx(g genfile.Generator, types genfile.Types) error {
 			return err
 		}
 	}
-	if gen.Live == nil {
-		return nil
+	if gen.HttpController != nil || gen.Live != nil {
+		if _, err := phoenix.GenAccessTagsMigration(g); err != nil {
+			return err
+		}
 	}
-	// After InjectRouter: both edit the router. The stream sends the API's JSON, so live writes it too.
+	if gen.Live != nil {
+		if err := genLiveAfterRouter(g, types); err != nil {
+			return err
+		}
+	}
+	if gen.HttpController != nil {
+		return syncGraphql(g)
+	}
+	return nil
+}
+
+// genLiveAfterRouter ports gen_live_after_router: the LiveView stream, run after InjectRouter
+// since both edit the router. The stream sends the API's JSON, so it writes the JSON handler when
+// no controller did.
+func genLiveAfterRouter(g genfile.Generator, types genfile.Types) error {
 	steps := []cmdutil.Step{
 		func() (string, error) { return phoenix.GenPhxLive(g) },
 		func() (string, error) { return phoenix.GenPhxLiveAccessTests(g) },
 		func() (string, error) { return phoenix.InjectLiveRouter(g) },
 	}
-	if gen.HttpController == nil {
+	if g.Generate.HttpController == nil {
 		steps = append(steps, func() (string, error) { return phoenix.GenJsonHandler(g, types) })
 	}
 	return cmdutil.Parallel(steps...)
 }
 
-// requireAuthForTags: tags are not checked against the database (they may be added later), only
-// that the auth app exists.
+// SyncGraphqlEntity is sync_graphql_entity (injectors/add_graphql): ImmQL finds a new entity of a
+// covered API by itself, and this gives it its repo and rule. The add_graphql port sets it; until
+// then gen leaves the GraphQL server as it is.
+var SyncGraphqlEntity = func(a appdata.AppData, api, schema string) error { return nil }
+
+// syncGraphql ports sync_graphql. Run last: it reads the rule in the controller and the repo in
+// the context.
+func syncGraphql(g genfile.Generator) error {
+	return SyncGraphqlEntity(g.App, g.Target.Api, g.App.AppNameCamel+"."+g.Name.SingleUpperCamel)
+}
+
+// requireAuthForTags: tags need the auth app; gen registers them there (GenAccessTagsMigration).
 func requireAuthForTags(g genfile.Generator) error {
 	tags := []string{}
 	if g.Generate.HttpController != nil {
@@ -154,7 +189,7 @@ func requireAuthForTags(g genfile.Generator) error {
 	if len(tags) == 0 {
 		return nil
 	}
-	if _, err := os.Stat(g.App.AuthAppDir); err == nil {
+	if appdata.HasAuthApp(g.App) {
 		return nil
 	}
 	raw, _ := json.Marshal(tags)
@@ -163,7 +198,7 @@ func requireAuthForTags(g genfile.Generator) error {
 
 // tenantProblem: why the genfile cannot have tenant: true, if it cannot.
 func tenantProblem(g genfile.Generator) string {
-	if _, err := os.Stat(g.App.AuthAppDir); err != nil {
+	if !appdata.HasAuthApp(g.App) {
 		return "needs the auth app: run immutable -add_auth first"
 	}
 	if g.Generate.Live != nil || g.Generate.LiveRequests != nil {

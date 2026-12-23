@@ -4,15 +4,14 @@ package phoenix
 // create-table migration directly, mirroring Phoenix's phx.gen.schema templates.
 
 import (
-	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/logx"
+	"github.com/Macioa/imm_stack_install/internal/names"
+	"github.com/Macioa/imm_stack_install/internal/textutil"
 )
 
 type schemaField struct{ name, typ string }
@@ -33,15 +32,6 @@ func tenantSchema(singular string, o schemaOptions) (string, string, string) {
 		"\n    |> put_change(:account_id, " + singular + ".account_id || " + o.tenantRepo + ".get_account_id())" +
 			"\n    |> validate_required([:account_id], message: \"is required; sign in to an account (account_id in the access token)\")",
 		"\n  @doc false\n  def __tenant__, do: true\n"
-}
-
-var camelizeRe = regexp.MustCompile(`(^|_)([a-z0-9])`)
-
-// camelize is Macro.camelize: order_items -> OrderItems.
-func camelize(snake string) string {
-	return camelizeRe.ReplaceAllStringFunc(snake, func(m string) string {
-		return strings.ToUpper(strings.TrimPrefix(m, "_"))
-	})
 }
 
 // ectoType: json is not an Ecto type, map is; an array names its inner type.
@@ -77,26 +67,6 @@ func migrationType(t string) string {
 	return ":" + t
 }
 
-var (
-	timestampTypeRe = regexp.MustCompile(`timestamp_type:\s*:(\w+)`)
-	binaryIdRe      = regexp.MustCompile(`binary_id:\s*true`)
-)
-
-// readSchemaOptions reads the web app's `config :<web>, generators: [...]`.
-func readSchemaOptions(umbrellaDir, webLib string) schemaOptions {
-	raw, _ := os.ReadFile(filepath.Join(umbrellaDir, "config/config.exs"))
-	gens := ""
-	re := regexp.MustCompile(`config :` + regexp.QuoteMeta(webLib) + `,\s*generators: \[([^\]]*)\]`)
-	if m := re.FindStringSubmatch(string(raw)); m != nil {
-		gens = m[1]
-	}
-	o := schemaOptions{binaryId: binaryIdRe.MatchString(gens), timestampType: "naive_datetime"}
-	if m := timestampTypeRe.FindStringSubmatch(gens); m != nil {
-		o.timestampType = m[1]
-	}
-	return o
-}
-
 func fieldDefault(t string, migration bool) string {
 	switch {
 	case t != "boolean":
@@ -107,6 +77,13 @@ func fieldDefault(t string, migration bool) string {
 	return ", default: false"
 }
 
+// isRequired ports is_required (Schema.required_fields): map fields are optional.
+func isRequired(t string) bool { return ectoType(t) != "map" }
+
+// invalidWhenMissing ports invalid_when_missing: whether a row without this field is invalid. A
+// required field with a default is never missing.
+func invalidWhenMissing(t string) bool { return isRequired(t) && fieldDefault(t, false) == "" }
+
 func timestamps(o schemaOptions) string {
 	if o.timestampType == "naive_datetime" {
 		return "timestamps()"
@@ -114,15 +91,86 @@ func timestamps(o schemaOptions) string {
 	return "timestamps(type: :" + o.timestampType + ")"
 }
 
-// atoms lists field names; required drops map fields (Schema.required_fields).
+func embeddedFields(fields []schemaField) []schemaField {
+	out := []schemaField{}
+	for _, f := range fields {
+		if f.typ == "embedded" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func schemaUse(fields []schemaField) string {
+	if len(embeddedFields(fields)) > 0 {
+		return "ImmEmbed.Schema"
+	}
+	return "Ecto.Schema"
+}
+
+// atoms lists field names; required keeps only the required ones (Schema.required_fields).
 func atoms(fields []schemaField, required bool) string {
 	out := []string{}
 	for _, f := range fields {
-		if !(required && f.typ == "map") {
+		if !required || isRequired(f.typ) {
 			out = append(out, ":"+f.name)
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+// specType ports spec_type: genfile type -> the Elixir typespec of the value a schema field holds.
+func specType(t string) string {
+	if inner := genfile.ArrayInner(t); inner != "" {
+		return "[" + specType(inner) + "]"
+	}
+	switch t {
+	case "integer", "id":
+		return "integer()"
+	case "float":
+		return "float()"
+	case "decimal":
+		return "Decimal.t()"
+	case "string", "text", "embedded":
+		return "String.t()"
+	case "binary":
+		return "binary()"
+	case "boolean":
+		return "boolean()"
+	case "date":
+		return "Date.t()"
+	case "time":
+		return "Time.t()"
+	case "naive_datetime":
+		return "NaiveDateTime.t()"
+	case "utc_datetime":
+		return "DateTime.t()"
+	case "uuid", "binary_id":
+		return "Ecto.UUID.t()"
+	case "map", "json":
+		return "map()"
+	}
+	return "term()"
+}
+
+// schemaTypespec ports schema_typespec: the schema's @type t, its id, fields, tenant account and
+// timestamps, each nil until loaded.
+func schemaTypespec(fields []schemaField, o schemaOptions) string {
+	stamp := specType(strings.TrimSuffix(o.timestampType, "_usec"))
+	typed := []schemaField{{"id", "id"}}
+	if o.binaryId {
+		typed[0].typ = "binary_id"
+	}
+	typed = append(typed, fields...)
+	if o.tenantRepo != "" {
+		typed = append(typed, schemaField{"account_id", "binary_id"})
+	}
+	members := []string{}
+	for _, f := range typed {
+		members = append(members, "          "+f.name+": "+specType(f.typ)+" | nil")
+	}
+	members = append(members, "          inserted_at: "+stamp+" | nil", "          updated_at: "+stamp+" | nil")
+	return "\n  @type t :: %__MODULE__{\n" + strings.Join(members, ",\n") + "\n        }\n"
 }
 
 // schemaContent ports priv/templates/phx.gen.schema/schema.ex.eex.
@@ -138,11 +186,42 @@ func schemaContent(module, table string, fields []schemaField, o schemaOptions) 
 	for _, f := range fields {
 		lines = append(lines, "    field :"+f.name+", "+schemaType(f.typ)+fieldDefault(f.typ, false))
 	}
-	return "defmodule " + module + " do\n  use Ecto.Schema\n  import Ecto.Changeset\n" + primaryKey +
+	return "defmodule " + module + " do\n  use " + schemaUse(fields) + "\n  import Ecto.Changeset\n" + primaryKey +
+		"\n" + schemaTypespec(fields, o) +
 		"\n  schema \"" + table + "\" do\n" + strings.Join(lines, "\n") + tenantField + "\n\n    " + timestamps(o) +
 		"\n  end\n\n  @doc false\n  def changeset(" + singular + ", attrs) do\n    " + singular +
 		"\n    |> cast(attrs, [" + atoms(fields, false) + "])\n    |> validate_required([" + atoms(fields, true) + "])" + tenantChange +
 		"\n  end\n" + tenantMarker + "end\n"
+}
+
+func migrationField(f schemaField) string {
+	if f.typ == "embedded" {
+		return "      add_embedded :" + f.name
+	}
+	return "      add :" + f.name + ", " + migrationType(f.typ) + fieldDefault(f.typ, true)
+}
+
+func migrationFields(fields []schemaField) string {
+	lines := []string{}
+	for _, f := range fields {
+		lines = append(lines, migrationField(f))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func embeddedImports(fields []schemaField) string {
+	if len(embeddedFields(fields)) > 0 {
+		return "\n  import ImmEmbed.Migration\n"
+	}
+	return ""
+}
+
+func embeddedIndexes(table string, fields []schemaField) string {
+	out := ""
+	for _, f := range embeddedFields(fields) {
+		out += "\n\n    embedded_indexes(:" + table + ", :" + f.name + ")"
+	}
+	return out
 }
 
 // migrationContent ports priv/templates/phx.gen.schema/migration.exs.eex.
@@ -155,12 +234,18 @@ func migrationContent(repo, table string, fields []schemaField, o schemaOptions)
 	if o.tenantRepo != "" {
 		account, accountIndex = "\n      add :account_id, :binary_id, null: false", "\n\n    create index(:"+table+", [:account_id])"
 	}
-	lines := []string{}
-	for _, f := range fields {
-		lines = append(lines, "      add :"+f.name+", "+migrationType(f.typ)+fieldDefault(f.typ, true))
+	return "defmodule " + repo + ".Migrations.Create" + names.Camelize(table) + " do\n  use Ecto.Migration\n" + embeddedImports(fields) +
+		"\n  def change do\n    create table(:" + table + tableOpts + ") do\n" + primaryKey + migrationFields(fields) + account +
+		"\n\n      " + timestamps(o) + "\n    end" + accountIndex + embeddedIndexes(table, fields) + "\n  end\nend\n"
+}
+
+// targetSchemaOptions: the target's SchemaOptions, plus the repo of a tenant entity.
+func targetSchemaOptions(g genfile.Generator) schemaOptions {
+	o := schemaOptions{binaryId: g.Target.SchemaOptions.BinaryId, timestampType: g.Target.SchemaOptions.TimestampType}
+	if g.Tenant {
+		o.tenantRepo = g.Target.Db.Repo
 	}
-	return "defmodule " + repo + ".Migrations.Create" + camelize(table) + " do\n  use Ecto.Migration\n\n  def change do\n    create table(:" +
-		table + tableOpts + ") do\n" + primaryKey + strings.Join(lines, "\n") + account + "\n\n      " + timestamps(o) + "\n    end" + accountIndex + "\n  end\nend\n"
+	return o
 }
 
 // GenSchema ports gen_schema: writes the schema and migration unless the schema is kept.
@@ -176,18 +261,14 @@ func GenSchema(g genfile.Generator, types genfile.Types) (string, error) {
 		}
 	}
 	name, table := g.Generate.Schema, g.Generate.DatabaseTable
-	o := readSchemaOptions(g.App.UmbrellaDir, g.Target.WebLib)
-	if g.Tenant {
-		o.tenantRepo = g.Target.Db.Repo
-	}
+	o := targetSchemaOptions(g)
 	logx.Log(2, "BLUE", "Generating Phoenix Schema and Migrations for "+name)
 	a, err := fsgen.Generate(filepath.Dir(schemaFile(g)), underscore(name)+".ex",
 		schemaContent(g.App.AppNameCamel+"."+name, table, fields, o), "gen_schema")
 	if err != nil {
 		return a, err
 	}
-	stamp := time.Now().UTC().Format("20060102150405")
-	b, err := fsgen.Generate(g.Target.MigrationDir, stamp+"_create_"+table+".exs",
+	b, err := fsgen.Generate(g.Target.MigrationDir, textutil.MigrationTimestamp()+"_create_"+table+".exs",
 		migrationContent(g.Target.Db.Repo, table, fields, o), "gen_schema_migration")
 	return a + b, err
 }

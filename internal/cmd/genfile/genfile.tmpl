@@ -159,6 +159,9 @@ type naive_datetime = string & { __brand: "naive_datetime" };
 type utc_datetime = string & { __brand: "utc_datetime" };
 type binary = string & { __brand: "binary" };
 type text = string & { __brand: "text" };
+/** text stored with its vector (imm_embed); loads as a plain string. Needs a database added with -vector
+ */
+type embedded = string & { __brand: "embedded" };
 /** array<string>, array<integer>, ...: an Ecto {:array, inner}; the inner type defaults to string
  */
 type array<T = string> = T[] & { __brand: "array" };
