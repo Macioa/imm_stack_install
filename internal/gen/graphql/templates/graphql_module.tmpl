@@ -1,0 +1,37 @@
+defmodule GraphqlWeb.GraphQL do
+  @moduledoc """
+  The project's GraphQL API, served at POST /graphql.
+
+  ImmQL finds the schemas that the controllers of \`:apis\` use, and the two lists choose what
+  clients can reach. Secrets (tokens, redacted and virtual fields) stay hidden unless the
+  whitelist names them.
+
+  | Provided | Meaning |
+  |---|---|
+  | Only a whitelist | All other schemas are blacklisted |
+  | Only a blacklist | All other schemas are whitelisted |
+  | Both | A whitelist with exceptions |
+  | Neither (both blank) | Every schema the APIs use is exposed |
+
+  Removing the last whitelist entry exposes every schema again. Writes are off: add them to
+  \`:operations\` to turn them on.
+
+  ## Examples
+
+      whitelist [:posts, users: [:id, :email]]
+      blacklist posts: [:internal_notes]
+
+      GraphqlWeb.GraphQL.list()
+      # => the exposed tables and fields
+  """
+  use ImmQL,
+    apis: [],
+    otp_app: :${AppNameSnake},
+    repo: ${AppNameCamel}.Repo,
+    repos: [],
+    auth: false,
+    operations: [:get, :list]
+
+  whitelist []
+  blacklist []
+end

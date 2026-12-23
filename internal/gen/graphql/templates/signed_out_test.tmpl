@@ -1,0 +1,5 @@
+
+  test "a request without a sign-in is refused", %{conn: conn} do
+    conn = query(conn)
+    assert %{"error" => _} = json_response(conn, 401)
+  end
