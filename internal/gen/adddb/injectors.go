@@ -44,7 +44,7 @@ var (
 	setupTagsRe  = regexp.MustCompile(`setup _tags do\n`)
 	reloaderRe   = regexp.MustCompile(`(\n(\s*)plug\(?Phoenix\.CodeReloader\)?\n)`)
 	trailingWsRe = regexp.MustCompile(`\s*$`)
-	vmMetricsRe  = regexp.MustCompile(`\n( *# VM Metrics\n)`)
+	vmMetricsRe  = regexp.MustCompile(`\n( *(?:# VM Metrics\n *)?summary\("vm\.memory\.total")`)
 	phxEndRe     = regexp.MustCompile(`(<!-- phoenix:phoenix-end -->)(\r?\n)`)
 )
 
@@ -213,13 +213,15 @@ func runtimeLine(d DbAppData) string {
 }
 
 // withRuntimeHelper: the helper goes once, just before the prod-only block.
-func withRuntimeHelper(content string) string {
-	if strings.Contains(content, "ImmReleaseManager.Db.config(") {
-		return content
+func withRuntimeHelper(d DbAppData) func(string) string {
+	return func(content string) string {
+		if strings.Contains(content, "ImmReleaseManager.Db.config(") {
+			return content
+		}
+		return components.ReplaceFirstFunc(prodRe, content, func(g []string) string {
+			return "\n" + render("runtime_db_helper", tmpl.Vars{"AppNameCamel": d.AppNameCamel}) + g[0]
+		})
 	}
-	return components.ReplaceFirstFunc(prodRe, content, func(g []string) string {
-		return "\n" + render("runtime_db_helper", nil) + g[0]
-	})
 }
 
 func withRuntimeLine(d DbAppData) func(string) string {
@@ -233,7 +235,7 @@ func withRuntimeLine(d DbAppData) func(string) string {
 
 func InjectDbRuntimeConfig(d DbAppData) (string, error) {
 	return injectIf(filepath.Join(d.UmbrellaDir, "config/runtime.exs"), func(c string) string {
-		return withRuntimeLine(d)(withRuntimeHelper(c))
+		return withRuntimeLine(d)(withRuntimeHelper(d)(c))
 	}, "inject_db_runtime_config")
 }
 
@@ -363,8 +365,8 @@ func InjectMainDbExtras(d DbAppData) error {
 	}
 	list := []inj{
 		{filepath.Join(d.WebDir, "mix.exs"), webMix, "inject_db_web_mix"},
-		{filepath.Join(gettext, "errors.pot"), withEctoErrors(render("ecto_errors_pot", nil), ""), "inject_db_gettext"},
-		{filepath.Join(gettext, "en/LC_MESSAGES/errors.po"), withEctoErrors(render("ecto_errors_po", nil), "\n"), "inject_db_gettext"},
+		{filepath.Join(gettext, "errors.pot"), withEctoErrors(render("ecto_errors", nil), ""), "inject_db_gettext"},
+		{filepath.Join(gettext, "en/LC_MESSAGES/errors.po"), withEctoErrors(render("ecto_errors", nil), "\n"), "inject_db_gettext"},
 		{filepath.Join(d.WebDir, "lib", web, "telemetry.ex"), withRepoMetrics(d.AppNameSnake), "inject_db_telemetry"},
 		{agents, withEctoRules, "inject_db_agents_rules"},
 		{filepath.Join(d.LibDir, "test/test_helper.exs"), withSandbox(d.Repo), "inject_db_sandbox"},

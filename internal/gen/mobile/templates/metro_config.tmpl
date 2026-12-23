@@ -1,4 +1,14 @@
-// Metro sees the whole apps/ workspace: the shared lib/typescript code and the hoisted node_modules
+/**
+ * The mobile app's Metro config. Metro sees the whole apps/ workspace: the shared lib/typescript code
+ * and the hoisted node_modules. Hierarchical lookup is off, so the app and the shared code use one
+ * React, wherever a file sits.
+ *
+ * Only one theme is bundled: @theme/active is the one EXPO_PUBLIC_UI_THEME names (THEME in
+ * config/config.exs). A shared file with a .native sibling (components/Home.native.tsx) resolves to it
+ * on every platform, the web export included, since Home.tsx is the web UIs' version.
+ *
+ * @module metro.config
+ */
 const fs = require("fs");
 const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
@@ -6,23 +16,19 @@ const { getDefaultConfig } = require("expo/metro-config");
 const appsDir = path.resolve(__dirname, "..");
 const config = getDefaultConfig(__dirname);
 
-config.watchFolders = [path.join(appsDir, ${quotedTsSegments(appData)}), path.join(appsDir, "node_modules")];
+config.watchFolders = [path.join(appsDir, ${sharedTsPathArguments(appData)}), path.join(appsDir, "node_modules")];
 config.resolver.nodeModulesPaths = [path.join(__dirname, "node_modules"), path.join(appsDir, "node_modules")];
-// One React for the app and the shared code, wherever a file sits
 config.resolver.disableHierarchicalLookup = true;
 
-// @theme/active -> the one theme EXPO_PUBLIC_UI_THEME names (THEME in config/config.exs); only it is bundled
 const theme = process.env.EXPO_PUBLIC_UI_THEME || "${DEFAULT_THEME}";
-const themeFile = path.join(appsDir, ${quotedTsSegments(appData)}, "theme", \`\${theme}.ts\`);
-// A shared lib file with a .native sibling (components/Home.native.tsx) resolves to it on every platform,
-// the web export included: Home.tsx is the web UIs' version
-const sharedDir = path.join(appsDir, ${quotedTsSegments(appData)});
+const activeThemeFile = path.join(appsDir, ${sharedTsPathArguments(appData)}, "theme", \`\${theme}.ts\`);
+const sharedDir = path.join(appsDir, ${sharedTsPathArguments(appData)});
 const nativeSibling = (file) => file.replace(/(\\.[jt]sx?)$/, ".native$1");
-const preferNative = (resolved) => {
+const preferNativeSibling = (resolved) => {
   const native = resolved.type === "sourceFile" && resolved.filePath.startsWith(sharedDir) && nativeSibling(resolved.filePath);
   return native && native !== resolved.filePath && fs.existsSync(native) ? { ...resolved, filePath: native } : resolved;
 };
 config.resolver.resolveRequest = (context, moduleName, platform) =>
-  preferNative(context.resolveRequest(context, moduleName === "@theme/active" ? themeFile : moduleName, platform));
+  preferNativeSibling(context.resolveRequest(context, moduleName === "@theme/active" ? activeThemeFile : moduleName, platform));
 
 module.exports = config;

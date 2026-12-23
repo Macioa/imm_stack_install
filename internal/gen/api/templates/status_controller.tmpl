@@ -13,17 +13,26 @@ defmodule ${ApiNameCamel}.StatusController do
   Module.register_attribute(__MODULE__, :field_types, persist: true)
   @field_types current_node: :string, connected_nodes: {:array, :string}, total_nodes: :integer
 
+  @type status_response :: %{
+          current_node: String.t(),
+          connected_nodes: [String.t()],
+          total_nodes: pos_integer(),
+          cluster_status: String.t()
+        }
+
   @doc "Responds with this node, the connected nodes and their count as JSON."
-  def index(conn, _params) do
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def index(conn, _params), do: json(conn, status())
+
+  @spec status() :: status_response()
+  defp status do
     nodes = Node.list()
 
-    status = %{
+    %{
       current_node: to_string(Node.self()),
       connected_nodes: Enum.map(nodes, &to_string/1),
       total_nodes: length(nodes) + 1,
       cluster_status: "active"
     }
-    
-    json(conn, status)
   end
 end

@@ -1,6 +1,6 @@
 /**
  * The main screen every mobile app shows: the feature panels, built from React Native primitives.
- * Metro picks this file over Home.tsx (preferNative in metro.config.js); web UIs get Home.tsx.
+ * Metro picks this file over Home.tsx (preferNativeSibling in metro.config.js); web UIs get Home.tsx.
  *
  * @module components/Home.native
  * @example
@@ -20,7 +20,6 @@ const Connection = () => {
   return <Text style={styles.text}>Socket: {connected ? "connected" : "offline"}</Text>;
 };
 
-// Feature panels go in the ScrollView
 const Home = () => (
   <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content}>

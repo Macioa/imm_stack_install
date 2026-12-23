@@ -1,0 +1,4 @@
+      alias ${AppNameCamel}.TimeSeries
+      TimeSeries.insert_all("readings", [%{time: DateTime.utc_now(), value: 21.5}])
+      TimeSeries.bucket("readings", "1 hour", from, to)
+      # => [%{bucket: ~U[2026-01-01 00:00:00Z], count: 1, avg: 21.5}]

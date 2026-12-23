@@ -127,6 +127,11 @@ func AddApi(a ApiAppData, opts ...Opts) error {
 	if _, err := GenApiSpec(a, sw); err != nil {
 		return err
 	}
+	if signsIn(a) {
+		if _, err := InjectApiAuthScheme(a.AppData, sw); err != nil {
+			return err
+		}
+	}
 	if _, err := InjectSwaggerRoute(a, sw); err != nil {
 		return err
 	}
@@ -149,6 +154,14 @@ func AddApi(a ApiAppData, opts ...Opts) error {
 	}
 	logx.Log(2, "GREEN", "\nWeb API "+a.Name()+" generated successfully!")
 	return nil
+}
+
+// authApiNameSnake is AUTH_API.ApiNameSnake (generators/add_payments/payments_app_data.ts).
+const authApiNameSnake = "auth"
+
+// signsIn: signing in through auth, once there is an auth app; the auth app gets its own from add_auth.
+func signsIn(a ApiAppData) bool {
+	return appdata.HasAuthApp(a.AppData) && a.ApiNameSnake != authApiNameSnake
 }
 
 // JoinExistingAuthApp ports add_auth_app_auth(apiAppData, ApiNameSnake): an API added after
@@ -301,15 +314,27 @@ func injectDevConfig(a ApiAppData) (string, error) {
 }
 
 // The web endpoint's server switch; each API's runtime config follows it
-var webServerSwitch = regexp.MustCompile(`(\nif System\.get_env\("PHX_SERVER"\) do\n  config :\w+_web, \w+Web\.Endpoint, server: true\nend\n)`)
+var webServerSwitch = regexp.MustCompile(`(\nif [^\n]*"PHX_SERVER"[^\n]* do\n  config :\w+_web, \w+Web\.Endpoint, server: true\nend\n)`)
 
-// Outside the web endpoint's prod block, so a release of the API alone configures itself.
-func injectRuntimeConfig(a ApiAppData) (string, error) {
+// servesWhen ports injectors/release/inject_release_runtime_config.ts servesWhen.
+func servesWhen(camel string) string {
+	return camel + `.Settings.get("PHX_SERVER") || ` + camel + `.Settings.prod?()`
+}
+
+// apiRuntimeConfig: outside the web endpoint's prod block, so a release of the API alone configures
+// itself: its port from the same setting and default as dev, served as web is, its own secret in prod.
+// In prod it binds IPv6 on every interface, as the web endpoint does; dev keeps its own IPv4 bind.
+func apiRuntimeConfig(a ApiAppData) string {
 	app, endpoint := a.Name(), a.ApiNameCamel+".Endpoint"
-	block := "\n# " + a.ApiNameSnake + " endpoint (immutable -add_api): its own port, whether it runs alone or with web\nconfig :" + app + ", " + endpoint +
-		",\n  http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: String.to_integer(System.get_env(\"" + a.ApiPortEnv + "\", \"" + strconv.Itoa(a.ApiPort) + "\"))]\n\n" +
-		"if System.get_env(\"PHX_SERVER\"), do: config(:" + app + ", " + endpoint + ", server: true)\n" +
-		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", secret_key_base: " + a.AppNameCamel + ".Secrets.env(\"SECRET_KEY_BASE\") || raise(\"SECRET_KEY_BASE was not set when this release was built\"))\n"
+	return "\n# " + a.ApiNameSnake + " endpoint (immutable -add_api): its own port, whether it runs alone or with web\nconfig :" + app + ", " + endpoint +
+		",\n  http: [port: String.to_integer(" + a.AppNameCamel + ".Settings.get(\"" + a.ApiPortEnv + "\", \"" + strconv.Itoa(a.ApiPort) + "\"))]\n\n" +
+		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}])\n\n" +
+		"if " + servesWhen(a.AppNameCamel) + ", do: config(:" + app + ", " + endpoint + ", server: true)\n" +
+		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", secret_key_base: " + a.AppNameCamel + ".Settings.fetch!(\"SECRET_KEY_BASE\"))\n"
+}
+
+func injectRuntimeConfig(a ApiAppData) (string, error) {
+	block := apiRuntimeConfig(a)
 	return fsgen.Inject(filepath.Join(a.UmbrellaDir, "config/runtime.exs"), []fsgen.Injection{
 		{Kind: fsgen.Replace, Fn: func(c string) string {
 			if strings.Contains(c, a.ApiNameCamel+".Endpoint,") {

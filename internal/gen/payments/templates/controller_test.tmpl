@@ -2,6 +2,7 @@ defmodule ${Web}.PaymentsJSONControllerTest do
   use ${Web}.ConnCase, async: false
 
   alias Ithibati.Identity.Sessions
+
 ${setup}
   defp api(user) do
     token = user |> Sessions.generate_session_token() |> Base.url_encode64()

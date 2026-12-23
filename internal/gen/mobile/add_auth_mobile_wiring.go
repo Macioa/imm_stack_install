@@ -38,7 +38,7 @@ var storeExport = fsgen.MustRe(`\nexport \{ (\w+Store) \};`, "")
 // connectStoreAuth ports connectStoreAuth: the access token lives in the store only; boot trades
 // the refresh cookie for one.
 func connectStoreAuth(content string) string {
-	return fsgen.JSReplace(storeExport, "", content, "\n// The access token lives in this store only; boot trades the refresh cookie for one\nconnectAuth($1);\n\nexport { $1 };")
+	return fsgen.JSReplace(storeExport, "", content, "\nconnectAuth($1);\n\nexport { $1 };")
 }
 
 // addAuthMobileSignIn: one copy in lib/typescript for every mobile app; kept when there.

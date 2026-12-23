@@ -21,9 +21,9 @@ func devCorsConfig(app string, mobile bool) string { return textutil.DevCorsConf
 
 type Deps = map[string]string
 
-// expoDeps: the packages create-expo-app chose, then react-native-web and the web runtime at
+// expoSdkVersions: the packages create-expo-app chose, then react-native-web and the web runtime at
 // the versions the SDK bundles. Unknown versions are left out, in the TS key order.
-func expoDeps(scaffold, bundled, current Deps) ojson.Object {
+func expoSdkVersions(scaffold, bundled, current Deps) ojson.Object {
 	or := func(vs ...string) string {
 		for _, v := range vs {
 			if v != "" {
@@ -97,7 +97,7 @@ func withMobile(n MobileNames, scaffold, bundled Deps) func(string) string {
 			scripts.Set(s[0], s[1])
 		}
 		deps := pkg.Obj("dependencies")
-		for _, kv := range expoDeps(scaffold, bundled, StringMap(deps)) {
+		for _, kv := range expoSdkVersions(scaffold, bundled, StringMap(deps)) {
 			deps.SetRaw(kv.K, kv.V)
 		}
 		pkg.SetRaw("scripts", scripts)
@@ -114,13 +114,13 @@ func InjectMobilePackages(a appdata.AppData, n MobileNames, scaffold Deps) (stri
 	}, fsgen.InjectOpts{Caller: "inject_mobile_packages"})
 }
 
-var mobileIgnore = []string{"**/.expo", "apps/*/android", "apps/*/ios"}
+var nativeBuildFolders = []string{"**/.expo", "apps/*/android", "apps/*/ios"}
 var lineSplit = regexp.MustCompile(`\r?\n`)
 
 func withMobileIgnores(content string) string {
 	lines := lineSplit.Split(content, -1)
 	missing := []string{}
-	for _, want := range mobileIgnore {
+	for _, want := range nativeBuildFolders {
 		found := false
 		for _, l := range lines {
 			found = found || l == want
@@ -142,7 +142,8 @@ func InjectMobileDockerignore(a appdata.AppData) (string, error) {
 	}, fsgen.InjectOpts{Caller: "inject_mobile_dockerignore"})
 }
 
-var port4200 = regexp.MustCompile(`(\b4200)(\s*\|)`)
+// The last node port: 4300, or 4200 in older projects
+var lastNodePort = regexp.MustCompile(`(\b4[23]00)(\s*\|)`)
 
 func withExpoOrigin(app string) func(string) string {
 	return func(content string) string {
@@ -153,7 +154,7 @@ func withExpoOrigin(app string) func(string) string {
 		if strings.Contains(content, generated) {
 			return strings.Replace(content, generated, devCorsConfig(app, true), 1)
 		}
-		loc := port4200.FindStringSubmatchIndex(content)
+		loc := lastNodePort.FindStringSubmatchIndex(content)
 		if loc == nil {
 			return content
 		}

@@ -107,7 +107,7 @@ ${setup}
   end
 
   describe "seeds" do
-    test "build every scenario at $0.01, once" do
+    test "build every scenario at $0.50, once" do
       :ok = Payments.Seeds.run()
       :ok = Payments.Seeds.run()
 
@@ -123,7 +123,7 @@ ${setup}
       assert length(Payments.list_payments(east.id)) == 2
       assert length(Payments.list_payments(acme.id)) == 2
       assert length(Payments.list_payments(west.id)) == 1
-      assert Enum.all?(Payments.list_payments(acme.id), &(Decimal.equal?(&1.amount, "0.01") and &1.status == "paid"))
+      assert Enum.all?(Payments.list_payments(acme.id), &(Decimal.equal?(&1.amount, "0.50") and &1.status == "paid"))
     end
   end
 end
