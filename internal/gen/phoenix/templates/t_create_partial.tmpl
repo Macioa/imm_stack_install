@@ -1,0 +1,5 @@
+
+  test "create_${genLowerSnake}/1 creates some ${genLowerSnakePlural} with partial success" do
+    operation = ${camelName}.create_${genLowerSnake}([@valid_attrs, @invalid_attrs])
+    assert {:partial_success, [%${genUpperCamel}{}], [%Ecto.Changeset{}]} = operation
+  end

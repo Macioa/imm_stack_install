@@ -9,17 +9,23 @@ JSON endpoints for ${pluralSnake}: index, create, show, update and delete, one o
     POST /api/${genName}
 """
 use ${WebModule}, :controller
+use ImmSpecNSwag.DeclareAuth
 plug ${AppNameCamel}.Plugs.ListAsJSON
 plug ${AppNameCamel}.Plugs.ValidateBinaryId, fallback: ${WebModule}.FallbackController
 ${authPlug}
 alias ${AppNameCamel}.Utils.Paginate
 
-alias ${AppNameCamel}.${contextName}
 alias ${AppNameCamel}.${camelName}
+alias ${AppNameCamel}.${contextName}
 
 action_fallback ${WebModule}.FallbackController
 
-def index(conn, params) do
+alias ${WebModule}.FallbackController
+
+@typedoc "Each action renders its JSON view (see its response types) or hands an error to the fallback."
+@type action_result :: Plug.Conn.t() | FallbackController.result()
+
+${action_declaration("index", auth)}def index(conn, params) do
     {entity_queries, page_queries} = Paginate.split_page_opts(params)
     routed_index(conn, entity_queries, page_queries)
 end

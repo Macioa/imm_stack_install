@@ -39,7 +39,7 @@ func inputForExType(exType string) fieldInput {
 		return fieldInput{"input", "datetime-local", "datetime", "1"}
 	case "map", "json":
 		return fieldInput{"textarea", "", "json", ""}
-	case "text":
+	case "text", "embedded":
 		return fieldInput{"textarea", "", "text", ""}
 	}
 	return fieldInput{"input", "text", "text", ""}

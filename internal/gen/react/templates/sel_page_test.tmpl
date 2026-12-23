@@ -1,0 +1,5 @@
+it("select${pluralUpperCamel}Page", () => {
+  const page = ${SAMPLE_PAGE},
+    state = ${singleLowerCamel}Slice.reducer(initial${singleUpperCamel}StoreStateState, set${pluralUpperCamel}Page(page));
+  expect(select${pluralUpperCamel}Page({ ${singleUpperCamel}Store: state })).toEqual(page);
+});

@@ -2,13 +2,13 @@
 # ** VAULT **
 if config_env() == :prod do
   config :${AppNameSnake}, ${AppNameCamel}.Vault,
-    token_seed: System.fetch_env!("VAULT_TOKEN_SEED"),
-    encryption_key: System.fetch_env!("VAULT_ENCRYPTION_KEY"),
-    origin: System.fetch_env!("VAULT_ORIGIN")
+    token_seed: ${AppNameCamel}.Settings.fetch!("VAULT_TOKEN_SEED"),
+    encryption_key: ${AppNameCamel}.Settings.fetch!("VAULT_ENCRYPTION_KEY"),
+    origin: ${AppNameCamel}.Settings.fetch!("VAULT_ORIGIN")
 
   config :${AppNameSnake}, CORSPlug,
     origin:
       Enum.uniq([
-        System.fetch_env!("VAULT_ORIGIN") | List.wrap(Application.get_env(:${AppNameSnake}, CORSPlug)[:origin])
+        ${AppNameCamel}.Settings.fetch!("VAULT_ORIGIN") | List.wrap(Application.get_env(:${AppNameSnake}, CORSPlug)[:origin])
       ])
 end

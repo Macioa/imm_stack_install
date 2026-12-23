@@ -1,0 +1,5 @@
+it("set${pluralUpperCamel}Page keeps the page details", () => {
+  const page = ${SAMPLE_PAGE},
+    state = ${singleLowerCamel}Slice.reducer(initial${appstate}State, set${pluralUpperCamel}Page(page));
+  expect(state.${pluralLowerCamel}Page).toEqual(page);
+});

@@ -10,7 +10,8 @@
  */
 import type { Dispatch } from "redux";
 ${requestImports}
-import { set${singleUpperCamel}, set${pluralUpperCamel} } from "../state/${singleUpperCamel}";
+import type { PageQuery } from "./index";
+import { set${singleUpperCamel}, set${pluralUpperCamel}, set${pluralUpperCamel}Page } from "../state/${singleUpperCamel}";
 import type { ${singleUpperCamel} } from "../state/${singleUpperCamel}";
 import type { ${singleUpperCamel}Response, Count${singleUpperCamel}Response } from "./${singleUpperCamel}Response";
 ${constants}

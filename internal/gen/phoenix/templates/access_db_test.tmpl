@@ -8,15 +8,18 @@ defmodule ${WebModule}.${singleUpperCamel}AccessDbTest do
   """
   use ${WebModule}.ConnCase, async: false
 
-  alias ${AuthRepo}
+  alias Ecto.Adapters.SQL.Sandbox
   alias Ithibati.Identity.Sessions
+
   alias ${Auth}.Accounts
   alias ${Auth}.Accounts.{AccessTag, ApiToken, UserAccess}
 
+  alias ${AuthRepo}
+
   setup do
-    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(AuthRepo, shared: true)
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
-    AuthRepo.insert!(%AccessTag{name: "${tag}"})
+    pid = Sandbox.start_owner!(AuthRepo, shared: true)
+    on_exit(fn -> Sandbox.stop_owner(pid) end)
+    AuthRepo.insert!(%AccessTag{name: "${tag}"}, on_conflict: :nothing)
 
     {:ok, user} =
       Accounts.register_user(%{

@@ -1,0 +1,89 @@
+defmodule ${WebModule}.LiveSSE do
+  @moduledoc """
+  Runs LiveView callbacks for a React UI: one process per Server-Sent Events connection, like a
+  LiveView process. After each callback it sends the stream's changes as JSON ops
+  (\`mount\`, \`insert\` with \`at\`, \`delete\` with \`id\`).
+
+  ## Examples
+
+      LiveSSE.run(conn, PostLive.Stream, :posts, &PostJSON.transform/1, &Posts.unsubscribe_posts/0)
+  """
+  import Plug.Conn
+
+  alias Phoenix.LiveView.Lifecycle
+  alias Phoenix.LiveView.LiveStream
+  alias Phoenix.LiveView.Socket
+
+  @keep_alive 20_000
+
+  @doc """
+  Mounts \`callbacks\` on a connected socket, sends the \`stream\`, then every change until the client
+  leaves, when it calls \`leave\`.
+  """
+  def run(conn, callbacks, stream, transform, leave) do
+    {:ok, socket} = callbacks.mount(conn.params, %{}, connected_socket())
+    %LiveStream{inserts: inserts} = socket.assigns.streams[stream]
+    items = inserts |> Enum.reverse() |> Enum.map(&elem(&1, 2))
+    live = %{callbacks: callbacks, stream: stream, transform: transform, leave: leave}
+
+    conn
+    |> put_resp_header("cache-control", "no-cache")
+    |> put_resp_content_type("text/event-stream")
+    |> send_chunked(200)
+    |> send_ops([%{op: :mount, items: transform.(items)}], prune(socket, stream), live)
+  end
+
+  defp connected_socket,
+    do: %Socket{transport_pid: self(), private: %{lifecycle: %Lifecycle{}}}
+
+  defp loop(conn, socket, live) do
+    %{callbacks: callbacks, stream: stream} = live
+
+    receive do
+      message ->
+        {:noreply, socket} = callbacks.handle_info(message, socket)
+        send_ops(conn, ops(socket, live), prune(socket, stream), live)
+    after
+      @keep_alive -> conn |> chunk(": ping\\n\\n") |> continue(conn, socket, live)
+    end
+  end
+
+  defp ops(socket, live) do
+    %{stream: stream, transform: transform} = live
+    %LiveStream{inserts: inserts, deletes: deletes} = socket.assigns.streams[stream]
+    dom_prefix = "#{stream}-"
+
+    deleted_ids = deletes |> Enum.reverse() |> Enum.map(&String.replace_prefix(&1, dom_prefix, ""))
+
+    insert_ops =
+      inserts
+      |> Enum.reverse()
+      |> Enum.chunk_by(&elem(&1, 1))
+      |> Enum.map(fn [{_dom_id, at, _item, _limit, _update_only} | _] = batch ->
+        %{op: :insert, items: transform.(Enum.map(batch, &elem(&1, 2))), at: at}
+      end)
+
+    delete_ops(deleted_ids) ++ insert_ops
+  end
+
+  defp delete_ops([]), do: []
+  defp delete_ops(ids), do: [%{op: :delete, ids: ids}]
+
+  defp prune(socket, stream),
+    do: update_in(socket.assigns.streams[stream], &LiveStream.prune/1)
+
+  defp send_ops(conn, ops, socket, live) do
+    ops
+    |> Enum.reduce_while({:ok, conn}, &send_op/2)
+    |> continue(conn, socket, live)
+  end
+
+  defp send_op(payload, {:ok, conn}),
+    do: {:cont, chunk(conn, "data: #{Jason.encode!(payload)}\\n\\n")}
+
+  defp send_op(_payload, error), do: {:halt, error}
+
+  defp continue({:ok, conn}, _conn, socket, live), do: loop(conn, socket, live)
+
+  defp continue({:error, _reason}, conn, _socket, live), do: tap(conn, fn _ -> live.leave.() end)
+end

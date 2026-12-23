@@ -1,6 +1,10 @@
-const request${pluralUpperCamel} = (dispatch: Dispatch) => 
+const request${pluralUpperCamel} = (dispatch: Dispatch, query?: PageQuery) => 
     Request.API({ ${base}
       name: "fetch${pluralUpperCamel}",
       route: \`${singleSnake}\`,
-      callback: (res: any) => dispatch(set${pluralUpperCamel}(res.data)),
+      query,
+      callback: (res: any) => {
+        dispatch(set${pluralUpperCamel}(res.data));
+        dispatch(set${pluralUpperCamel}Page(pageOf(res)));
+      },
     }, dispatch) as Promise<${singleUpperCamel}Response>;

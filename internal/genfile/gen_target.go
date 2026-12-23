@@ -8,37 +8,74 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/db"
+	"github.com/Macioa/imm_stack_install/internal/names"
 )
 
+// SchemaOptions is the web app's `generators:` config, the options phx.gen.schema reads.
+type SchemaOptions struct {
+	BinaryId      bool
+	TimestampType string
+}
+
 type Target struct {
-	Api          string // web, or an add_api name
-	WebDir       string // apps/my_app_web or apps/my_app_billing
-	WebLib       string // my_app_web or my_app_billing: the folder under lib/
-	WebModule    string // MyAppWeb or BillingWeb
-	Db           db.Names
-	MigrationDir string // the db's migrations folder: apps/<db>/priv/<repo>/migrations
-	StoreDirs    []string
+	Api       string // web, or an add_api name
+	WebDir    string // apps/my_app_web or apps/my_app_billing
+	WebLib    string // my_app_web or my_app_billing: the folder under lib/
+	WebModule string // MyAppWeb or BillingWeb
+	// the web app's `generators:` config, the options phx.gen.schema reads
+	SchemaOptions SchemaOptions
+	Db            db.Names
+	MigrationDir  string // the db's migrations folder: apps/<db>/priv/<repo>/migrations
+	StoreDirs     []string
 }
 
 func missing(kind, name, dir string) error {
 	return fmt.Errorf("genfile %s: \"%s\" not found (%s). Add it first or fix the name", kind, name, dir)
 }
 
-func camel(snake string) string {
-	parts := strings.Split(snake, "_")
-	for i, p := range parts {
-		if p != "" {
-			parts[i] = strings.ToUpper(p[:1]) + p[1:]
-		}
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+var (
+	timestampTypeRe = regexp.MustCompile(`timestamp_type:\s*:(\w+)`)
+	binaryIdRe      = regexp.MustCompile(`binary_id:\s*true`)
+)
+
+// schemaOptions ports schemaOptions: the web app's `config :<web>, generators: [...]`, binary ids
+// and the timestamp type.
+func schemaOptions(umbrellaDir, webLib string) SchemaOptions {
+	raw, _ := os.ReadFile(filepath.Join(umbrellaDir, "config/config.exs"))
+	gens := ""
+	re := regexp.MustCompile(`config :` + regexp.QuoteMeta(webLib) + `,\s*generators: \[([^\]]*)\]`)
+	if m := re.FindStringSubmatch(string(raw)); m != nil {
+		gens = m[1]
 	}
-	return strings.Join(parts, "")
+	o := SchemaOptions{BinaryId: binaryIdRe.MatchString(gens), TimestampType: "naive_datetime"}
+	if m := timestampTypeRe.FindStringSubmatch(gens); m != nil {
+		o.TimestampType = m[1]
+	}
+	return o
 }
 
-func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+// ApiTarget ports apiTarget: "web" is the main web app (MyAppWeb); any other name is an add_api
+// app (<Name>Web). Only the API fields of the Target are set.
+func ApiTarget(a appdata.AppData, api string) (Target, error) {
+	t := Target{Api: api, WebLib: a.AppNameSnake + "_" + api}
+	t.WebDir = filepath.Join(a.AppDir, t.WebLib)
+	if !exists(t.WebDir) {
+		return t, missing("api", api, t.WebDir)
+	}
+	t.WebModule = names.Camelize(api) + "Web"
+	if api == "web" {
+		t.WebModule = a.AppNameCamel + "Web"
+	}
+	t.SchemaOptions = schemaOptions(a.UmbrellaDir, t.WebLib)
+	return t, nil
+}
 
 // GenTarget ports genTarget.
 func GenTarget(a appdata.AppData, api, dbName string, ui []string, uiPath string) (Target, error) {
@@ -48,14 +85,9 @@ func GenTarget(a appdata.AppData, api, dbName string, ui []string, uiPath string
 	if dbName == "" {
 		dbName = a.AppNameSnake
 	}
-	t := Target{Api: api, WebLib: a.AppNameSnake + "_" + api}
-	t.WebDir = filepath.Join(a.AppDir, t.WebLib)
-	if !exists(t.WebDir) {
-		return t, missing("api", api, t.WebDir)
-	}
-	t.WebModule = camel(api) + "Web"
-	if api == "web" {
-		t.WebModule = a.AppNameCamel + "Web"
+	t, err := ApiTarget(a, api)
+	if err != nil {
+		return t, err
 	}
 	t.Db = db.DbNames(a, dbName, nil)
 	if !t.Db.Main && !exists(t.Db.DbDir) {

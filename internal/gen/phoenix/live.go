@@ -4,11 +4,11 @@ package phoenix
 // injectors/gen_phoenix/inject_live_router.ts.
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/genfile"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
@@ -69,7 +69,8 @@ func handledEventClauses(live genfile.Live, plural, schema string) string {
 	return out
 }
 
-// GenPhxLive ports gen_phx_live: <Entity>Live.Stream and <Entity>Live.SSE.
+// GenPhxLive ports gen_phx_live: <Entity>Live.Stream and <Entity>Live.SSE, with the target app's
+// LiveSSE when the app has none (an add_api app starts without it).
 func GenPhxLive(g genfile.Generator) (string, error) {
 	n, t, live := g.Name, g.Target, *g.Generate.Live
 	vars := tmpl.Vars{
@@ -83,12 +84,16 @@ func GenPhxLive(g genfile.Generator) (string, error) {
 		"authPlug":            authPlug(live.AuthTags),
 	}
 	dir := filepath.Join(t.WebDir, "lib/"+t.WebLib+"/live/"+n.SingleSnake+"_live")
+	shared, err := GenLiveSse(t)
+	if err != nil {
+		return shared, err
+	}
 	a, err := fsgen.Generate(dir, "stream.ex", render("live_stream", vars), "gen_phx_live")
 	if err != nil {
-		return a, err
+		return shared + a, err
 	}
 	b, err := fsgen.Generate(dir, "sse.ex", render("live_sse", vars), "gen_phx_live")
-	return a + b, err
+	return shared + a + b, err
 }
 
 var (
@@ -123,7 +128,7 @@ func InjectLiveRouter(g genfile.Generator) (string, error) {
 	file := filepath.Join(t.WebDir, "lib/"+t.WebLib+"/router.ex")
 	route := "\n    get(\"/" + n.SingleSnake + "\", " + n.SingleUpperCamel + "Live.SSE, [])"
 	routed := regexp.MustCompile(`get[\s(]+"/` + regexp.QuoteMeta(n.SingleSnake) + `",\s*` + regexp.QuoteMeta(n.SingleUpperCamel) + `Live\.SSE\b`)
-	_, authErr := os.Stat(g.App.AuthAppDir)
+	hasAuth := appdata.HasAuthApp(g.App)
 	withPipeline := func(content string) string {
 		if sseScopeMatch(content) != nil {
 			return content
@@ -132,7 +137,7 @@ func InjectLiveRouter(g genfile.Generator) (string, error) {
 		if m == nil {
 			return content
 		}
-		block := "  " + sseRouterBlock(t.WebModule, authErr == nil)
+		block := "  " + sseRouterBlock(t.WebModule, hasAuth)
 		return content[:m[0]] + block + strings.TrimLeft(content[m[0]:m[1]], " \t\r\n") + content[m[1]:]
 	}
 	return fsgen.Inject(file, []fsgen.Injection{{Kind: fsgen.Replace, Fn: func(content string) string {
