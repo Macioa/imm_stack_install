@@ -112,7 +112,7 @@ func InjectRouter(a appdata.AppData, ui string) (string, error) {
 func InjectStaticServing(a appdata.AppData, ui string) (string, error) {
 	logx.Log(2, "BLUE", "\nAdding "+uiApp(a, ui)+" static serving to endpoint...")
 	root := `plug\(Plug\.Static,\s*\n\s*at:\s*"\/",\s*\n\s*from:\s*:` + a.AppNameSnake + `_web,`
-	content := "# Serve " + ui + " assets from subdirectory\n  plug(Plug.Static,\n    at: \"/" + ui + "\",\n    from: {:" + a.AppNameSnake + "_web, \"priv/static/" + ui + "\"},\n    brotli: true,\n    gzip: false\n  )\n\n  "
+	content := "plug(Plug.Static,\n    at: \"/" + ui + "\",\n    from: {:" + a.AppNameSnake + "_web, \"priv/static/" + ui + "\"},\n    brotli: true,\n    gzip: false\n  )\n\n  "
 	return fsgen.Inject(filepath.Join(a.AppDir, a.AppNameSnake+"_web/lib/"+a.AppNameSnake+"_web/endpoint.ex"), []fsgen.Injection{
 		{Kind: fsgen.Before, Pattern: root, Content: content},
 	}, fsgen.InjectOpts{FormatFirst: true, Caller: "inject_ui_static_serving"})

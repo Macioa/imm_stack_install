@@ -61,11 +61,22 @@ func Replacer(m Manifest, project, umbrella string) *strings.Replacer {
 
 func replacerPairs(m Manifest, project, umbrella string) []string {
 	from, to := Forms(m.Sentinel), Forms(project)
-	stagingUmbrella := filepath.Join(m.StagingDir, m.Sentinel+"_umbrella")
-	pairs := []string{
-		filepath.ToSlash(stagingUmbrella), filepath.ToSlash(umbrella),
-		stagingUmbrella, umbrella,
-		strings.ReplaceAll(stagingUmbrella, `\`, `\\`), strings.ReplaceAll(umbrella, `\`, `\\`),
+	pairs := []string{}
+	for _, staging := range stagingUmbrellas(m) {
+		pairs = append(pairs,
+			strings.ReplaceAll(staging, `\`, "/"), filepath.ToSlash(umbrella),
+			staging, umbrella,
+			strings.ReplaceAll(staging, `\`, `\\`), strings.ReplaceAll(umbrella, `\`, `\\`),
+		)
+	}
+	// The folder the umbrella was made in (the init history's cwd), after every umbrella path
+	for _, staging := range stagingUmbrellas(m) {
+		parent, into := staging[:len(staging)-len(m.Sentinel+"_umbrella")-1], filepath.Dir(umbrella)
+		pairs = append(pairs,
+			strings.ReplaceAll(parent, `\`, "/"), filepath.ToSlash(into),
+			parent, into,
+			strings.ReplaceAll(parent, `\`, `\\`), strings.ReplaceAll(into, `\`, `\\`),
+		)
 	}
 	for i := range from {
 		pairs = append(pairs, from[i], to[i])
@@ -75,6 +86,26 @@ func replacerPairs(m Manifest, project, umbrella string) []string {
 		pairs = append(pairs, `"`+secret+`"`, `"`+Fresh(secret)+`"`)
 	}
 	return pairs
+}
+
+// stagingUmbrellas lists every umbrella path the bundler ran in: one init run per variant, each
+// in <work>/runs/<variant>. StagingDir is the base (Postgres) run; each overlay ran beside it, and
+// its files (and the post-init files cached from it) hold that sibling's path. The paths keep the
+// bundler's own separators, whatever OS reads them.
+func stagingUmbrellas(m Manifest) []string {
+	cut := strings.LastIndexAny(m.StagingDir, `/\`)
+	if cut < 0 {
+		return []string{m.StagingDir + "/" + m.Sentinel + "_umbrella"}
+	}
+	runs, sep := m.StagingDir[:cut+1], m.StagingDir[cut:cut+1]
+	out, seen := []string{}, map[string]bool{}
+	for _, variant := range append([]string{m.StagingDir[cut+1:]}, m.Overlays...) {
+		if !seen[variant] {
+			out = append(out, runs+variant+sep+m.Sentinel+"_umbrella")
+		}
+		seen[variant] = true
+	}
+	return out
 }
 
 // Copy writes src into dest, renaming paths and contents with r. Binary files copy as-is.

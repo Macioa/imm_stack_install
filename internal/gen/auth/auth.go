@@ -17,6 +17,8 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/authui"
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/api"
+	"github.com/Macioa/imm_stack_install/internal/gen/components"
+	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
 	"github.com/Macioa/imm_stack_install/internal/history"
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/logx"
@@ -51,6 +53,9 @@ func writeFiles(a api.ApiAppData) error {
 			continue
 		}
 		rel := r.Replace(f)
+		if AddDb != nil && rel == authDbMix(a) {
+			continue
+		}
 		if mm := migrationRe.FindStringSubmatch(rel); mm != nil {
 			rel = strings.Replace(rel, mm[2]+"_", stamps[mm[2]]+"_", 1)
 		}
@@ -64,6 +69,13 @@ func writeFiles(a api.ApiAppData) error {
 		})
 	}
 	return cmdutil.Parallel(steps...)
+}
+
+// authDbMix is the auth database app's mix.exs. Its cached copy already had its packages moved to
+// config :imm_dep_manager by the bundler's run, so add_db's own generator writes it instead: the
+// packages then reach this project's config with every other app's.
+func authDbMix(a api.ApiAppData) string {
+	return "apps/" + a.AppNameSnake + "_" + a.ApiNameSnake + "_db/mix.exs"
 }
 
 // newStamps maps each cached migration timestamp to now + its rank in seconds.
@@ -107,9 +119,23 @@ func mixDependency(a api.ApiAppData) error {
 	return webAndCoreDeps(a)
 }
 
+const (
+	credoDep      = "{:credo, \"~> 1.7\", only: [:dev, :test], runtime: false},\n      "
+	ithibatiAlias = "\n      \"ithibati.check\": [\"compile\", \"ithibati.doctor\", \"credo --checks Ithibati\"],"
+)
+
+// writeAuthDeps adds the auth deps and the ithibati.check alias. A cached mix.exs kept credo (an
+// only: dep stays in the app) and the alias through the bundler's run, so those are not added twice.
 func writeAuthDeps(file, content string) error {
-	content = corsPlugRe.ReplaceAllLiteralString(content, "{:pbkdf2_elixir, \"~> 3.0\"},\n      {:ithibati, \"~> 0.11\"},\n      {:nimble_totp, \"~> 1.0\"},\n      {:credo, \"~> 1.7\", only: [:dev, :test], runtime: false},\n      {:cors_plug, \"~> 3.0\"},")
-	content = strings.Replace(content, "setup: [\"deps.get\"],", "setup: [\"deps.get\"],\n      \"ithibati.check\": [\"compile\", \"ithibati.doctor\", \"credo --checks Ithibati\"],", 1)
+	credo, alias := credoDep, ithibatiAlias
+	if strings.Contains(content, "{:credo,") {
+		credo = ""
+	}
+	if strings.Contains(content, "\"ithibati.check\":") {
+		alias = ""
+	}
+	content = corsPlugRe.ReplaceAllLiteralString(content, "{:pbkdf2_elixir, \"~> 3.0\"},\n      {:ithibati, \"~> 0.11\"},\n      {:nimble_totp, \"~> 1.0\"},\n      "+credo+"{:cors_plug, \"~> 3.0\"},")
+	content = strings.Replace(content, "setup: [\"deps.get\"],", "setup: [\"deps.get\"],"+alias, 1)
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		return err
 	}
@@ -165,6 +191,14 @@ func addAuthModules(a api.ApiAppData) error {
 		return err
 	}
 	if err := api.Inject(a); err != nil {
+		return err
+	}
+	// add_api's release step, after its config injectors write config.exs: the auth app is a
+	// component, in the README's apps and the compose files
+	if _, err := components.InjectComponentToConfig(a.AppData, a.ApiNameSnake, a.Name(), ""); err != nil {
+		return err
+	}
+	if err := initdocker.SyncDocker(a.AppData); err != nil {
 		return err
 	}
 	if AddDb != nil {
@@ -271,7 +305,8 @@ func AddAuth(a api.ApiAppData, uiDirs []string) error {
 
 // installUI writes the auth UI packages into apps/package.json and starts their offline install in
 // the background, so linking antd's ~4,500 files (9 s on Windows) overlaps the rest of -add_auth.
-// Nothing after it edits package.json. The returned func waits for it. With the auth system already
+// Nothing after it edits package.json. The returned func waits for it. TS installs before its
+// config injectors format; here a format that fails while packages are relinked runs again after. With the auth system already
 // generated, the deps are there, and the install just runs at the end.
 func installUI(a api.ApiAppData, generated bool) func() error {
 	pnpm := func() error {
@@ -283,9 +318,11 @@ func installUI(a api.ApiAppData, generated bool) func() error {
 	if err := uiDependencies(a); err != nil {
 		return func() error { return err }
 	}
-	done := make(chan error, 1)
-	go func() { done <- pnpm() }()
-	return func() error { return <-done }
+	done, linked := make(chan error, 1), make(chan struct{})
+	go func() { done <- pnpm(); close(linked) }()
+	// The project's format alias runs oxfmt from node_modules, which this install is relinking
+	fsgen.WaitFor(func() { <-linked })
+	return func() error { err := <-done; fsgen.WaitFor(nil); return err }
 }
 
 var depsTopRe = regexp.MustCompile(`(defp deps do\s*\n\s*\[)`)
