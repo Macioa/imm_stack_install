@@ -12,7 +12,7 @@
  * await installBundle({ mobile: true });
  * ```
  */
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BUNDLE_DIR, HOME_DIR, TEST_DIR } from "./paths.mjs";
 import { runTool } from "./tool.mjs";
@@ -22,11 +22,15 @@ const INSTALL_TIME = 60 * 60_000;
 /** -install also sets up the coding agents it finds; these keep it out of the person's own */
 const TEST_AGENTS = { CLAUDE_CONFIG_DIR: join(HOME_DIR, ".claude") };
 
-/** Yes to the first question, "Install tools for mobile development?"; no answer means no */
+/** Yes to "Install tools for mobile development?"; no answer means no */
 const answers = (mobile) => (mobile ? "y\n" : "");
+
+/** Without an agent -install first asks for its folder, which would take the mobile answer */
+const addTestAgent = () => mkdirSync(TEST_AGENTS.CLAUDE_CONFIG_DIR, { recursive: true });
 
 /** Downloads nothing when the published bundle is already installed */
 const installBundle = async ({ mobile = false } = {}) => {
+  if (mobile) addTestAgent();
   const _installed = await runTool("install", [], {
       cwd: TEST_DIR,
       env: { IMM_STACK_NO_BROWSER: "1", ...TEST_AGENTS },
