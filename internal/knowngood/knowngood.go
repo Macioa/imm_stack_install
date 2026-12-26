@@ -6,12 +6,14 @@ package knowngood
 
 import (
 	_ "embed"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/Macioa/imm_stack_install/internal/progress"
 	"github.com/Macioa/imm_stack_install/internal/run"
 )
 
@@ -224,7 +226,31 @@ func MixDepsGet(umbrella, caller string, skipUI bool) error {
 	} else {
 		SeedPnpmLock(filepath.Join(umbrella, "apps"))
 	}
-	_, err := run.Shell(umbrella, "mix deps.get", run.Opts{Env: env, Caller: caller})
+	o := run.Opts{Env: env, Caller: caller, Quiet: true, QuietTee: os.Stdout}
+	out, err := run.Shell(umbrella, "mix deps.get", o)
+	if err == nil || !needsHexDownload(out) {
+		return err
+	}
+	return downloadDeps(umbrella, o)
+}
+
+// needsHexDownload tells whether an offline mix deps.get stopped at a package outside the bundle.
+func needsHexDownload(output string) bool {
+	return strings.Contains(output, "Hex is running in offline mode") && strings.Contains(output, "not cached locally")
+}
+
+// downloadDeps fetches the packages the bundle leaves out (a log stream worker's Kafka client) from
+// Hex. They stay in the tool's Hex cache, so the next run is offline again.
+func downloadDeps(umbrella string, o run.Opts) error {
+	if page, err := progress.StartWeb("Immutable Stack packages"); err == nil && page != "" {
+		fmt.Println("  progress page " + page)
+	}
+	o.Env, o.QuietTee = append(append([]string{}, o.Env...), "HEX_OFFLINE=0"), nil
+	err := progress.Step("downloading Hex packages", func() error {
+		_, err := run.Shell(umbrella, "mix deps.get", o)
+		return err
+	})
+	progress.Complete(err)
 	return err
 }
 

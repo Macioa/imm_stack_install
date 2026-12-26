@@ -36,3 +36,13 @@ func TestSeedPnpmLockWritesKnownWhenMissing(t *testing.T) {
 		t.Fatalf("second seed added %d", len(got))
 	}
 }
+
+func TestNeedsHexDownloadOnlyForPackagesOutsideTheBundle(t *testing.T) {
+	missing := "** (Mix) Hex is running in offline mode and the registry entry for package broadway is not cached locally"
+	if !needsHexDownload(missing) {
+		t.Error("a package outside the bundle must be downloaded")
+	}
+	if needsHexDownload("** (Mix) Hex dependency resolution failed") {
+		t.Error("another failure must not go online")
+	}
+}
