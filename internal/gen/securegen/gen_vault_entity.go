@@ -167,7 +167,7 @@ func GenVaultEntity(g Generator) error {
 			if migrationExists(g.Target.MigrationDir, g.Generate.DatabaseTable) {
 				return nil
 			}
-			_, err := fsgen.Generate(g.Target.MigrationDir, textutil.MigrationTimestamp()+"_create_"+g.Generate.DatabaseTable+".exs", migration(g), caller)
+			_, err := fsgen.Generate(g.Target.MigrationDir, textutil.MigrationTimestamp(g.Target.MigrationDir)+"_create_"+g.Generate.DatabaseTable+".exs", migration(g), caller)
 			return err
 		},
 		func() error {

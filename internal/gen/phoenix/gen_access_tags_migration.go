@@ -43,7 +43,7 @@ func accessTagsMigrationFile(dir, singleSnake string) string {
 			return e.Name()
 		}
 	}
-	return textutil.MigrationTimestamp() + suffix
+	return textutil.MigrationTimestamp(dir) + suffix
 }
 
 // accessTagsMigration ports migration.
