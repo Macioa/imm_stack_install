@@ -77,15 +77,13 @@ jobs:
         working-directory: ${{ runner.temp }}/envtest_umbrella
         run: imm_stack_install -add_auth -quick
 
-      # No llm configured: repair explains how to set one and exits 0
-      - name: Links, settings and repair
+      - name: Links and settings
         working-directory: ${{ runner.temp }}/envtest_umbrella
         run: |
           imm_stack_install -links
           imm_stack_install -settings ci: true
           imm_stack_install -settings -get ci
           imm_stack_install -settings -print
-          imm_stack_install -repair apps/envtest/lib/party_guest_context.ex party_guest -t CONTEXT
 
       - name: Compile and test
         working-directory: ${{ runner.temp }}/envtest_umbrella
