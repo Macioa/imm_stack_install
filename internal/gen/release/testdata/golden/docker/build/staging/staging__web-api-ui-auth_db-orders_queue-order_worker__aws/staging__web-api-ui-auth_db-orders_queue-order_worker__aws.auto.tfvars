@@ -4,6 +4,8 @@ region = "us-east-1"
 # vpc_id     = "vpc-..."       # empty: the account's default VPC
 # subnet_ids = ["subnet-..."]  # empty: that VPC's subnets
 # ingress_cidrs = ["0.0.0.0/0"]
+# certificate_arn = "arn:aws:acm:..."  # required by a -public release
+# public_subnet_ids = ["subnet-..."]   # -public: empty, subnet_ids
 
 # Secrets never go here. Database passwords, most specific first:
 #   TF_VAR_db_password (infisical run --env=staging -- terraform apply),

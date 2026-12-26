@@ -1,5 +1,5 @@
-# How the containers reach the databases. Terraform's Infisical login needs write access here; a
-# secret of the same name in the project's root wins over these
+# How the containers reach the databases and queues. Terraform's Infisical login needs write access
+# here; a secret of the same name in the project's root wins over these
 resource "infisical_secret_folder" "release" {
   name             = "${releaseResource}"
   environment_slug = var.infisical_env
@@ -8,15 +8,15 @@ resource "infisical_secret_folder" "release" {
 }
 
 locals {
-  db_settings = {
+  release_settings = {
 ${settings}
   }
 }
 
-resource "infisical_secret" "db" {
+resource "infisical_secret" "release" {
   for_each     = toset([${names}])
   name         = each.key
-  value        = local.db_settings[each.key]
+  value        = local.release_settings[each.key]
   env_slug     = var.infisical_env
   workspace_id = var.infisical_project_id
   folder_path  = "/\${infisical_secret_folder.release.name}"

@@ -1,7 +1,7 @@
 name: Install test
 
 # Tests a published bundle the way a user gets it: builds imm_stack_install from this commit (the
-# latest tagged release can predate the bundle), runs -install against the rolling `bundles` release
+# latest tagged release can predate the bundle), runs -install against this port's bundles release
 # on a fresh tool home, then inits a project and runs and times every core command. It then installs
 # the mobile tools (answering y in the terminal) and adds a mobile app. Every step must exit 0.
 # Manual only: run it after "Build bundle" uploads a platform.
@@ -64,7 +64,7 @@ jobs:
       - name: Build imm_stack_install
         run: go build -o "$BIN$(go env GOEXE)" .
 
-      # The default bundle URL is this repo's `bundles` release. A closed stdin skips the optional tools.
+      # The default bundle URL is this port's `bundles-<short sha>` release. A closed stdin skips the optional tools.
       - name: Install (downloads the bundle)
         run: time "$BIN" -install < /dev/null
 

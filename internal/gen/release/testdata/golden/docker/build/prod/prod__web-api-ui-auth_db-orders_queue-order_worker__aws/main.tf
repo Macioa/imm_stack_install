@@ -1,4 +1,4 @@
-# prod__web-api-ui-auth_db-orders_queue-order_worker on AWS: written once by immutable -release, never overwritten.
+# prod__web-api-ui-auth_db-orders_queue-order_worker on AWS: written once by immutable -release; only -force overwrites it.
 # Images: build each target of prod__web-api-ui-auth_db-orders_queue-order_worker.dockerfile and push it as <component>:${var.image_tag}.
 # Each database component is its own managed Postgres server, as in compose.isolated.yaml.
 
@@ -42,7 +42,7 @@ variable "assign_public_ip" {
 
 variable "ingress_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the web containers, e.g. a load balancer's subnet"
+  description = "CIDR blocks allowed to reach the web containers, or the load balancer of a public release"
   default     = ["0.0.0.0/0"]
 }
 
@@ -209,8 +209,8 @@ resource "aws_db_instance" "my_app_auth_db" {
   final_snapshot_identifier = "prod-my-app-auth-db-final"
 }
 
-# How the containers reach the databases. Terraform's Infisical login needs write access here; a
-# secret of the same name in the project's root wins over these
+# How the containers reach the databases and queues. Terraform's Infisical login needs write access
+# here; a secret of the same name in the project's root wins over these
 resource "infisical_secret_folder" "release" {
   name             = "prod-my-app-web-api-ui-auth-db-orders-4789b5"
   environment_slug = var.infisical_env
@@ -219,19 +219,21 @@ resource "infisical_secret_folder" "release" {
 }
 
 locals {
-  db_settings = {
+  release_settings = {
     AUTH_DATABASE_HOST     = var.db_proxy ? aws_db_proxy.my_app_auth_db[0].endpoint : aws_db_instance.my_app_auth_db.address
     AUTH_DATABASE_NAME     = "my_app_auth_db"
     AUTH_DATABASE_USER     = "postgres"
     AUTH_DATABASE_PASSWORD = local.db_passwords["my_app_auth_db"]
     AUTH_DATABASE_SSL      = "true"
+    AUTH_DATABASE_SSL_CA   = "/etc/ssl/aws-databases.pem"
+    QUEUE_NAME_PREFIX      = "prod-"
   }
 }
 
-resource "infisical_secret" "db" {
-  for_each     = toset(["AUTH_DATABASE_HOST", "AUTH_DATABASE_NAME", "AUTH_DATABASE_USER", "AUTH_DATABASE_PASSWORD", "AUTH_DATABASE_SSL"])
+resource "infisical_secret" "release" {
+  for_each     = toset(["AUTH_DATABASE_HOST", "AUTH_DATABASE_NAME", "AUTH_DATABASE_USER", "AUTH_DATABASE_PASSWORD", "AUTH_DATABASE_SSL", "AUTH_DATABASE_SSL_CA", "QUEUE_NAME_PREFIX"])
   name         = each.key
-  value        = local.db_settings[each.key]
+  value        = local.release_settings[each.key]
   env_slug     = var.infisical_env
   workspace_id = var.infisical_project_id
   folder_path  = "/${infisical_secret_folder.release.name}"
@@ -286,7 +288,7 @@ resource "aws_ecs_service" "web" {
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = var.assign_public_ip
   }
-  depends_on = [infisical_secret.db]
+  depends_on = [infisical_secret.release]
 }
 
 resource "aws_ecr_repository" "api" {
@@ -338,7 +340,7 @@ resource "aws_ecs_service" "api" {
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = var.assign_public_ip
   }
-  depends_on = [infisical_secret.db]
+  depends_on = [infisical_secret.release]
 }
 
 resource "aws_ecr_repository" "ui" {
@@ -385,7 +387,7 @@ resource "aws_ecs_service" "ui" {
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = var.assign_public_ip
   }
-  depends_on = [infisical_secret.db]
+  depends_on = [infisical_secret.release]
 }
 
 resource "aws_ecr_repository" "orders_queue" {
@@ -436,7 +438,7 @@ resource "aws_ecs_service" "orders_queue" {
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = var.assign_public_ip
   }
-  depends_on = [infisical_secret.db]
+  depends_on = [infisical_secret.release]
 }
 
 # Seconds a function call may run
@@ -465,13 +467,13 @@ resource "aws_cloudwatch_log_group" "tasks" {
 }
 
 resource "aws_sqs_queue" "orders_dlq" {
-  name                      = "orders-dlq"
+  name                      = "prod-orders-dlq"
   message_retention_seconds = 1209600
 }
 
-# Named by the queue id, as imm_queue finds it. Visible longer than a function call may run
+# Named as imm_queue finds it. Visible longer than a function call may run
 resource "aws_sqs_queue" "orders" {
-  name                       = "orders"
+  name                       = "prod-orders"
   visibility_timeout_seconds = var.function_timeout * 6
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.orders_dlq.arn
@@ -539,7 +541,7 @@ resource "aws_lambda_function" "order_worker" {
     subnet_ids         = local.subnet_ids
     security_group_ids = [aws_security_group.app.id]
   }
-  depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs, infisical_secret.db]
+  depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs, infisical_secret.release]
 }
 
 # Failed messages of a batch go back to the queue alone, then to the dead-letter queue

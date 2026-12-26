@@ -1,6 +1,6 @@
 // Package processon ports readers/get_process_on.ts: where each queue's workers run. It reads the
 // queue entries of config :imm_queue in config/config.exs and the env's
-// `config :imm_queue, process_on: [<queue_id>: :lambda | :cloud_run]` in config/<env>/config.exs.
+// `config :imm_queue, process_on: [<queue_id>: :lambda | :cloud_run | :container_app]` in config/<env>/config.exs.
 // A queue that is not listed runs on :server. -add_worker writes it; -release reads it.
 package processon
 
@@ -21,7 +21,7 @@ import (
 const DefaultMaxConcurrency = 10
 
 // FunctionProcessOn: the places a queue's workers can run off the server.
-var FunctionProcessOn = []string{"lambda", "cloud_run"}
+var FunctionProcessOn = []string{"lambda", "cloud_run", "container_app"}
 
 // QueueEntry: one `[id: "orders", ...]` entry of queues_and_streams.
 type QueueEntry struct {
@@ -29,6 +29,7 @@ type QueueEntry struct {
 	Type           string
 	Handler        string
 	MaxConcurrency int
+	Ordered        bool     // messages of one key run one after another
 	WorkerModules  []string // as listed in workers: [...]
 }
 
@@ -48,6 +49,7 @@ var (
 	typeRe      = regexp.MustCompile(`type:\s*:(\w+)`)
 	handlerRe   = regexp.MustCompile(`handler:\s*:(\w+)`)
 	maxConcRe   = regexp.MustCompile(`max_concurrency:\s*(\d+)`)
+	orderedRe   = regexp.MustCompile(`ordering:\s*:(partitioned|global)_fifo`)
 	workersRe   = regexp.MustCompile(`workers:\s*\[([^\]]*)\]`)
 )
 
@@ -120,7 +122,7 @@ func toEntry(id, rest string) QueueEntry {
 	if n := attr(rest, maxConcRe); n != "" {
 		conc, _ = strconv.Atoi(n)
 	}
-	return QueueEntry{ID: id, Type: typ, Handler: attr(rest, handlerRe), MaxConcurrency: conc, WorkerModules: textutil.CommaList(attr(rest, workersRe))}
+	return QueueEntry{ID: id, Type: typ, Handler: attr(rest, handlerRe), MaxConcurrency: conc, Ordered: orderedRe.MatchString(rest), WorkerModules: textutil.CommaList(attr(rest, workersRe))}
 }
 
 // entries: each entry's id and its text up to the closing bracket.

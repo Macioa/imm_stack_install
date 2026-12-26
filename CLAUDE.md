@@ -124,7 +124,7 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 ## Mobile bundle
 
 - The pnpm packages only Expo / React Native / mobile testing use are in a separate
-  **mobile bundle** (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release, `internal/mobilekit`).
+  **mobile bundle** (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the port's `bundles-<short sha>` release, `internal/mobilekit`).
   It downloads only when the user picks "Tools for mobile development" after `-install` (rule 8 progress,
   rule 10: a current one is not downloaded again), and its files are merged into the tool's pnpm store,
   so `-add_mobile` installs from disk. The main bundle must not carry them.
@@ -133,8 +133,9 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 
 ## Status
 
-- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-22, ImmutableStack 1.0.1-beta-alpha.2), with `-add_graphql`. Check with step 1 of UPDATING.md
+- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-25, ImmutableStack 1.0.1-beta-alpha.3), with `-release -public` and `-force`. Check with step 1 of UPDATING.md
   before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
 - Tool releases carry the ImmutableStack version they port (`v1.0.1-beta-alpha.2`); installer-only fixes add a digit (`v1.0.1-beta-alpha.1.2`). Don't tag without asking.
-- `windows_amd64` and `linux_amd64` bundles are rebuilt for that commit (2026-12-22). Other platforms' bundles are stale until rebuilt (`versions/bundle_main.json`). The `linux_amd64` bundle was built on Ubuntu 24.04 (glibc 2.39): the "Build bundle" workflow's `ubuntu-latest` runner makes an Erlang that needs glibc 2.43 and won't start on Ubuntu 24.04. Don't trigger bundle builds without asking.
-- All CI workflows run manually only.
+- `windows_amd64`, `linux_amd64` and `linux_arm64` bundles are rebuilt for that commit and published on its own `bundles-a85b3b8` release (RELEASING.md). `versions/bundle_main.json` says which platforms are current. The `linux_amd64` bundle was built on Ubuntu 24.04 (glibc 2.39): the "Build bundle" workflow's `ubuntu-latest` runner makes an Erlang that needs glibc 2.43 and won't start on Ubuntu 24.04. Don't trigger bundle builds without asking.
+- Every CI workflow runs manually only, except "End-to-end tests" (`e2e.yml`), which runs on each pull request to `main`.
+- `test/` is ImmutableStack's two end-to-end suites, driven by this repo's binary and bundle ([test/README.md](test/README.md)). Re-copy them with each port; the installer's own edits are listed there.

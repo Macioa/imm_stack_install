@@ -16,6 +16,8 @@ import (
 type Release struct {
 	Env        string
 	Components []Component
+	// IsPublic: anyone may call its APIs once deployed (-public)
+	IsPublic bool
 }
 
 // ReleaseName: prod__web-auth-auth_db, the env and its components
@@ -119,13 +121,18 @@ func GenReleaseDockerfile(a appdata.AppData, r Release) ([]string, error) {
 
 var providers = map[string]func(appdata.AppData, Release, string) string{"gcp": tfGcp, "aws": tfAws, "azure": tfAzure}
 
-// GenReleaseTerraform: main.tf in the release's own folder, docker/build/<env>/<env>__<components>__<cloud>/
-func GenReleaseTerraform(a appdata.AppData, r Release, cloud string) ([]string, error) {
-	return generateOnce(TerraformDir(a, r, cloud), "main.tf", providers[cloud](a, r, ReleaseName(r)), "gen_release_terraform")
+// GenReleaseTerraform: main.tf in the release's own folder, docker/build/<env>/<env>__<components>__<cloud>/,
+// written once unless force replaces the one that is there
+func GenReleaseTerraform(a appdata.AppData, r Release, cloud string, force bool) ([]string, error) {
+	write := generateOnce
+	if force {
+		write = generate
+	}
+	return write(TerraformDir(a, r, cloud), "main.tf", providers[cloud](a, r, ReleaseName(r)), "gen_release_terraform")
 }
 
-func terraformFiles(a appdata.AppData, r Release, cloud string) ([]string, error) {
-	tf, err := GenReleaseTerraform(a, r, cloud)
+func terraformFiles(a appdata.AppData, r Release, cloud string, force bool) ([]string, error) {
+	tf, err := GenReleaseTerraform(a, r, cloud, force)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +173,13 @@ func mobileReleaseError(cs []Component, cloud string) string {
 	return ""
 }
 
+func publicReleaseError(a appdata.AppData, r Release) string {
+	if r.IsPublic && len(r.Components) > 0 && len(endpointsOf(a, r)) == 0 {
+		return "-public opens APIs and UIs, and this release has none."
+	}
+	return ""
+}
+
 // iosStepsOnMac: iOS needs macOS and Xcode, so no dockerfile: the steps to run on a Mac
 func iosStepsOnMac(c Component) []string {
 	return []string{
@@ -185,18 +199,32 @@ type Result struct {
 	Notes   []string
 }
 
+// Opts ports ReleaseOpts; "" is no cloud, and the platform is android unless it says ios.
+type Opts struct {
+	Names           []string
+	Cloud, Platform string
+	// IsPublic lets anyone call its APIs once deployed; Force replaces the main.tf that is there
+	IsPublic, Force bool
+}
+
 // Run ports release: docker/build/<env>/<env>__<components>.dockerfile, and for a cloud
-// <env>__<components>__<cloud>/main.tf with its .auto.tfvars. Each is written only when new.
-// When no component matches, nothing is written.
-func Run(a appdata.AppData, env string, names []string, cloud, platform string) (Result, error) {
-	r := Release{env, namedOrAllButMobile(GetComponents(a), names)}
-	if e := mobileReleaseError(r.Components, cloud); e != "" {
+// <env>__<components>__<cloud>/main.tf with its .auto.tfvars. Each is written only when new; Force
+// replaces main.tf, never the .auto.tfvars, which holds the developer's values. When no component
+// matches, nothing is written.
+func Run(a appdata.AppData, env string, o Opts) (Result, error) {
+	cloud := o.Cloud
+	r := Release{Env: env, Components: namedOrAllButMobile(GetComponents(a), o.Names), IsPublic: o.IsPublic}
+	e := mobileReleaseError(r.Components, cloud)
+	if e == "" {
+		e = publicReleaseError(a, r)
+	}
+	if e != "" {
 		return Result{Release: r, Files: []string{}, Error: e, Notes: []string{}}, nil
 	}
 	if len(r.Components) == 0 {
 		return Result{Release: r, Files: []string{}, Notes: []string{}}, nil
 	}
-	if r.Components[0].Kind == "mobile" && platform == "ios" {
+	if r.Components[0].Kind == "mobile" && o.Platform == "ios" {
 		return Result{Release: r, Files: []string{}, Notes: iosStepsOnMac(r.Components[0])}, nil
 	}
 	files, err := GenReleaseDockerfile(a, r)
@@ -204,7 +232,7 @@ func Run(a appdata.AppData, env string, names []string, cloud, platform string) 
 		return Result{}, err
 	}
 	if cloud != "" {
-		tf, err := terraformFiles(a, r, cloud)
+		tf, err := terraformFiles(a, r, cloud, o.Force)
 		if err != nil {
 			return Result{}, err
 		}

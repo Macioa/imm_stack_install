@@ -1,0 +1,20 @@
+# A local Infisical for the cloud tests only. Its keys protect nothing outside this machine.
+name: imm_cloud_infisical
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: infisical, POSTGRES_PASSWORD: infisical, POSTGRES_DB: infisical }
+    healthcheck: { test: pg_isready -U infisical, interval: 2s, retries: 30 }
+  redis:
+    image: redis:7-alpine
+  infisical:
+    image: infisical/infisical:latest@sha256:57107767411ae8bafaaf15abe3ce264e09eae4d51b7b11ad9b84911ca57af53a
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:8799:8080"]
+    environment:
+      DB_CONNECTION_URI: postgres://infisical:infisical@db:5432/infisical
+      REDIS_URL: redis://redis:6379
+      ENCRYPTION_KEY: 6c1fe4e407b8911c104518103505b218
+      AUTH_SECRET: 5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE=
+      SITE_URL: http://host.docker.internal:8799
+      TELEMETRY_ENABLED: "false"

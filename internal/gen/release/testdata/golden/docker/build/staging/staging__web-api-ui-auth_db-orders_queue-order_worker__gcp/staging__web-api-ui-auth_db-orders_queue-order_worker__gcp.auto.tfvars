@@ -4,6 +4,7 @@ region = "us-central1"
 # project    = "my-project"  # empty: the project of the gcloud credentials
 # network    = "default"
 # subnetwork = "default"
+# public_access = true       # anyone may call; false: only callers with a Google login
 
 # Secrets never go here. Database passwords, most specific first:
 #   TF_VAR_db_password (infisical run --env=staging -- terraform apply),

@@ -67,7 +67,7 @@ func tf(t *testing.T, a appdata.AppData, cloud string, names ...string) string {
 }
 
 func tfEnv(t *testing.T, a appdata.AppData, env, cloud string, names ...string) string {
-	r := Release{env, namedOrAllButMobile(GetComponents(a), names)}
+	r := Release{Env: env, Components: namedOrAllButMobile(GetComponents(a), names)}
 	out := providers[cloud](a, r, ReleaseName(r))
 	if strings.Contains(out, "${") && !strings.Contains(out, "${var.") {
 		t.Fatal(out)
@@ -82,8 +82,8 @@ func TestTerraformAwsLambda(t *testing.T) {
 		`resource "aws_sqs_queue" "orders" {`,
 		`resource "aws_lambda_function" "order_worker" {`,
 		`reserved_concurrent_executions = var.order_worker_max_concurrency`,
-		`resource "infisical_secret" "db" {`,
-		`depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs, infisical_secret.db]`,
+		`resource "infisical_secret" "release" {`,
+		`depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs, infisical_secret.release]`,
 		`APP_ENV                 = "prod"`,
 		`resource "aws_db_proxy" "my_app_db" {`,
 		`resource "aws_iam_role_policy" "publish_orders" {`,
@@ -100,7 +100,7 @@ func TestTerraformAwsLambda(t *testing.T) {
 	}
 	// staging has no config file of its own: prod's process_on is read
 	staging := tfEnv(t, a, "staging", "aws")
-	if !strings.Contains(staging, `MY_APP_DATABASE_POOL_SIZE = "2"`) || strings.Contains(staging, "infisical_secret.db") {
+	if !strings.Contains(staging, `MY_APP_DATABASE_POOL_SIZE = "2"`) || strings.Contains(staging, "infisical_secret.release") {
 		t.Fatal(staging)
 	}
 	if strings.Contains(out, `resource "aws_ecs_service" "order_worker"`) {
@@ -111,7 +111,7 @@ func TestTerraformAwsLambda(t *testing.T) {
 	if !strings.Contains(alone, `data "aws_sqs_queue" "orders" {`) || strings.Contains(alone, "aws_ecs_cluster") {
 		t.Fatal(alone)
 	}
-	if w := QueueWarnings(a, Release{"prod", namedOrAllButMobile(GetComponents(a), []string{"order_worker"})}, "aws"); len(w) != 1 || !strings.Contains(w[0], "first apply a release holding orders_queue") {
+	if w := QueueWarnings(a, Release{Env: "prod", Components: namedOrAllButMobile(GetComponents(a), []string{"order_worker"})}, "aws"); len(w) != 1 || !strings.Contains(w[0], "first apply a release holding orders_queue") {
 		t.Fatal(w)
 	}
 }
@@ -133,7 +133,7 @@ func TestTerraformGcpCloudRun(t *testing.T) {
 			t.Fatal(want, "\n", out)
 		}
 	}
-	if w := QueueWarnings(a, Release{"prod", GetComponents(a)}, "aws"); len(w) != 1 || !strings.Contains(w[0], "needs -cloud gcp, not aws") {
+	if w := QueueWarnings(a, Release{Env: "prod", Components: GetComponents(a)}, "aws"); len(w) != 1 || !strings.Contains(w[0], "needs -cloud gcp, not aws") {
 		t.Fatal(w)
 	}
 }
@@ -147,23 +147,20 @@ func TestTerraformAzure(t *testing.T) {
 
 func TestTfvars(t *testing.T) {
 	a := queueFixture(t, "lambda")
-	r := Release{"prod", namedOrAllButMobile(GetComponents(a), nil)}
+	r := Release{Env: "prod", Components: namedOrAllButMobile(GetComponents(a), nil)}
 	got := tfvars(a, r, "aws")
 	if !strings.HasPrefix(got, "# prod__web-db-orders_queue-order_worker__aws: plain values") || !strings.Contains(got, "# order_worker_max_concurrency = 7\n") {
 		t.Fatal(got)
 	}
 	az := tfvars(a, r, "azure")
-	if !strings.Contains(az, "TF_VAR_db_password is every database's password.") || !strings.Contains(az, "all of them from this project (required)") {
+	if !strings.Contains(az, "<PREFIX>_DATABASE_PASSWORD in the Infisical project") || !strings.Contains(az, "all of them from this project (required)") {
 		t.Fatal(az)
-	}
-	if strings.Contains(az, "<PREFIX>_DATABASE_PASSWORD") {
-		t.Fatal("azure has no Infisical provider to look passwords up with")
 	}
 }
 
 func TestReleaseResource(t *testing.T) {
 	a := queueFixture(t, "lambda")
-	long := Release{"production", []Component{{Name: "a_very_long_component_name"}, {Name: "another_long_one"}}}
+	long := Release{Env: "production", Components: []Component{{Name: "a_very_long_component_name"}, {Name: "another_long_one"}}}
 	if got := releaseResource(a, long); len(got) != 45 || !strings.HasPrefix(got, "production-my-app-a-very-long-componen-") {
 		t.Fatal(got)
 	}
@@ -172,9 +169,40 @@ func TestReleaseResource(t *testing.T) {
 	}
 }
 
+func TestForceRewritesMainTfAlone(t *testing.T) {
+	a := queueFixture(t, "lambda")
+	o := Opts{Names: []string{"web"}, Cloud: "aws", Platform: "android"}
+	first, err := Run(a, "prod", o)
+	if err != nil || len(first.Files) != 3 {
+		t.Fatal(err, first)
+	}
+	for _, f := range first.Files {
+		_ = os.WriteFile(f, []byte("edited"), 0o644)
+	}
+	if again, _ := Run(a, "prod", o); len(again.Files) != 0 {
+		t.Fatal(again.Files)
+	}
+	o.Force = true
+	forced, err := Run(a, "prod", o)
+	if err != nil || len(forced.Files) != 1 || filepath.Base(forced.Files[0]) != "main.tf" {
+		t.Fatal(err, forced.Files)
+	}
+	if raw, _ := os.ReadFile(forced.Files[0]); string(raw) == "edited" {
+		t.Fatal("main.tf was left as it was")
+	}
+}
+
+func TestPublicNeedsAnEndpoint(t *testing.T) {
+	a := queueFixture(t, "lambda")
+	res, _ := Run(a, "prod", Opts{Names: []string{"order_worker"}, Cloud: "aws", Platform: "android", IsPublic: true})
+	if res.Error != "-public opens APIs and UIs, and this release has none." {
+		t.Fatal(res)
+	}
+}
+
 func TestEmptyReleaseWritesNothing(t *testing.T) {
 	a := queueFixture(t, "lambda")
-	res, err := Run(a, "prod", []string{"nope"}, "aws", "android")
+	res, err := Run(a, "prod", Opts{Names: []string{"nope"}, Cloud: "aws", Platform: "android"})
 	if err != nil || len(res.Files) != 0 || len(res.Release.Components) != 0 {
 		t.Fatal(err, res)
 	}

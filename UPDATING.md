@@ -68,7 +68,7 @@ to Go files one to one.
    ```
 5. **Rebuild the bundles.** Before you do, read [PNPM.md](PNPM.md) if `pnpm_version` changed or anything touching pnpm, the store or the installer changed. After rebuilding, run its verification checklist on a fresh tool home. The second run of anything hides first-run problems.
    Every rebuild rewrites its platform's entry in `versions/bundle_main.json`; commit it (rule 9).
-   Run the manual "Build bundle" workflow once per platform. It builds the TS tool at the new commit, runs init and uploads `imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256` to the rolling `bundles` release, replacing the old asset with no git history. See [RELEASING.md](RELEASING.md). A local `go run ./tools/bundler -out dist` builds the same bundle on the matching OS.
+   Run the manual "Build bundle" workflow once per platform. It builds the TS tool at the new commit, runs init and uploads `imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256` to the port's own `bundles-<short sha>` release. See [RELEASING.md](RELEASING.md). A local `go run ./tools/bundler -out dist` builds the same bundle on the matching OS.
 6. **Commit**, using the message `Port ImmutableStack beta <short sha>`, with the `versions/` changes.
 
 ## Command checklist
@@ -85,14 +85,14 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 | `-gentemplate` | `internal/cmd/gentemplate` | ported to a4a7c71 (template text matches TS; log spacing differs) |
 | `-gen_channel` | `internal/cmd/genchannel` | ported to a4a7c71 (all files match TS) |
 | `-gen` | `internal/cmd/gen` | ported to a4a7c71 incl. `tenant`, live access tests, add_api request base (all generated files match TS for plain, tenant, live+array, add_api+add_db and add_api tenant entities; marker ids, migration timestamps and the history log aside) |
-| `-add_api` | `internal/cmd/addapi` | ported to a4a7c71 incl. `sync_docker` (README apps row, component dockerfiles, compose files) and `add_auth_app_auth` when the project has auth (files match TS, random keys aside) |
+| `-add_api` | `internal/cmd/addapi` | ported to a85b3b8 incl. `sync_docker` (README apps row, component dockerfiles, compose files) and `add_auth_app_auth` when the project has auth (files match TS, random keys aside) |
 | `-add_ui` | `internal/cmd/addui` | edits ported to 73df58e (page controller action above `serve_ui` with or without its older comment, `serve_ui` reading `<App>.Settings`, admin UI a| `-add_auth` | `internal/cmd/addauth` | injectors ported to 73df58e: email and API token blocks go after `<App>.Settings.load!` and read settings, SecurityEnv reads `<App>.Settings.all()`, the OAuth `keys.(:oauth)` runtime block is gone, the auth scheme goes into every add_api app's ApiSpec, Swagger routes use `ImmSpecNSwag.Spec` (unit tested, not compared with a TS run: the bundle predates 73df58e). `sync_graphql_auth` runs through the `auth.SyncGraphqlAuth` hook once add_graphql's port sets it. New files (admin page, password sign-in, response bodies) come from the bundle cache. Mobile wiring unit-untested |_db/release ports (components entry, prod/runtime auth config, imm_dep_manager tag). New files not compared: the bundle predates a4a7c71. Mobile wiring unit-untested |
 | `-add_db` | `internal/cmd/adddb` | ported to a4a7c71 incl. `sync_docker` (files match TS, README and docker files included) |
-| `-add_queue` | `internal/cmd/addqueue` | ported to a4a7c71 incl. `sync_docker` (files match TS, README and docker files included) |
-| `-add_worker` | `internal/cmd/addworker` | ported to a4a7c71 incl. `-process_on`/`-env` and `sync_docker` (files match TS, README and docker files included) |
+| `-add_queue` | `internal/cmd/addqueue` | ported to a85b3b8 incl. `sync_docker` (files match TS, README and docker files included) |
+| `-add_worker` | `internal/cmd/addworker` | ported to a85b3b8 incl. `-process_on`/`-env` and `sync_docker` (files match TS, README and docker files included) |
 | `-add_graphql` | `internal/cmd/addgraphql`, `internal/gen/graphql` | ported to 73df58e (templates match the TS literals byte for byte; reader and injectors unit-tested on fixtures; not run end to end against a TS project) |
 | `-add_payments` | `internal/cmd/addpayments` | ported to a4a7c71 (files match TS after a TS `-add_auth`, README and docker files included; migration timestamp and offline Hex resolution in `mix.lock` aside) |
-| `-release` | `internal/cmd/release` | ported to a4a7c71 incl. process_on queues, per-cloud `main.tf` and `.auto.tfvars` (dockerfile, `main.tf` and tfvars match TS for all components, gcp, aws, azure and single components; `.immutable_history_*.json` nests its folder keys) |
+| `-release` | `internal/cmd/release` | ported to a85b3b8 incl. `-public` and `-force`, the Azure Service Bus queue and saved settings (every file of 15 releases matches TS byte for byte, `internal/gen/release/testdata/golden`) |
 | `-add_mobile` | `internal/cmd/addmobile` | ported to a4a7c71 (all add_mobile files match TS on a Postgres project; README app row and compose files come from `initdocker.SyncDocker`, the one `sync_docker` port; not rerun end to end since) |
 | `-secure_genfile` | `internal/cmd/securegenfile` | ported (template matches TS byte for byte) |
 | `-secure_gen` | `internal/cmd/securegen`, `internal/gen/securegen` | ported (2 kinds plus a rerun: all files match TS, vault keys, migration timestamps and history logs aside) |

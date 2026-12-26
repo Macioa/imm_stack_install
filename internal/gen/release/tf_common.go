@@ -1,13 +1,12 @@
 package release
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
+	"github.com/Macioa/imm_stack_install/internal/names"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
@@ -15,8 +14,15 @@ import (
 
 var Clouds = []string{"gcp", "aws", "azure"}
 
-func commonVariables() string { return render("tf_common_variables", nil) }
-func ingressVariable() string { return render("tf_ingress_variable", nil) }
+// ingressVariable: everyone in a -public release; otherwise there is no default, so Terraform asks
+func ingressVariable(r Release) string {
+	everyone := ""
+	if r.IsPublic {
+		everyone = "\n  default     = [\"0.0.0.0/0\"]"
+	}
+	return render("tf_ingress_variable", tmpl.Vars{"default": everyone})
+}
+
 func cloudName(parts ...string) string {
 	return strings.ReplaceAll(strings.Join(parts, "-"), "_", "-")
 }
@@ -51,28 +57,6 @@ func dbVars(cloud, env string, db Component) tmpl.Vars {
 	return tmpl.Vars{"db.app": db.App, "envDb": cloudName(env, db.App), "timeSeriesComment": timeSeriesComment(cloud, db)}
 }
 
-func componentTfVars(a appdata.AppData, r Release, c Component, dbHost func(Component) string, envFn func([]pair) string) tmpl.Vars {
-	return tmpl.Vars{
-		"component.name":  c.Name,
-		"envAppComponent": cloudName(r.Env, a.AppNameSnake, c.Name),
-		"envComponent":    cloudName(r.Env, c.Name),
-		"componentCloud":  cloudName(c.Name),
-		"containerPort":   strconv.Itoa(containerPort(c)),
-		"env":             envFn(releaseEnv(a, r, c, dbHost, nil)),
-	}
-}
-
-func topVars(a appdata.AppData, r Release, cloud, name string, resources []string) tmpl.Vars {
-	return tmpl.Vars{
-		"header":           tfHeader(cloud, name),
-		"COMMON_VARIABLES": commonVariables(),
-		"INGRESS_VARIABLE": ingressVariable(),
-		"envApp":           cloudName(r.Env, a.AppNameSnake),
-		"CONTAINER_PORT":   port,
-		"resources":        strings.Join(resources, "\n\n"),
-	}
-}
-
 // maxReleaseName: IAM roles take 64 characters, suffixes included
 const maxReleaseName = 45
 
@@ -85,12 +69,7 @@ func releaseResource(a appdata.AppData, r Release) string {
 	for _, c := range r.Components {
 		parts = append(parts, c.Name)
 	}
-	full := cloudName(parts...)
-	if len(full) <= maxReleaseName {
-		return full
-	}
-	sum := sha256.Sum256([]byte(full))
-	return trailingDashes.ReplaceAllString(full[:maxReleaseName-7], "") + "-" + hex.EncodeToString(sum[:])[:6]
+	return names.ShortName(cloudName(parts...), maxReleaseName)
 }
 
 func secretVariables() string   { return render("tf_secret_variables", nil) }
@@ -146,25 +125,60 @@ func hasEndpoint(a appdata.AppData, c Component) bool {
 	return false
 }
 
+// endpointsOf: the release's components that can be called
+func endpointsOf(a appdata.AppData, r Release) []Component {
+	return filter(Runnable(r.Components), func(c Component) bool { return hasEndpoint(a, c) })
+}
+
+// dbAccess: how a cloud's database is reached. host is an HCL expression; tls holds the certificate
+// settings its server needs, named without the database's prefix.
+type dbAccess struct {
+	host func(Component) string
+	tls  func(Component) []pair
+}
+
 // dbSettings: the settings ImmReleaseManager.Db reads for one database
-func dbSettings(a appdata.AppData, db Component, dbHost func(Component) string) []pair {
+func dbSettings(a appdata.AppData, db Component, access dbAccess) []pair {
 	prefix := DbEnvPrefix(a, db)
-	return []pair{
-		{prefix + "_DATABASE_HOST", dbHost(db)},
+	out := []pair{
+		{prefix + "_DATABASE_HOST", access.host(db)},
 		{prefix + "_DATABASE_NAME", `"` + db.App + `"`},
 		{prefix + "_DATABASE_USER", `"postgres"`},
 		{prefix + "_DATABASE_PASSWORD", `local.db_passwords["` + db.App + `"]`},
 		{prefix + "_DATABASE_SSL", `"true"`},
 	}
-}
-
-// allDbSettings: databases(components).flatMap(dbSettings(appData, dbHost))
-func allDbSettings(a appdata.AppData, cs []Component, dbHost func(Component) string) []pair {
-	out := []pair{}
-	for _, db := range Databases(cs) {
-		out = append(out, dbSettings(a, db, dbHost)...)
+	for _, s := range access.tls(db) {
+		out = append(out, pair{prefix + "_DATABASE_" + s[0], s[1]})
 	}
 	return out
+}
+
+// allDbSettings: databases(components).flatMap(dbSettings(appData, access))
+func allDbSettings(a appdata.AppData, cs []Component, access dbAccess) []pair {
+	out := []pair{}
+	for _, db := range Databases(cs) {
+		out = append(out, dbSettings(a, db, access)...)
+	}
+	return out
+}
+
+// hasSecretKey: an Elixir app with a router, which signs its cookies and tokens
+func hasSecretKey(a appdata.AppData, c Component) bool { return c.Kind != "ui" && hasEndpoint(a, c) }
+
+// secretKeySetting: Infisical's SECRET_KEY_BASE, else a generated one; in prod only Infisical's
+func secretKeySetting(a appdata.AppData, r Release, c Component) []pair {
+	if isProd(r.Env) || !hasSecretKey(a, c) {
+		return nil
+	}
+	return []pair{{"SECRET_KEY_BASE", `try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result)`}}
+}
+
+func secretKey(a appdata.AppData, r Release) string {
+	signs := filter(r.Components, func(c Component) bool { return hasSecretKey(a, c) })
+	if isProd(r.Env) || len(signs) == 0 {
+		return ""
+	}
+	return render("tf_secret_key", nil)
 }
 
 // bootstrapEnv: what <App>.Settings needs to choose its rules and log in to Infisical
@@ -179,44 +193,52 @@ func bootstrapEnv(env string) []pair {
 	}
 }
 
-// releaseEnv: a UI's Node server gets its port; an app the Infisical login and, but in prod, its
-// databases. dbHost is where a database is reached, as an HCL expression; extra is more env vars,
-// for every env but prod.
-func releaseEnv(a appdata.AppData, r Release, c Component, dbHost func(Component) string, extra []pair) []pair {
+// joinPairs: a new list holding every list's pairs
+func joinPairs(lists ...[]pair) []pair {
+	out := []pair{}
+	for _, l := range lists {
+		out = append(out, l...)
+	}
+	return out
+}
+
+// releaseEnv: a UI's Node server gets its port; an app the Infisical login and, but in prod, the
+// settings Terraform knows: its databases, its queues and a secret key
+func releaseEnv(a appdata.AppData, r Release, c Component, settings []pair) []pair {
 	switch {
 	case c.Kind == "ui":
 		return []pair{{"PORT", `"` + port + `"`}}
 	case isProd(r.Env):
 		return bootstrapEnv(r.Env)
 	default:
-		return append(append(bootstrapEnv(r.Env), allDbSettings(a, r.Components, dbHost)...), extra...)
+		return joinPairs(bootstrapEnv(r.Env), secretKeySetting(a, r, c), settings)
 	}
 }
 
-func writesDbSecrets(r Release) bool { return isProd(r.Env) && len(Databases(r.Components)) > 0 }
+// savesSettings: prod containers ignore env vars, so Terraform puts what it knows in Infisical
+func savesSettings(r Release, settings []pair) bool { return isProd(r.Env) && len(settings) > 0 }
 
-// dbSecrets: prod containers ignore env vars, so Terraform puts its databases' settings in
-// Infisical, in a folder of its own. A secret of the same name in the project's root wins over these.
-func dbSecrets(a appdata.AppData, r Release, dbHost func(Component) string) string {
-	if !writesDbSecrets(r) {
+// savedSettings: in a folder of the release's own. A secret of the same name in the project's root
+// wins over these.
+func savedSettings(a appdata.AppData, r Release, settings []pair) string {
+	if !savesSettings(r, settings) {
 		return ""
 	}
-	settings := allDbSettings(a, r.Components, dbHost)
-	names := make([]string, len(settings))
+	quoted := make([]string, len(settings))
 	for i, s := range settings {
-		names[i] = `"` + s[0] + `"`
+		quoted[i] = `"` + s[0] + `"`
 	}
-	return render("tf_db_secrets", tmpl.Vars{
+	return render("tf_saved_settings", tmpl.Vars{
 		"releaseResource": releaseResource(a, r),
 		"settings":        attributes(settings, 4),
-		"names":           strings.Join(names, ", "),
+		"names":           strings.Join(quoted, ", "),
 	})
 }
 
-// dbSecretsFirst: a container starts once the settings it reads are in Infisical
-func dbSecretsFirst(r Release) []string {
-	if writesDbSecrets(r) {
-		return []string{"infisical_secret.db"}
+// savedSettingsFirst: a container starts once the settings it reads are in Infisical
+func savedSettingsFirst(r Release, settings []pair) []string {
+	if savesSettings(r, settings) {
+		return []string{"infisical_secret.release"}
 	}
 	return []string{}
 }

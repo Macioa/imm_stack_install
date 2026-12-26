@@ -26,6 +26,16 @@ const ProdBlock = "if config_env() == :prod do\n"
 // <App>.Settings; blocks that read a setting go after it.
 const SettingsLoaded = `(\w+\.Settings\.load!\([^\n]*__DIR__\)\n)`
 
+// ReleaseHolds ports releaseHolds: true in releases that hold the module; the others (a worker, a
+// queue) are not given its settings.
+func ReleaseHolds(module string) string { return "Code.ensure_loaded?(" + module + ")" }
+
+// SecretKeyBase ports secretKeyBase: what signs an endpoint's cookies and tokens. Read it only where
+// ReleaseHolds the endpoint.
+func SecretKeyBase(camel string) string {
+	return "secret_key_base: " + camel + `.Settings.fetch!("SECRET_KEY_BASE")`
+}
+
 // InsertOnceBefore ports insert_once_before.
 func InsertOnceBefore(anchor string, b Block) func(string) string {
 	return func(content string) string {

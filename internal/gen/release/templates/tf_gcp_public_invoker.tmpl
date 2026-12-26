@@ -1,0 +1,7 @@
+resource "google_cloud_run_v2_service_iam_member" "${name}_public" {
+  count    = var.public_access ? 1 : 0
+  name     = google_cloud_run_v2_service.${name}.name
+  location = google_cloud_run_v2_service.${name}.location
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}

@@ -2,13 +2,14 @@ package release
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
 )
 
-// Ports generators/release/terraform/tf_azure.ts.
+// Ports generators/release/terraform/tf_azure.ts and tf_azure_app.ts.
 
 // Flexible Server allows pgvector (VECTOR) and TimescaleDB once they are on its extension list
 var allowedExtensionNames = map[string]string{"vector": "VECTOR", "time_series": "TIMESCALEDB"}
@@ -36,39 +37,69 @@ func azureExtensionsFor(db Component) string {
 
 var notAlnum = regexp.MustCompile(`[^a-z0-9]`)
 
-func azureDbHost(d Component) string {
-	return "azurerm_postgresql_flexible_server." + d.App + ".fqdn"
+// azureDb: Azure's certificates are publicly signed: the image's own list of authorities has them
+var azureDb = dbAccess{
+	func(d Component) string { return "azurerm_postgresql_flexible_server." + d.App + ".fqdn" },
+	func(Component) []pair { return nil },
 }
 
-// dbSettingsOutput: this file has no Infisical provider, so in prod these are copied into the
-// project by hand
-func dbSettingsOutput(a appdata.AppData, r Release) string {
-	settings := []pair{}
-	for _, s := range allDbSettings(a, r.Components, azureDbHost) {
-		if !strings.HasSuffix(s[0], "_PASSWORD") {
-			settings = append(settings, s)
-		}
-	}
-	if !isProd(r.Env) || len(settings) == 0 {
+func azureDatabase(env string, d Component) string {
+	return render("tf_azure_2", tmpl.Vars{"db.app": d.App, "envDb": cloudName(env, d.App), "extensions": azureExtensionsFor(d)})
+}
+
+// appOptions ports AppOptions: scaling holds lines of the template block, secrets more secret blocks,
+// for Azure and not for the container, and ingress a way in; without one nothing can call the app.
+type appOptions struct {
+	settings                  []pair
+	scaling, secrets, ingress string
+}
+
+func onNewLine(block string) string {
+	if block == "" {
 		return ""
 	}
-	return render("tf_azure_settings_output", tmpl.Vars{"env": r.Env, "settings": attributes(settings, 4)})
+	return "\n" + block
+}
+
+// containerApp: one Azure container app, as web apps and queue workers share it
+func containerApp(a appdata.AppData, r Release, c Component, o appOptions) string {
+	return render("tf_azure_app", tmpl.Vars{
+		"component.name": c.Name,
+		"envComponent":   cloudName(r.Env, c.Name),
+		"componentCloud": cloudName(c.Name),
+		"secrets":        onNewLine(o.secrets),
+		"scaling":        o.scaling,
+		"env":            envBlocks(releaseEnv(a, r, c, o.settings)),
+		"ingress":        onNewLine(o.ingress),
+		"dependsOn":      dependsOn(savedSettingsFirst(r, o.settings), 2),
+	})
+}
+
+func azureIngress(c Component) string {
+	return render("tf_azure_ingress", tmpl.Vars{"containerPort": strconv.Itoa(containerPort(c))})
 }
 
 func tfAzure(a appdata.AppData, r Release, name string) string {
-	dbHost := azureDbHost
-	res := []string{}
+	queues := releaseQueues(a, r, "azure")
+	settings := joinPairs(allDbSettings(a, r.Components, azureDb), queueSettings(a, r, queues, "azure"), connectionSetting(queues))
+	resources := []string{secretKey(a, r)}
 	for _, d := range Databases(r.Components) {
-		res = append(res, render("tf_azure_2", tmpl.Merge(dbVars("azure", r.Env, d), tmpl.Vars{"extensions": azureExtensionsFor(d)})))
+		resources = append(resources, azureDatabase(r.Env, d))
 	}
-	for _, c := range Runnable(r.Components) {
-		res = append(res, render("tf_azure_4", componentTfVars(a, r, c, dbHost, envBlocks)))
+	resources = append(resources, savedSettings(a, r, settings))
+	for _, c := range serverComponents(r, queues) {
+		resources = append(resources, containerApp(a, r, c, appOptions{settings: settings, scaling: "    min_replicas = 1", ingress: azureIngress(c)}))
 	}
-	res = append(res, dbSettingsOutput(a, r))
-	v := topVars(a, r, "azure", name, res)
-	v["resources"] = joinNonEmpty(res, "\n\n")
-	v["infisicalVariables"] = infisicalVariables(r.Env)
-	v["dbPasswords"] = strings.Join(mapComponents(Databases(r.Components), func(d Component) string { return `"` + d.App + `" = var.db_password` }), ", ")
-	v["registryName"] = notAlnum.ReplaceAllString(r.Env+a.AppNameSnake, "")
-	return render("tf_azure_5", v)
+	resources = append(resources, azureQueues(a, r, queues, settings))
+	return render("tf_azure_5", tmpl.Vars{
+		"header":             tfHeader("azure", name),
+		"INFISICAL_PROVIDER": infisicalProvider(),
+		"ingressVariable":    ingressVariable(r),
+		"SECRET_VARIABLES":   secretVariables(),
+		"infisical":          infisical(r.Env),
+		"dbPasswords":        dbPasswords(a, r.Components),
+		"envApp":             cloudName(r.Env, a.AppNameSnake),
+		"registryName":       notAlnum.ReplaceAllString(r.Env+a.AppNameSnake, ""),
+		"resources":          joinNonEmpty(resources, "\n\n"),
+	})
 }

@@ -73,6 +73,9 @@ func Run(args []string) error {
 
 // Download fetches the whole dev kit archive, unless the one on disk is current.
 func Download(base string) error {
+	if base == install.DefaultBaseURL {
+		base = install.DevkitBaseURL
+	}
 	src := base + "/" + ArchiveName()
 	if install.Current(src, Dir()) {
 		fmt.Println("  dev kit already downloaded and current")

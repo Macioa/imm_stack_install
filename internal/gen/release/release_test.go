@@ -119,7 +119,7 @@ func TestDockerfilesAndCompose(t *testing.T) {
 
 func TestReleaseRun(t *testing.T) {
 	a := fixture(t)
-	res, err := Run(a, "prod", nil, "", "android")
+	res, err := Run(a, "prod", Opts{Platform: "android"})
 	if err != nil || res.Error != "" || len(res.Files) != 1 {
 		t.Fatal(err, res)
 	}
@@ -130,17 +130,17 @@ func TestReleaseRun(t *testing.T) {
 	if strings.Count(string(raw), Syntax) != 1 {
 		t.Fatal("syntax line repeated")
 	}
-	if res, _ := Run(a, "prod", nil, "", "android"); len(res.Files) != 0 {
+	if res, _ := Run(a, "prod", Opts{Platform: "android"}); len(res.Files) != 0 {
 		t.Fatal("overwrote a release")
 	}
-	if res, _ := Run(a, "prod", []string{"web", "mobile"}, "", "android"); !strings.Contains(res.Error, "released on its own") {
+	if res, _ := Run(a, "prod", Opts{Names: []string{"web", "mobile"}, Platform: "android"}); !strings.Contains(res.Error, "released on its own") {
 		t.Fatal(res.Error)
 	}
-	if res, _ := Run(a, "prod", []string{"mobile"}, "", "ios"); len(res.Notes) != 6 {
+	if res, _ := Run(a, "prod", Opts{Names: []string{"mobile"}, Platform: "ios"}); len(res.Notes) != 6 {
 		t.Fatal(res.Notes)
 	}
 	for _, cloud := range Clouds {
-		res, err := Run(a, cloud, []string{"web", "auth_db"}, cloud, "android")
+		res, err := Run(a, cloud, Opts{Names: []string{"web", "auth_db"}, Cloud: cloud, Platform: "android"})
 		if err != nil || len(res.Files) != 3 {
 			t.Fatal(cloud, err, res)
 		}

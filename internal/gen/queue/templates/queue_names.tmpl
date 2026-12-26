@@ -1,0 +1,16 @@
+# Cloud queues (sqs, google_pubsub, service_bus), set by Terraform: names start with the env, so several
+# envs fit in one account
+if prefix = ${camel}.Settings.get("${MARKER}") do
+  config :imm_queue,
+    sqs: [name_prefix: prefix],
+    google_pubsub: [name_prefix: prefix],
+    service_bus: [name_prefix: prefix]
+end
+
+if project = ${camel}.Settings.get("GOOGLE_CLOUD_PROJECT") do
+  config :imm_queue, google_pubsub: [project: project]
+end
+
+if connection = ${camel}.Settings.get("SERVICE_BUS_CONNECTION_STRING") do
+  config :imm_queue, service_bus: [connection_string: connection]
+end

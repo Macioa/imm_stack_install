@@ -1,0 +1,23 @@
+resource "aws_lb_target_group" "${name}" {
+  name        = "${shortName}"
+  port        = ${containerPort}
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = local.vpc_id
+  health_check {
+    path    = "/"
+    matcher = "200-499"
+  }
+}
+
+resource "aws_lb_listener" "${name}" {
+  load_balancer_arn = aws_lb.public.arn
+  port              = ${port}
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.certificate_arn
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.${name}.arn
+  }
+}

@@ -43,7 +43,7 @@ func TestDevCorsConfigMobile(t *testing.T) {
 }
 
 func TestMigrationTimestamp(t *testing.T) {
-	if got := MigrationTimestamp(); !regexp.MustCompile(`^\d{14}$`).MatchString(got) {
+	if got := MigrationTimestamp(t.TempDir()); !regexp.MustCompile(`^\d{14}$`).MatchString(got) {
 		t.Fatalf("got %q", got)
 	}
 }

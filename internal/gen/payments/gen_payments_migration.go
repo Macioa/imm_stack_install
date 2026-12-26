@@ -21,7 +21,7 @@ func migrationFilename(dir string) string {
 			return e.Name()
 		}
 	}
-	return textutil.MigrationTimestamp() + "_" + baseName
+	return textutil.MigrationTimestamp(dir) + "_" + baseName
 }
 
 func migration(d PaymentsAppData) string {

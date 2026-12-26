@@ -1,0 +1,15 @@
+{
+  "name": "imm-stack-install-e2e",
+  "private": true,
+  "description": "End-to-end sample run of the imm_stack_install commands: node test/run.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "node run.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.57.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,7 +1,7 @@
 name: Build bundle
 
-# Manual only: builds one platform's bundles with tools/bundler and uploads them to the rolling
-# "bundles" release, replacing that platform's assets in place (no git history).
+# Manual only: builds one platform's bundles with tools/bundler and uploads them to this port's own
+# release (bundles-<short sha of the ported commit>), replacing that platform's assets in place.
 # imm_stack_install -install downloads from there.
 #   main:   the toolchain bundle (imm_stack_bundle_<platform>.tar.gz)
 #   mobile: the mobile bundle (imm_stack_mobile_bundle_<platform>.tar.gz). It is built from a home
@@ -109,4 +109,16 @@ jobs:
       - name: Upload to the bundles release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload bundles dist/*.tar.gz dist/*.tar.gz.sha256 --clobber --repo "${{ github.repository }}"
+        run: |
+          tag="bundles-$(jq -r .meta.commit versions/port_main.json | tr -d '\r' | cut -c1-7)"
+          gh release view "$tag" > /dev/null 2>&1 \
+            || gh release create "$tag" --prerelease --title "Toolchain bundles ($tag)" --notes "The bundles -install downloads for this port." \
+            || gh release view "$tag"
+          gh release upload "$tag" dist/*.tar.gz dist/*.tar.gz.sha256 --clobber
+
+      # Copy this platform's entry back into versions/ and commit it
+      - name: Upload the version records
+        uses: actions/upload-artifact@v4
+        with:
+          name: versions-${{ inputs.platform }}
+          path: versions/bundle_*.json

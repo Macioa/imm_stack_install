@@ -1,4 +1,4 @@
-# prod__web-api-ui-auth_db-orders_queue-order_worker on AZURE: written once by immutable -release, never overwritten.
+# prod__web-api-ui-auth_db-orders_queue-order_worker on AZURE: written once by immutable -release; only -force overwrites it.
 # Images: build each target of prod__web-api-ui-auth_db-orders_queue-order_worker.dockerfile and push it as <component>:${var.image_tag}.
 # Each database component is its own managed Postgres server, as in compose.isolated.yaml.
 
@@ -7,6 +7,12 @@ terraform {
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
+    }
+    infisical = {
+      source = "infisical/infisical"
+    }
+    random = {
+      source = "hashicorp/random"
     }
   }
 }
@@ -30,9 +36,11 @@ variable "image_tag" {
   default = "latest"
 }
 
+# Overrides every database's password: TF_VAR_db_password, e.g. from infisical run --env=<env> -- terraform apply
 variable "db_password" {
   type      = string
   sensitive = true
+  default   = null
 }
 
 # The containers read every setting from this project
@@ -60,8 +68,29 @@ variable "infisical_client_secret" {
   sensitive = true
 }
 
+provider "infisical" {
+  host = var.infisical_host
+  # The provider wants some login even when no project id is set and it is never called
+  service_token = var.infisical_project_id == "" ? "unused" : null
+}
+
+data "infisical_secrets" "app" {
+  count        = var.infisical_project_id == "" ? 0 : 1
+  env_slug     = var.infisical_env
+  workspace_id = var.infisical_project_id
+  folder_path  = "/"
+}
+
 locals {
-  db_passwords = { "my_app_auth_db" = var.db_password }
+  secrets = try(data.infisical_secrets.app[0].secrets, {})
+  db_passwords = {
+    my_app_auth_db = coalesce(var.db_password, try(local.secrets["AUTH_DATABASE_PASSWORD"].value, null), random_password.my_app_auth_db.result)
+  }
+}
+
+resource "random_password" "my_app_auth_db" {
+  length  = 32
+  special = false
 }
 
 provider "azurerm" {
@@ -146,7 +175,7 @@ resource "azurerm_postgresql_flexible_server" "my_app_auth_db" {
   sku_name               = "B_Standard_B1ms"
   storage_mb             = 32768
   administrator_login    = "postgres"
-  administrator_password = var.db_password
+  administrator_password = local.db_passwords["my_app_auth_db"]
   # Reached only from the VNet the apps run in: no public endpoint, no firewall rules
   delegated_subnet_id           = azurerm_subnet.db.id
   private_dns_zone_id           = azurerm_private_dns_zone.db.id
@@ -169,6 +198,34 @@ resource "azurerm_postgresql_flexible_server_configuration" "my_app_auth_db_prel
   name      = "shared_preload_libraries"
   server_id = azurerm_postgresql_flexible_server.my_app_auth_db.id
   value     = "timescaledb"
+}
+
+# How the containers reach the databases and queues. Terraform's Infisical login needs write access
+# here; a secret of the same name in the project's root wins over these
+resource "infisical_secret_folder" "release" {
+  name             = "prod-my-app-web-api-ui-auth-db-orders-4789b5"
+  environment_slug = var.infisical_env
+  project_id       = var.infisical_project_id
+  folder_path      = "/"
+}
+
+locals {
+  release_settings = {
+    AUTH_DATABASE_HOST     = azurerm_postgresql_flexible_server.my_app_auth_db.fqdn
+    AUTH_DATABASE_NAME     = "my_app_auth_db"
+    AUTH_DATABASE_USER     = "postgres"
+    AUTH_DATABASE_PASSWORD = local.db_passwords["my_app_auth_db"]
+    AUTH_DATABASE_SSL      = "true"
+  }
+}
+
+resource "infisical_secret" "release" {
+  for_each     = toset(["AUTH_DATABASE_HOST", "AUTH_DATABASE_NAME", "AUTH_DATABASE_USER", "AUTH_DATABASE_PASSWORD", "AUTH_DATABASE_SSL"])
+  name         = each.key
+  value        = local.release_settings[each.key]
+  env_slug     = var.infisical_env
+  workspace_id = var.infisical_project_id
+  folder_path  = "/${infisical_secret_folder.release.name}"
 }
 
 resource "azurerm_container_app" "web" {
@@ -234,6 +291,7 @@ resource "azurerm_container_app" "web" {
       latest_revision = true
     }
   }
+  depends_on = [infisical_secret.release]
 }
 
 resource "azurerm_container_app" "api" {
@@ -299,6 +357,7 @@ resource "azurerm_container_app" "api" {
       latest_revision = true
     }
   }
+  depends_on = [infisical_secret.release]
 }
 
 resource "azurerm_container_app" "ui" {
@@ -344,6 +403,7 @@ resource "azurerm_container_app" "ui" {
       latest_revision = true
     }
   }
+  depends_on = [infisical_secret.release]
 }
 
 resource "azurerm_container_app" "orders_queue" {
@@ -409,6 +469,7 @@ resource "azurerm_container_app" "orders_queue" {
       latest_revision = true
     }
   }
+  depends_on = [infisical_secret.release]
 }
 
 resource "azurerm_container_app" "order_worker" {
@@ -474,15 +535,5 @@ resource "azurerm_container_app" "order_worker" {
       latest_revision = true
     }
   }
-}
-
-# Prod containers read only Infisical: add these to its prod environment, with DATABASE_PASSWORD
-# set to TF_VAR_db_password, then restart them
-output "infisical_secrets_to_add" {
-  value = {
-    AUTH_DATABASE_HOST = azurerm_postgresql_flexible_server.my_app_auth_db.fqdn
-    AUTH_DATABASE_NAME = "my_app_auth_db"
-    AUTH_DATABASE_USER = "postgres"
-    AUTH_DATABASE_SSL  = "true"
-  }
+  depends_on = [infisical_secret.release]
 }

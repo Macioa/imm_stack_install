@@ -1,0 +1,15 @@
+    min_replicas = var.${name}_min_replicas
+    max_replicas = var.${name}_max_replicas
+    custom_scale_rule {
+      name             = "messages"
+      custom_rule_type = "azure-servicebus"
+      metadata = {
+        namespace    = ${source}azurerm_servicebus_namespace.queues.name
+        queueName    = "${cloudId}"
+        messageCount = "${maxConcurrency}"
+      }
+      authentication {
+        secret_name       = "scale-connection"
+        trigger_parameter = "connection"
+      }
+    }

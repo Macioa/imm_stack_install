@@ -1,4 +1,4 @@
-# staging__web-api-ui-auth_db-orders_queue-order_worker on GCP: written once by immutable -release, never overwritten.
+# staging__web-api-ui-auth_db-orders_queue-order_worker on GCP: written once by immutable -release; only -force overwrites it.
 # Images: build each target of staging__web-api-ui-auth_db-orders_queue-order_worker.dockerfile and push it as <component>:${var.image_tag}.
 # Each database component is its own managed Postgres server, as in compose.isolated.yaml.
 
@@ -37,6 +37,12 @@ variable "network" {
 variable "subnetwork" {
   type    = string
   default = "default"
+}
+
+# Lets anyone call the web services. Cloud Run refuses calls without a Google login otherwise
+variable "public_access" {
+  type    = bool
+  default = false
 }
 
 variable "image_tag" {
@@ -141,6 +147,12 @@ data "google_compute_network" "app" {
   name = var.network
 }
 
+# SECRET_KEY_BASE, when Infisical has none
+resource "random_password" "secret_key_base" {
+  length  = 64
+  special = false
+}
+
 resource "google_compute_global_address" "sql" {
   name          = "staging-my-app-web-api-ui-auth-db-orde-885f34-sql"
   purpose       = "VPC_PEERING"
@@ -220,6 +232,10 @@ resource "google_cloud_run_v2_service" "web" {
         value = var.infisical_client_secret
       }
       env {
+        name  = "SECRET_KEY_BASE"
+        value = try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result)
+      }
+      env {
         name  = "AUTH_DATABASE_HOST"
         value = google_sql_database_instance.my_app_auth_db.private_ip_address
       }
@@ -238,6 +254,22 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "AUTH_DATABASE_SSL"
         value = "true"
+      }
+      env {
+        name  = "AUTH_DATABASE_SSL_CA"
+        value = google_sql_database_instance.my_app_auth_db.server_ca_cert[0].cert
+      }
+      env {
+        name  = "AUTH_DATABASE_SSL_VERIFY_HOST"
+        value = "false"
+      }
+      env {
+        name  = "QUEUE_NAME_PREFIX"
+        value = "staging-"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = local.project
       }
     }
     vpc_access {
@@ -288,6 +320,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.infisical_client_secret
       }
       env {
+        name  = "SECRET_KEY_BASE"
+        value = try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result)
+      }
+      env {
         name  = "AUTH_DATABASE_HOST"
         value = google_sql_database_instance.my_app_auth_db.private_ip_address
       }
@@ -306,6 +342,22 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "AUTH_DATABASE_SSL"
         value = "true"
+      }
+      env {
+        name  = "AUTH_DATABASE_SSL_CA"
+        value = google_sql_database_instance.my_app_auth_db.server_ca_cert[0].cert
+      }
+      env {
+        name  = "AUTH_DATABASE_SSL_VERIFY_HOST"
+        value = "false"
+      }
+      env {
+        name  = "QUEUE_NAME_PREFIX"
+        value = "staging-"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = local.project
       }
     }
     vpc_access {
@@ -404,6 +456,22 @@ resource "google_cloud_run_v2_service" "orders_queue" {
         name  = "AUTH_DATABASE_SSL"
         value = "true"
       }
+      env {
+        name  = "AUTH_DATABASE_SSL_CA"
+        value = google_sql_database_instance.my_app_auth_db.server_ca_cert[0].cert
+      }
+      env {
+        name  = "AUTH_DATABASE_SSL_VERIFY_HOST"
+        value = "false"
+      }
+      env {
+        name  = "QUEUE_NAME_PREFIX"
+        value = "staging-"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = local.project
+      }
     }
     vpc_access {
       network_interfaces {
@@ -413,6 +481,30 @@ resource "google_cloud_run_v2_service" "orders_queue" {
       egress = "PRIVATE_RANGES_ONLY"
     }
   }
+}
+
+resource "google_cloud_run_v2_service_iam_member" "web_public" {
+  count    = var.public_access ? 1 : 0
+  name     = google_cloud_run_v2_service.web.name
+  location = google_cloud_run_v2_service.web.location
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "api_public" {
+  count    = var.public_access ? 1 : 0
+  name     = google_cloud_run_v2_service.api.name
+  location = google_cloud_run_v2_service.api.location
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "ui_public" {
+  count    = var.public_access ? 1 : 0
+  name     = google_cloud_run_v2_service.ui.name
+  location = google_cloud_run_v2_service.ui.location
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }
 
 resource "google_project_service" "apis" {
@@ -429,20 +521,20 @@ locals {
   pubsub_agent = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 }
 
-# Named by the queue id, as imm_queue finds it
+# Named as imm_queue finds it
 resource "google_pubsub_topic" "orders" {
-  name       = "orders"
+  name       = "staging-orders"
   depends_on = [google_project_service.apis]
 }
 
 resource "google_pubsub_topic" "orders_dlq" {
-  name       = "orders-dlq"
+  name       = "staging-orders-dlq"
   depends_on = [google_project_service.apis]
 }
 
 # Holds dead letters until someone reads them: a topic without a subscription drops them
 resource "google_pubsub_subscription" "orders_dlq" {
-  name                       = "orders-dlq"
+  name                       = "staging-orders-dlq"
   topic                      = google_pubsub_topic.orders_dlq.id
   message_retention_duration = "604800s"
   expiration_policy {
@@ -563,6 +655,22 @@ resource "google_cloud_run_v2_service" "order_worker" {
         name  = "AUTH_DATABASE_SSL"
         value = "true"
       }
+      env {
+        name  = "AUTH_DATABASE_SSL_CA"
+        value = google_sql_database_instance.my_app_auth_db.server_ca_cert[0].cert
+      }
+      env {
+        name  = "AUTH_DATABASE_SSL_VERIFY_HOST"
+        value = "false"
+      }
+      env {
+        name  = "QUEUE_NAME_PREFIX"
+        value = "staging-"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = local.project
+      }
     }
     vpc_access {
       network_interfaces {
@@ -589,7 +697,7 @@ resource "google_service_account_iam_member" "order_worker_push_token" {
 }
 
 resource "google_pubsub_subscription" "order_worker" {
-  name                 = "orders"
+  name                 = "staging-orders"
   topic                = google_pubsub_topic.orders.id
   ack_deadline_seconds = 600
   push_config {

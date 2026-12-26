@@ -17,22 +17,31 @@ import (
 
 var cloudNames = []string{"web", "api", "ui", "auth_db", "orders_queue", "order_worker"}
 
+// publicNames: two endpoints and their databases, released with -public
+var publicNames = []string{"web", "auth", "ui", "db"}
+
 // Kept in step with RELEASES in testdata/ts_golden.ts
 var goldenReleases = []struct {
-	env   string
-	names []string
-	cloud string
+	env    string
+	names  []string
+	cloud  string
+	public bool
 }{
-	{"prod", nil, ""},
-	{"prod", cloudNames, "aws"},
-	{"prod", cloudNames, "gcp"},
-	{"prod", cloudNames, "azure"},
-	{"staging", cloudNames, "aws"},
-	{"staging", cloudNames, "gcp"},
-	{"staging", cloudNames, "azure"},
-	{"dev", []string{"web", "db"}, ""},
-	{"prod", []string{"order_worker"}, "aws"},
-	{"prod", []string{"mobile"}, ""},
+	{"prod", nil, "", false},
+	{"prod", cloudNames, "aws", false},
+	{"prod", cloudNames, "gcp", false},
+	{"prod", cloudNames, "azure", false},
+	{"staging", cloudNames, "aws", false},
+	{"staging", cloudNames, "gcp", false},
+	{"staging", cloudNames, "azure", false},
+	{"dev", []string{"web", "db"}, "", false},
+	{"prod", []string{"order_worker"}, "aws", false},
+	{"prod", []string{"mobile"}, "", false},
+	{"prod", publicNames, "aws", true},
+	{"prod", publicNames, "gcp", true},
+	{"prod", publicNames, "azure", true},
+	{"qa", cloudNames, "azure", false},
+	{"qa", []string{"order_worker"}, "azure", false},
 }
 
 func readLF(t *testing.T, file string) string {
@@ -86,7 +95,7 @@ func TestMatchesTS(t *testing.T) {
 	a := goldenProject(t)
 	// Releases first: with no docker/shared or docker/components yet, they inline the templates
 	for _, r := range goldenReleases {
-		if res, err := Run(a, r.env, r.names, r.cloud, "android"); err != nil || res.Error != "" {
+		if res, err := Run(a, r.env, Opts{Names: r.names, Cloud: r.cloud, Platform: "android", IsPublic: r.public}); err != nil || res.Error != "" {
 			t.Fatal(r, err, res.Error)
 		}
 	}

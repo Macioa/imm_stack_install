@@ -5,6 +5,7 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+${INFISICAL_PROVIDER}
   }
 }
 
@@ -17,15 +18,13 @@ variable "location" {
   default = "eastus"
 }
 
-${INGRESS_VARIABLE}
+${ingressVariable}
 
-${COMMON_VARIABLES}
+${SECRET_VARIABLES}
 
-${infisicalVariables}
+${infisical}
 
-locals {
-  db_passwords = { ${dbPasswords} }
-}
+${dbPasswords}
 
 provider "azurerm" {
   features {}

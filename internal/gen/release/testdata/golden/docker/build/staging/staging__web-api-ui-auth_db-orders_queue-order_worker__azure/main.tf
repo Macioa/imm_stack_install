@@ -1,4 +1,4 @@
-# staging__web-api-ui-auth_db-orders_queue-order_worker on AZURE: written once by immutable -release, never overwritten.
+# staging__web-api-ui-auth_db-orders_queue-order_worker on AZURE: written once by immutable -release; only -force overwrites it.
 # Images: build each target of staging__web-api-ui-auth_db-orders_queue-order_worker.dockerfile and push it as <component>:${var.image_tag}.
 # Each database component is its own managed Postgres server, as in compose.isolated.yaml.
 
@@ -7,6 +7,12 @@ terraform {
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
+    }
+    infisical = {
+      source = "infisical/infisical"
+    }
+    random = {
+      source = "hashicorp/random"
     }
   }
 }
@@ -30,9 +36,11 @@ variable "image_tag" {
   default = "latest"
 }
 
+# Overrides every database's password: TF_VAR_db_password, e.g. from infisical run --env=<env> -- terraform apply
 variable "db_password" {
   type      = string
   sensitive = true
+  default   = null
 }
 
 # Empty: no Infisical, for Terraform or for the containers
@@ -63,8 +71,29 @@ variable "infisical_client_secret" {
   default   = ""
 }
 
+provider "infisical" {
+  host = var.infisical_host
+  # The provider wants some login even when no project id is set and it is never called
+  service_token = var.infisical_project_id == "" ? "unused" : null
+}
+
+data "infisical_secrets" "app" {
+  count        = var.infisical_project_id == "" ? 0 : 1
+  env_slug     = var.infisical_env
+  workspace_id = var.infisical_project_id
+  folder_path  = "/"
+}
+
 locals {
-  db_passwords = { "my_app_auth_db" = var.db_password }
+  secrets = try(data.infisical_secrets.app[0].secrets, {})
+  db_passwords = {
+    my_app_auth_db = coalesce(var.db_password, try(local.secrets["AUTH_DATABASE_PASSWORD"].value, null), random_password.my_app_auth_db.result)
+  }
+}
+
+resource "random_password" "my_app_auth_db" {
+  length  = 32
+  special = false
 }
 
 provider "azurerm" {
@@ -141,6 +170,12 @@ resource "azurerm_container_app_environment" "app" {
   infrastructure_subnet_id   = azurerm_subnet.apps.id
 }
 
+# SECRET_KEY_BASE, when Infisical has none
+resource "random_password" "secret_key_base" {
+  length  = 64
+  special = false
+}
+
 resource "azurerm_postgresql_flexible_server" "my_app_auth_db" {
   name                   = "staging-my-app-auth-db"
   resource_group_name    = azurerm_resource_group.app.name
@@ -149,7 +184,7 @@ resource "azurerm_postgresql_flexible_server" "my_app_auth_db" {
   sku_name               = "B_Standard_B1ms"
   storage_mb             = 32768
   administrator_login    = "postgres"
-  administrator_password = var.db_password
+  administrator_password = local.db_passwords["my_app_auth_db"]
   # Reached only from the VNet the apps run in: no public endpoint, no firewall rules
   delegated_subnet_id           = azurerm_subnet.db.id
   private_dns_zone_id           = azurerm_private_dns_zone.db.id
@@ -218,6 +253,10 @@ resource "azurerm_container_app" "web" {
       env {
         name  = "INFISICAL_CLIENT_SECRET"
         value = var.infisical_client_secret
+      }
+      env {
+        name  = "SECRET_KEY_BASE"
+        value = try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result)
       }
       env {
         name  = "AUTH_DATABASE_HOST"
@@ -303,6 +342,10 @@ resource "azurerm_container_app" "api" {
       env {
         name  = "INFISICAL_CLIENT_SECRET"
         value = var.infisical_client_secret
+      }
+      env {
+        name  = "SECRET_KEY_BASE"
+        value = try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result)
       }
       env {
         name  = "AUTH_DATABASE_HOST"

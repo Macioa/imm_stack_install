@@ -6,7 +6,7 @@ resource "azurerm_postgresql_flexible_server" "${db.app}" {
   sku_name               = "B_Standard_B1ms"
   storage_mb             = 32768
   administrator_login    = "postgres"
-  administrator_password = var.db_password
+  administrator_password = local.db_passwords["${db.app}"]
   # Reached only from the VNet the apps run in: no public endpoint, no firewall rules
   delegated_subnet_id           = azurerm_subnet.db.id
   private_dns_zone_id           = azurerm_private_dns_zone.db.id

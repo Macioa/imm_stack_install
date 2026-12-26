@@ -268,7 +268,7 @@ func GenSchema(g genfile.Generator, types genfile.Types) (string, error) {
 	if err != nil {
 		return a, err
 	}
-	b, err := fsgen.Generate(g.Target.MigrationDir, textutil.MigrationTimestamp()+"_create_"+table+".exs",
+	b, err := fsgen.Generate(g.Target.MigrationDir, textutil.MigrationTimestamp(g.Target.MigrationDir)+"_create_"+table+".exs",
 		migrationContent(g.Target.Db.Repo, table, fields, o), "gen_schema_migration")
 	return a + b, err
 }

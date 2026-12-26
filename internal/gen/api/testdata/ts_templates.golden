@@ -6,7 +6,7 @@ config :my_app_admin, AdminWeb.Endpoint,
 if config_env() == :prod, do: config(:my_app_admin, AdminWeb.Endpoint, http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}])
 
 if MyApp.Settings.get("PHX_SERVER") || MyApp.Settings.prod?(), do: config(:my_app_admin, AdminWeb.Endpoint, server: true)
-if config_env() == :prod, do: config(:my_app_admin, AdminWeb.Endpoint, secret_key_base: MyApp.Settings.fetch!("SECRET_KEY_BASE"))
+if config_env() == :prod and Code.ensure_loaded?(AdminWeb.Endpoint), do: config(:my_app_admin, AdminWeb.Endpoint, secret_key_base: MyApp.Settings.fetch!("SECRET_KEY_BASE"))
 
 =====
   if Application.compile_env(:imm_spec_n_swag, :serve_swagger, true) do
