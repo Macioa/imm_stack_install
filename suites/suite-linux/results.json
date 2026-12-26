@@ -1,0 +1,281 @@
+{
+  "title": "Immutable Stack installer test report",
+  "os": "Linux 7.0.0-1024-azure (x64)",
+  "finishedAt": "2026-12-26T07:12:29.156Z",
+  "finished": true,
+  "commit": null,
+  "notPostable": "",
+  "passed": 23,
+  "warnings": 0,
+  "count": 23,
+  "commands": [
+    {
+      "command": "imm_stack_install -init sample -sqlite -cache -quick",
+      "seconds": 0.266,
+      "dependencies": 0.2
+    },
+    {
+      "command": "imm_stack_install -genfile announcement -quick",
+      "seconds": 0.009,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -gen .genfile_announcement.ts -quick",
+      "seconds": 0.719,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -add_auth -quick",
+      "seconds": 8.775,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -add_queue jobs -quick",
+      "seconds": 1.741,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -add_worker announce -queue jobs -quick",
+      "seconds": 1.787,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -add_queue news -pubsub -quick",
+      "seconds": 1.758,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -add_worker publish_news -queue news -quick",
+      "seconds": 1.792,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -genfile report -quick",
+      "seconds": 0.01,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -gen .genfile_report.ts -quick",
+      "seconds": 0.629,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -genfile invoice -quick",
+      "seconds": 0.01,
+      "dependencies": 0
+    },
+    {
+      "command": "imm_stack_install -gen .genfile_invoice.ts -quick",
+      "seconds": 0.622,
+      "dependencies": 0
+    }
+  ],
+  "notTested": {
+    "why": "These need more than one container. The local suite (test/local.mjs) covers them.",
+    "items": [
+      [
+        "Log streams",
+        "need a Kafka server"
+      ],
+      [
+        "Queues shared by a cluster",
+        "need three servers"
+      ],
+      [
+        "Postgres, time series and vector databases",
+        "need a database server"
+      ],
+      [
+        "Infisical",
+        "needs its own server; the test gives the app its keys directly"
+      ]
+    ]
+  },
+  "checks": [
+    {
+      "area": "Entities",
+      "name": "No auth: anyone can add and read, signed out",
+      "passed": true,
+      "shot": "screenshots/01_no_auth_anyone_can_add_and_read_signed_out.webp"
+    },
+    {
+      "area": "Entities",
+      "name": "No access tag, after adding sign-in: any signed-in user can add and read",
+      "passed": true,
+      "shot": "screenshots/02_no_access_tag_after_adding_sign_in_any_signed_in_user_can_add_and_read.webp"
+    },
+    {
+      "area": "Entities",
+      "name": "Auth: refused when signed out",
+      "passed": true,
+      "shot": "screenshots/03_auth_refused_when_signed_out.webp"
+    },
+    {
+      "area": "Entities",
+      "name": "Auth: works with the reports access tag",
+      "passed": true,
+      "shot": "screenshots/04_auth_works_with_the_reports_access_tag.webp"
+    },
+    {
+      "area": "Entities",
+      "name": "Auth: refused without the access tag",
+      "passed": true,
+      "shot": "screenshots/05_auth_refused_without_the_access_tag.webp"
+    },
+    {
+      "area": "Entities",
+      "name": "Owned: an account sees and adds its own rows",
+      "passed": true,
+      "shot": "screenshots/06_owned_an_account_sees_and_adds_its_own_rows.webp"
+    },
+    {
+      "area": "Entities",
+      "name": "Owned: another account cannot see them",
+      "passed": true,
+      "shot": "screenshots/07_owned_another_account_cannot_see_them.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "User: signs in",
+      "passed": true,
+      "shot": "screenshots/08_user_signs_in.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "Accounts and subaccounts: shown as a tree",
+      "passed": true,
+      "shot": "screenshots/09_accounts_and_subaccounts_shown_as_a_tree.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "Subaccounts: rows are kept apart",
+      "passed": true,
+      "shot": "screenshots/10_subaccounts_rows_are_kept_apart.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "Account admin: manages access",
+      "passed": true,
+      "shot": "screenshots/11_account_admin_manages_access.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "Account member: sees the team, cannot manage access",
+      "passed": true,
+      "shot": "screenshots/12_account_member_sees_the_team_cannot_manage_access.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "App admin: opens the admin page",
+      "passed": true,
+      "shot": "screenshots/13_app_admin_opens_the_admin_page.webp"
+    },
+    {
+      "area": "Users and accounts",
+      "name": "App admin page: refused to other users",
+      "passed": true,
+      "shot": "screenshots/14_app_admin_page_refused_to_other_users.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "Google: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/15_google_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "GitHub: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/16_github_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "Microsoft: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/17_microsoft_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "Discord: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/18_discord_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "LinkedIn: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/19_linkedin_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "X: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/20_x_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "OAuth",
+      "name": "Facebook: signs up, then signs in again",
+      "passed": true,
+      "shot": "screenshots/21_facebook_signs_up_then_signs_in_again.webp"
+    },
+    {
+      "area": "Queues and workers",
+      "name": "Queue: its worker runs the job",
+      "passed": true,
+      "shot": "screenshots/22_queue_its_worker_runs_the_job.webp"
+    },
+    {
+      "area": "Queues and workers",
+      "name": "Pub-sub: its worker gets the message",
+      "passed": true,
+      "shot": "screenshots/23_pub_sub_its_worker_gets_the_message.webp"
+    }
+  ],
+  "setup": [
+    {
+      "name": "Install the test browser",
+      "seconds": 4.148,
+      "note": "Chromium"
+    },
+    {
+      "name": "Build imm_stack_install",
+      "seconds": 2.178,
+      "note": "imm_stack_install, built from this checkout"
+    },
+    {
+      "name": "Install the dependency bundle",
+      "seconds": 12.43,
+      "note": "toolchain elixir-1.20.5-otp29"
+    },
+    {
+      "name": "Make the project and the entity without auth",
+      "seconds": 4.018,
+      "note": ""
+    },
+    {
+      "name": "Compile and migrate",
+      "seconds": 5.392,
+      "note": ""
+    },
+    {
+      "name": "Start the app",
+      "seconds": 3.182,
+      "note": ""
+    },
+    {
+      "name": "Add auth, queues, workers and the other entities",
+      "seconds": 26.165,
+      "note": ""
+    },
+    {
+      "name": "Compile, migrate and seed",
+      "seconds": 14.712,
+      "note": ""
+    },
+    {
+      "name": "Start the app",
+      "seconds": 4.38,
+      "note": ""
+    }
+  ]
+}
