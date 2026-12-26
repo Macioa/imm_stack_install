@@ -25,5 +25,6 @@ Re-copy `test/` and `.github/workflows/e2e.yml` with each port, then keep these:
 - `lib/exec.mjs` and `lib/paths.mjs` point `IMM_STACK_HOME` and pnpm's store at `test/.work/bundle`.
 - `lib/commands.mjs` names the commands `imm_stack_install`, reads its `[time]` line, and removes the old
   sample's folder, which `-init` needs.
+- `lib/browser.mjs` waits for the sign-in dialog to finish opening before it clicks.
 - `cloud/lib/sample.mjs` builds and runs the same binary.
 - The workflow sets up Go and leaves out macOS, whose bundle is stale.

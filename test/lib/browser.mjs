@@ -66,9 +66,19 @@ const openMenu = async (page, item) => {
 
 const signedIn = (page) => page.locator(".user-menu-avatar.signed-in").waitFor();
 
+/** A dialog's items move while it zooms open, so a click before the end can miss them */
+const dialogOpened = (page, dialog) =>
+  page.locator(`${dialog} .ant-modal:not([class*="ant-zoom"])`).waitFor();
+
+const signInOpened = (page) =>
+  page
+    .locator('.ant-modal:not([class*="ant-zoom"])', { has: page.getByPlaceholder("Password") })
+    .waitFor();
+
 /** Signs in through the UI, then reloads so every panel loads as that user */
 const signIn = async (page, email) => {
   await openMenu(page, "Sign In");
+  await signInOpened(page);
   await page.getByPlaceholder("Email").fill(email);
   await page.getByPlaceholder("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
@@ -76,10 +86,6 @@ const signIn = async (page, email) => {
   await page.reload();
   await signedIn(page);
 };
-
-/** A dialog's items move while it zooms open, so a click before the end can miss them */
-const dialogOpened = (page, dialog) =>
-  page.locator(`${dialog} .ant-modal:not([class*="ant-zoom"])`).waitFor();
 
 /** Opens Profile at one of its panels */
 const openProfile = async (page, item, panel) => {
