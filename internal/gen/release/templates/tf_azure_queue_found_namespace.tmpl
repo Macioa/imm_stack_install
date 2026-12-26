@@ -1,0 +1,15 @@
+# Made by the release that holds the queue
+data "azurerm_servicebus_namespace" "queues" {
+  name                = "${name}"
+  resource_group_name = azurerm_resource_group.app.name
+}
+
+data "azurerm_servicebus_namespace_authorization_rule" "app" {
+  name         = "app"
+  namespace_id = data.azurerm_servicebus_namespace.queues.id
+}
+
+data "azurerm_servicebus_namespace_authorization_rule" "scale" {
+  name         = "scale"
+  namespace_id = data.azurerm_servicebus_namespace.queues.id
+}

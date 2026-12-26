@@ -1,7 +1,0 @@
-# Prod containers read only Infisical: add these to its ${env} environment, with DATABASE_PASSWORD
-# set to TF_VAR_db_password, then restart them
-output "infisical_secrets_to_add" {
-  value = {
-${settings}
-  }
-}

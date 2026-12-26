@@ -1,0 +1,46 @@
+# Anyone in ingress_cidrs may call the APIs here, and nothing else
+resource "aws_security_group" "public" {
+  name   = "${name}-public"
+  vpc_id = local.vpc_id
+${ingressRules}
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_lb" "public" {
+  name               = "${shortName}"
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.public.id]
+  subnets            = var.public_subnet_ids != null ? var.public_subnet_ids : local.subnet_ids
+}
+
+resource "aws_lb_listener" "to_https" {
+  load_balancer_arn = aws_lb.public.arn
+  port              = ${HTTP}
+  protocol          = "HTTP"
+  default_action {
+    type = "redirect"
+    redirect {
+      port        = "${HTTPS}"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
+${routes}
+
+# Point the certificate's domain here
+output "public_host" {
+  value = aws_lb.public.dns_name
+}
+
+output "public_ports" {
+  value = {
+${publicPorts}
+  }
+}

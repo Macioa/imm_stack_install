@@ -1,6 +1,10 @@
 package release
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/Macioa/imm_stack_install/internal/appdata"
 	"github.com/Macioa/imm_stack_install/internal/processon"
 )
@@ -22,6 +26,8 @@ func GetFunctionQueues(a appdata.AppData, env string, cs []Component) []Function
 
 type ReleaseQueue struct {
 	FunctionQueue
+	// its name on the cloud: the queue id, after the env when the project reads QUEUE_NAME_PREFIX
+	CloudID string
 	// the release holds the queue's app: it creates the broker; other releases look it up
 	Owned bool
 	// the queue's workers in this release, run as functions
@@ -30,7 +36,7 @@ type ReleaseQueue struct {
 	Publishers []Component
 }
 
-var cloudOf = map[string]string{"lambda": "aws", "cloud_run": "gcp"}
+var cloudOf = map[string]string{"lambda": "aws", "cloud_run": "gcp", "container_app": "azure"}
 
 func hasComponent(cs []Component, c *Component) bool {
 	if c == nil {
@@ -53,9 +59,34 @@ func functionWorkers(queues []ReleaseQueue) []Component {
 	return out
 }
 
-func toReleaseQueue(r Release, q FunctionQueue) ReleaseQueue {
+const prefixSetting = "QUEUE_NAME_PREFIX"
+
+// namePrefix: a project made before its runtime.exs read the setting keeps the plain names its app uses
+func namePrefix(a appdata.AppData, r Release) string {
+	runtime, _ := os.ReadFile(filepath.Join(a.UmbrellaDir, "config", "runtime.exs"))
+	if !strings.Contains(string(runtime), prefixSetting) {
+		return ""
+	}
+	return cloudName(r.Env) + "-"
+}
+
+// queueSettings: what the app needs to find its queues, when it reads them: the name prefix, and
+// Google's project
+func queueSettings(a appdata.AppData, r Release, queues []ReleaseQueue, cloud string) []pair {
+	prefix := namePrefix(a, r)
+	if len(queues) == 0 || prefix == "" {
+		return []pair{}
+	}
+	out := []pair{{prefixSetting, `"` + prefix + `"`}}
+	if cloud == "gcp" {
+		out = append(out, pair{"GOOGLE_CLOUD_PROJECT", "local.project"})
+	}
+	return out
+}
+
+func toReleaseQueue(r Release, prefix string, q FunctionQueue) ReleaseQueue {
 	workers := filter(r.Components, func(c Component) bool { return hasComponent(q.WorkerComponents, &c) })
-	return ReleaseQueue{q, hasComponent(r.Components, q.Queue), workers, []Component{}}
+	return ReleaseQueue{q, prefix + q.ID, hasComponent(r.Components, q.Queue), workers, []Component{}}
 }
 
 // serverComponents: the release's components that run as servers: all but the workers that run as functions
@@ -66,12 +97,12 @@ func serverComponents(r Release, queues []ReleaseQueue) []Component {
 
 // releaseQueues: the release's off-server queues on cloud: those whose queue or a worker is in the release
 func releaseQueues(a appdata.AppData, r Release, cloud string) []ReleaseQueue {
-	queues := []ReleaseQueue{}
+	queues, prefix := []ReleaseQueue{}, namePrefix(a, r)
 	for _, fq := range GetFunctionQueues(a, r.Env, GetComponents(a)) {
 		if cloudOf[fq.ProcessOn] != cloud {
 			continue
 		}
-		if q := toReleaseQueue(r, fq); q.Owned || len(q.Workers) > 0 {
+		if q := toReleaseQueue(r, prefix, fq); q.Owned || len(q.Workers) > 0 {
 			queues = append(queues, q)
 		}
 	}

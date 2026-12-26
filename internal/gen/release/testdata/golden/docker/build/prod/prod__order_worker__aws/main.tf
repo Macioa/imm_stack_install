@@ -1,4 +1,4 @@
-# prod__order_worker on AWS: written once by immutable -release, never overwritten.
+# prod__order_worker on AWS: written once by immutable -release; only -force overwrites it.
 # Images: build each target of prod__order_worker.dockerfile and push it as <component>:${var.image_tag}.
 # Each database component is its own managed Postgres server, as in compose.isolated.yaml.
 
@@ -154,6 +154,30 @@ resource "aws_db_subnet_group" "app" {
   subnet_ids = local.subnet_ids
 }
 
+# How the containers reach the databases and queues. Terraform's Infisical login needs write access
+# here; a secret of the same name in the project's root wins over these
+resource "infisical_secret_folder" "release" {
+  name             = "prod-my-app-order-worker"
+  environment_slug = var.infisical_env
+  project_id       = var.infisical_project_id
+  folder_path      = "/"
+}
+
+locals {
+  release_settings = {
+    QUEUE_NAME_PREFIX = "prod-"
+  }
+}
+
+resource "infisical_secret" "release" {
+  for_each     = toset(["QUEUE_NAME_PREFIX"])
+  name         = each.key
+  value        = local.release_settings[each.key]
+  env_slug     = var.infisical_env
+  workspace_id = var.infisical_project_id
+  folder_path  = "/${infisical_secret_folder.release.name}"
+}
+
 # Seconds a function call may run
 variable "function_timeout" {
   type    = number
@@ -161,7 +185,7 @@ variable "function_timeout" {
 }
 
 data "aws_sqs_queue" "orders" {
-  name = "orders"
+  name = "prod-orders"
 }
 
 resource "aws_ecr_repository" "order_worker" {
@@ -205,7 +229,7 @@ resource "aws_lambda_function" "order_worker" {
       INFISICAL_CLIENT_SECRET = var.infisical_client_secret
     }
   }
-  depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs]
+  depends_on = [aws_cloudwatch_log_group.order_worker, aws_iam_role_policy_attachment.order_worker_sqs, infisical_secret.release]
 }
 
 # Failed messages of a batch go back to the queue alone, then to the dead-letter queue

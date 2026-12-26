@@ -21,10 +21,10 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/processon"
 )
 
-const UsageLine = "-add_worker <worker_name> [-queue <queue_name>] [-process_on lambda|cloud_run -env <env>] [-quick]   Add a worker app, for -queue or with its own queue"
+const UsageLine = "-add_worker <worker_name> [-queue <queue_name>] [-process_on lambda|cloud_run|container_app -env <env>] [-quick]   Add a worker app, for -queue or with its own queue"
 
 var usage = []string{
-	"Usage: immutable -add_worker <worker_name> [-queue <queue_name>] [-process_on lambda|cloud_run -env <env>] [-quick]",
+	"Usage: immutable -add_worker <worker_name> [-queue <queue_name>] [-process_on lambda|cloud_run|container_app -env <env>] [-quick]",
 	"Example: immutable -add_worker send_email -queue emails",
 	"Example: immutable -add_worker resize_image",
 	"Example: immutable -add_worker order -queue orders -process_on lambda -env prod",

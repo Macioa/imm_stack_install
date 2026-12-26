@@ -34,11 +34,16 @@ var images = tmpl.Vars{
 	"IMAGES.pgvector":  "0.8.0",
 	"IMAGES.nginx":     "nginx:1.28-alpine",
 	"IMAGES.android":   "reactnativecommunity/react-native-android:v22.0",
+	"AWS_DB_CA_FILE":   awsDbCaFile,
+	"RDS_AUTHORITIES":  "https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem",
 }
 
 // ContainerPort: compose maps each container to its own host port. An Elixir endpoint listens on
 // the port in runtime.exs, since prod ignores env vars; a UI's Node server gets PORT=4000.
 const ContainerPort = 4000
+
+// awsDbCaFile: public authorities plus those of RDS, which no public list holds: in every Elixir image
+const awsDbCaFile = "/etc/ssl/aws-databases.pem"
 
 const Syntax = "# syntax=docker/dockerfile:1"
 

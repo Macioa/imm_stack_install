@@ -133,8 +133,8 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 
 ## Status
 
-- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-22, ImmutableStack 1.0.1-beta-alpha.2), with `-add_graphql`. Check with step 1 of UPDATING.md
+- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-25, ImmutableStack 1.0.1-beta-alpha.3), with `-release -public` and `-force`. Check with step 1 of UPDATING.md
   before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
 - Tool releases carry the ImmutableStack version they port (`v1.0.1-beta-alpha.2`); installer-only fixes add a digit (`v1.0.1-beta-alpha.1.2`). Don't tag without asking.
-- `windows_amd64` and `linux_amd64` bundles are rebuilt for that commit (2026-12-22). Other platforms' bundles are stale until rebuilt (`versions/bundle_main.json`). The `linux_amd64` bundle was built on Ubuntu 24.04 (glibc 2.39): the "Build bundle" workflow's `ubuntu-latest` runner makes an Erlang that needs glibc 2.43 and won't start on Ubuntu 24.04. Don't trigger bundle builds without asking.
+- `windows_amd64` and `linux_amd64` bundles are rebuilt for that commit (2026-12-25). Other platforms' bundles are stale until rebuilt (`versions/bundle_main.json`). The `linux_amd64` bundle was built on Ubuntu 24.04 (glibc 2.39): the "Build bundle" workflow's `ubuntu-latest` runner makes an Erlang that needs glibc 2.43 and won't start on Ubuntu 24.04. Don't trigger bundle builds without asking.
 - All CI workflows run manually only.

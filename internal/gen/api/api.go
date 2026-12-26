@@ -17,6 +17,7 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/fsgen"
 	"github.com/Macioa/imm_stack_install/internal/gen/components"
 	"github.com/Macioa/imm_stack_install/internal/gen/initdocker"
+	"github.com/Macioa/imm_stack_install/internal/injshared"
 	"github.com/Macioa/imm_stack_install/internal/logx"
 	"github.com/Macioa/imm_stack_install/internal/mark"
 	"github.com/Macioa/imm_stack_install/internal/tmpl"
@@ -322,7 +323,8 @@ func servesWhen(camel string) string {
 }
 
 // apiRuntimeConfig: outside the web endpoint's prod block, so a release of the API alone configures
-// itself: its port from the same setting and default as dev, served as web is, its own secret in prod.
+// itself: its port from the same setting and default as dev, served as web is, its own secret in prod,
+// which a release without the API (a worker, a queue) does not have.
 // In prod it binds IPv6 on every interface, as the web endpoint does; dev keeps its own IPv4 bind.
 func apiRuntimeConfig(a ApiAppData) string {
 	app, endpoint := a.Name(), a.ApiNameCamel+".Endpoint"
@@ -330,7 +332,7 @@ func apiRuntimeConfig(a ApiAppData) string {
 		",\n  http: [port: String.to_integer(" + a.AppNameCamel + ".Settings.get(\"" + a.ApiPortEnv + "\", \"" + strconv.Itoa(a.ApiPort) + "\"))]\n\n" +
 		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}])\n\n" +
 		"if " + servesWhen(a.AppNameCamel) + ", do: config(:" + app + ", " + endpoint + ", server: true)\n" +
-		"if config_env() == :prod, do: config(:" + app + ", " + endpoint + ", secret_key_base: " + a.AppNameCamel + ".Settings.fetch!(\"SECRET_KEY_BASE\"))\n"
+		"if config_env() == :prod and " + injshared.ReleaseHolds(endpoint) + ", do: config(:" + app + ", " + endpoint + ", " + injshared.SecretKeyBase(a.AppNameCamel) + ")\n"
 }
 
 func injectRuntimeConfig(a ApiAppData) (string, error) {

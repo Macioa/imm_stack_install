@@ -1,0 +1,10 @@
+# The ACM certificate of the address the APIs are called at, in this region
+variable "certificate_arn" {
+  type = string
+}
+
+# Empty: subnet_ids. Set it when the containers run in private subnets: a load balancer needs public ones
+variable "public_subnet_ids" {
+  type    = list(string)
+  default = null
+}

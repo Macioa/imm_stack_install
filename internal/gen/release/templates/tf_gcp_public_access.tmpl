@@ -1,0 +1,5 @@
+# Lets anyone call the web services. Cloud Run refuses calls without a Google login otherwise
+variable "public_access" {
+  type    = bool
+  default = ${isPublic}
+}

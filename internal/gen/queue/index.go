@@ -117,6 +117,7 @@ func AddQueue(a appdata.AppData, given Opts) error {
 	return cmdutil.Sequence(
 		step(func() (string, error) { return "", GenQueue(a, o) }),
 		step(func() (string, error) { return "", InjectQueueToCore(a) }),
+		step(func() (string, error) { return InjectQueueNames(a) }),
 		step(func() (string, error) { return InjectLibAppToUmbrella(a, app) }),
 		step(func() (string, error) { return InjectQueueGitignore(a) }),
 		step(func() (string, error) { return ui.InjectComponentToConfig(a, Component(o), app) }),

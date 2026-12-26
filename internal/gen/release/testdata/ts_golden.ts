@@ -69,7 +69,8 @@ const UmbrellaDir = out,
 
 /** Kept in step with releases in golden_test.go */
 const CLOUD = ["web", "api", "ui", "auth_db", "orders_queue", "order_worker"];
-const RELEASES: [string, string[], string | undefined][] = [
+const PUBLIC = ["web", "auth", "ui", "db"];
+const RELEASES: [string, string[], string | undefined, boolean?][] = [
   ["prod", [], undefined],
   ["prod", CLOUD, "aws"],
   ["prod", CLOUD, "gcp"],
@@ -80,6 +81,11 @@ const RELEASES: [string, string[], string | undefined][] = [
   ["dev", ["web", "db"], undefined],
   ["prod", ["order_worker"], "aws"],
   ["prod", ["mobile"], undefined],
+  ["prod", PUBLIC, "aws", true],
+  ["prod", PUBLIC, "gcp", true],
+  ["prod", PUBLIC, "azure", true],
+  ["qa", CLOUD, "azure"],
+  ["qa", ["order_worker"], "azure"],
 ];
 
 const { release } = await import(join(src, "composite/release/release.ts"));
@@ -90,7 +96,8 @@ const { gen_docker_shared, gen_docker_shared_mobile } = await import(
 
 // Releases first: with no docker/shared or docker/components yet, they inline the templates
 await RELEASES.reduce(
-  (done, [env, names, cloud]) => done.then(() => release(appData, env, { names, cloud })),
+  (done, [env, names, cloud, isPublic]) =>
+    done.then(() => release(appData, env, { names, cloud, isPublic })),
   Promise.resolve(),
 );
 await sync_docker(appData);

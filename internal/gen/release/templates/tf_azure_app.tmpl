@@ -6,14 +6,14 @@ resource "azurerm_container_app" "${component.name}" {
   secret {
     name  = "registry-password"
     value = azurerm_container_registry.app.admin_password
-  }
+  }${secrets}
   registry {
     server               = azurerm_container_registry.app.login_server
     username             = azurerm_container_registry.app.admin_username
     password_secret_name = "registry-password"
   }
   template {
-    min_replicas = 1
+${scaling}
     container {
       name   = "${componentCloud}"
       image  = "\${azurerm_container_registry.app.login_server}/${component.name}:\${var.image_tag}"
@@ -21,21 +21,5 @@ resource "azurerm_container_app" "${component.name}" {
       memory = "1Gi"
 ${env}
     }
-  }
-  ingress {
-    external_enabled = true
-    target_port      = ${containerPort}
-    dynamic "ip_security_restriction" {
-      for_each = var.ingress_cidrs
-      content {
-        name             = "allow-\${ip_security_restriction.key}"
-        action           = "Allow"
-        ip_address_range = ip_security_restriction.value
-      }
-    }
-    traffic_weight {
-      percentage      = 100
-      latest_revision = true
-    }
-  }
+  }${ingress}${dependsOn}
 }

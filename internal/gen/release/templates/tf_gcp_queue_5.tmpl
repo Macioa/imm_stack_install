@@ -1,7 +1,7 @@
 data "google_pubsub_topic" "${hclName}" {
-  name = "${q.id}"
+  name = "${q.cloudId}"
 }
 
 data "google_pubsub_topic" "${hclName}_dlq" {
-  name = "${q.id}-dlq"
+  name = "${q.cloudId}-dlq"
 }

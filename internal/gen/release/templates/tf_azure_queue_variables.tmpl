@@ -1,0 +1,11 @@
+# 0: ${name} runs only while its queue has messages
+variable "${name}_min_replicas" {
+  type    = number
+  default = 0
+}
+
+# Copies of ${name} at most. Each works up to the queue's max_concurrency messages at once
+variable "${name}_max_replicas" {
+  type    = number
+  default = 1
+}

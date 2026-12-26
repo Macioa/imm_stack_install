@@ -2,6 +2,8 @@
 package names
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"strings"
 
@@ -87,6 +89,16 @@ func ProjectName(arg string) string {
 }
 
 // ToCAPS: a snake name in capitals as typed, not singularized: auth_db -> AUTH_DB.
+// ShortName ports shortName: a name cut to the length a cloud takes, ending in a hash of the whole so
+// no two are the same.
+func ShortName(full string, max int) string {
+	if len(full) <= max {
+		return full
+	}
+	sum := sha256.Sum256([]byte(full))
+	return strings.TrimRight(full[:max-7], "-") + "-" + hex.EncodeToString(sum[:])[:6]
+}
+
 func ToCAPS(snake string) string { return strings.ToUpper(snake) }
 
 // ToCleanSnake: a user-typed name as snake case (lower case, spaces and dashes to _, anything else dropped).

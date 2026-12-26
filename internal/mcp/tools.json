@@ -200,7 +200,7 @@
     },
     {
       "name": "release",
-      "description": "Write release dockerfiles (and terraform with cloud) to docker/build/<env>/. Never overwrites existing files.",
+      "description": "Write release dockerfiles (and terraform with cloud) to docker/build/<env>/. Never overwrites existing files, but for main.tf with force.",
       "template": "Prepare a {{env}} release for {{components}} on {{cloud}} and summarize the files written.",
       "inputSchema": {
         "type": "object",
@@ -213,7 +213,9 @@
             "description": "Empty = every component but mobile"
           },
           "platform": { "type": "string", "enum": ["android", "ios"] },
-          "cloud": { "type": "string", "enum": ["gcp", "aws", "azure"] }
+          "cloud": { "type": "string", "enum": ["gcp", "aws", "azure"] },
+          "public": { "type": "boolean", "description": "Anyone may call its APIs once deployed; needs cloud" },
+          "force": { "type": "boolean", "description": "Rewrite the release's main.tf; needs cloud" }
         },
         "required": ["cwd", "env"]
       }

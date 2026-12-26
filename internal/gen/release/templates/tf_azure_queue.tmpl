@@ -1,0 +1,8 @@
+# Named as imm_queue finds it. After its last delivery a message moves to the queue's dead letters
+resource "azurerm_servicebus_queue" "${hclName}" {
+  name               = "${cloudId}"
+  namespace_id       = azurerm_servicebus_namespace.queues.id
+  lock_duration      = "PT5M"
+  max_delivery_count = 5
+  requires_session   = ${ordered}
+}

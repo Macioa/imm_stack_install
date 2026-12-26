@@ -1,5 +1,5 @@
 variable "ingress_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the web containers, e.g. a load balancer's subnet"
+  description = "CIDR blocks allowed to reach the web containers, or the load balancer of a public release"
   default     = ["0.0.0.0/0"]
 }

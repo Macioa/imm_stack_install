@@ -1,4 +1,4 @@
-# staging__web-api-ui-auth_db-orders_queue-order_worker on AWS: written once by immutable -release, never overwritten.
+# staging__web-api-ui-auth_db-orders_queue-order_worker on AWS: written once by immutable -release; only -force overwrites it.
 # Images: build each target of staging__web-api-ui-auth_db-orders_queue-order_worker.dockerfile and push it as <component>:${var.image_tag}.
 # Each database component is its own managed Postgres server, as in compose.isolated.yaml.
 
@@ -42,7 +42,7 @@ variable "assign_public_ip" {
 
 variable "ingress_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the web containers, e.g. a load balancer's subnet"
+  description = "CIDR blocks allowed to reach the web containers, or the load balancer of a public release"
   default     = ["0.0.0.0/0"]
 }
 
@@ -185,6 +185,12 @@ resource "aws_db_subnet_group" "app" {
   subnet_ids = local.subnet_ids
 }
 
+# SECRET_KEY_BASE, when Infisical has none
+resource "random_password" "secret_key_base" {
+  length  = 64
+  special = false
+}
+
 # WARNING: my_app_auth_db uses time series, but AWS's managed Postgres has no TimescaleDB: its migration will fail. Point my_app_auth_db at a server with TimescaleDB (Timescale Cloud, or the pg_time_series image on a VM).
 resource "aws_db_instance" "my_app_auth_db" {
   identifier                = "staging-my-app-auth-db"
@@ -224,11 +230,13 @@ resource "aws_ecs_task_definition" "web" {
         { name = "INFISICAL_SITE_URL", value = var.infisical_host },
         { name = "INFISICAL_CLIENT_ID", value = var.infisical_client_id },
         { name = "INFISICAL_CLIENT_SECRET", value = var.infisical_client_secret },
+        { name = "SECRET_KEY_BASE", value = try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result) },
         { name = "AUTH_DATABASE_HOST", value = aws_db_instance.my_app_auth_db.address },
         { name = "AUTH_DATABASE_NAME", value = "my_app_auth_db" },
         { name = "AUTH_DATABASE_USER", value = "postgres" },
         { name = "AUTH_DATABASE_PASSWORD", value = local.db_passwords["my_app_auth_db"] },
-        { name = "AUTH_DATABASE_SSL", value = "true" }
+        { name = "AUTH_DATABASE_SSL", value = "true" },
+        { name = "AUTH_DATABASE_SSL_CA", value = "/etc/ssl/aws-databases.pem" }
       ]
     }
   ])
@@ -271,11 +279,13 @@ resource "aws_ecs_task_definition" "api" {
         { name = "INFISICAL_SITE_URL", value = var.infisical_host },
         { name = "INFISICAL_CLIENT_ID", value = var.infisical_client_id },
         { name = "INFISICAL_CLIENT_SECRET", value = var.infisical_client_secret },
+        { name = "SECRET_KEY_BASE", value = try(local.secrets["SECRET_KEY_BASE"].value, random_password.secret_key_base.result) },
         { name = "AUTH_DATABASE_HOST", value = aws_db_instance.my_app_auth_db.address },
         { name = "AUTH_DATABASE_NAME", value = "my_app_auth_db" },
         { name = "AUTH_DATABASE_USER", value = "postgres" },
         { name = "AUTH_DATABASE_PASSWORD", value = local.db_passwords["my_app_auth_db"] },
-        { name = "AUTH_DATABASE_SSL", value = "true" }
+        { name = "AUTH_DATABASE_SSL", value = "true" },
+        { name = "AUTH_DATABASE_SSL_CA", value = "/etc/ssl/aws-databases.pem" }
       ]
     }
   ])
@@ -358,7 +368,8 @@ resource "aws_ecs_task_definition" "orders_queue" {
         { name = "AUTH_DATABASE_NAME", value = "my_app_auth_db" },
         { name = "AUTH_DATABASE_USER", value = "postgres" },
         { name = "AUTH_DATABASE_PASSWORD", value = local.db_passwords["my_app_auth_db"] },
-        { name = "AUTH_DATABASE_SSL", value = "true" }
+        { name = "AUTH_DATABASE_SSL", value = "true" },
+        { name = "AUTH_DATABASE_SSL_CA", value = "/etc/ssl/aws-databases.pem" }
       ]
     }
   ])
@@ -404,7 +415,8 @@ resource "aws_ecs_task_definition" "order_worker" {
         { name = "AUTH_DATABASE_NAME", value = "my_app_auth_db" },
         { name = "AUTH_DATABASE_USER", value = "postgres" },
         { name = "AUTH_DATABASE_PASSWORD", value = local.db_passwords["my_app_auth_db"] },
-        { name = "AUTH_DATABASE_SSL", value = "true" }
+        { name = "AUTH_DATABASE_SSL", value = "true" },
+        { name = "AUTH_DATABASE_SSL_CA", value = "/etc/ssl/aws-databases.pem" }
       ]
     }
   ])

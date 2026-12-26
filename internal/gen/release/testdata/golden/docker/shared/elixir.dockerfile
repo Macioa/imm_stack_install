@@ -10,7 +10,7 @@
 # starts. Crash dumps are off, since one would write them to disk.
 
 FROM elixir:1.20-alpine AS elixir_toolchain
-RUN apk add --no-cache build-base git nodejs npm bash postgresql-dev inotify-tools && npm install -g pnpm && \
+RUN apk add --no-cache build-base cmake git nodejs npm bash postgresql-dev inotify-tools && npm install -g pnpm && \
     mix local.hex --force && mix local.rebar --force
 WORKDIR /app
 
@@ -40,6 +40,9 @@ CMD ["sh", "-c", "mix ecto.migrate --no-compile && mix phx.server --no-compile -
 FROM alpine:3.22 AS elixir_runtime
 RUN apk add --no-cache libstdc++ openssl ncurses-libs ca-certificates && \
     addgroup -S app && adduser -S -G app -h /app app
+# AWS signs its databases' certificates itself: DATABASE_SSL_CA names this file there
+RUN wget -qO /tmp/rds.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem && \
+    cat /etc/ssl/certs/ca-certificates.crt /tmp/rds.pem > /etc/ssl/aws-databases.pem && rm /tmp/rds.pem
 WORKDIR /app
 USER app
 ENV PHX_SERVER=true ERL_CRASH_DUMP_BYTES=0

@@ -32,7 +32,7 @@ variable "assign_public_ip" {
   default = false
 }
 
-${webIngressVariable}${SECRET_VARIABLES}
+${webIngressVariable}${publicVariables}${SECRET_VARIABLES}
 ${queueVariables}
 ${infisical}
 

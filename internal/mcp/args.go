@@ -97,7 +97,8 @@ func releaseArgs(in Input) []string {
 	if str(in["platform"]) != "" {
 		positionals = []string{names, str(in["platform"])}
 	}
-	return cat([]string{str(in["env"])}, positionals, flagWithValueIfSet(in["cloud"], "-cloud"))
+	return cat([]string{str(in["env"])}, positionals, flagWithValueIfSet(in["cloud"], "-cloud"),
+		flagIfTrue(in["public"], "-public"), flagIfTrue(in["force"], "-force"))
 }
 
 var argv = map[string]func(Input) []string{

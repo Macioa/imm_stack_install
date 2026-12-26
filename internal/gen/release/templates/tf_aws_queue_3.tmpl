@@ -1,11 +1,11 @@
 resource "aws_sqs_queue" "${hclName}_dlq" {
-  name                      = "${q.id}-dlq"
+  name                      = "${q.cloudId}-dlq"
   message_retention_seconds = 1209600
 }
 
-# Named by the queue id, as imm_queue finds it. Visible longer than a function call may run
+# Named as imm_queue finds it. Visible longer than a function call may run
 resource "aws_sqs_queue" "${hclName}" {
-  name                       = "${q.id}"
+  name                       = "${q.cloudId}"
   visibility_timeout_seconds = var.function_timeout * 6
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.${hclName}_dlq.arn

@@ -30,12 +30,12 @@ func accountId(parts ...string) string {
 
 func serviceAccountName(c Component) string { return c.Name + "_sa" }
 
-// subscriptionName: imm_queue routes a push by this name: the queue id, or "<id>.<worker module>" on a pub_sub
+// subscriptionName: imm_queue routes a push by this name: the queue's, or "<queue>.<worker module>" on a pub_sub
 func subscriptionName(q ReleaseQueue, worker Component) string {
 	if q.Type == "queue" {
-		return q.ID
+		return q.CloudID
 	}
-	return q.ID + "." + names.ToUpperCamel(worker.App)
+	return q.CloudID + "." + names.ToUpperCamel(worker.App)
 }
 
 func topicRef(q ReleaseQueue, suffix string) string {
@@ -47,7 +47,7 @@ func topicRef(q ReleaseQueue, suffix string) string {
 
 // gcpBroker: created by the release holding the queue's app; any other release looks them up by name
 func gcpBroker(q ReleaseQueue) string {
-	v := tmpl.Vars{"hclName": hclName(q.ID), "q.id": q.ID}
+	v := tmpl.Vars{"hclName": hclName(q.ID), "q.cloudId": q.CloudID}
 	if q.Owned {
 		return render("tf_gcp_queue_4", v)
 	}
@@ -67,7 +67,7 @@ func publisherAccount(r Release, publisher Component) string {
 // vpcAccess: databases are reached on their private addresses
 var vpcAccess = render("tf_gcp_queue_8", nil)
 
-func cloudRunWorker(a appdata.AppData, r Release, queues []ReleaseQueue, dbHost func(Component) string, worker Component) string {
+func cloudRunWorker(a appdata.AppData, r Release, queues []ReleaseQueue, settings []pair, worker Component) string {
 	q := queueOfWorker(queues, worker)
 	return render("tf_gcp_queue_9", tmpl.Vars{
 		"sa":               serviceAccountName(worker),
@@ -76,8 +76,8 @@ func cloudRunWorker(a appdata.AppData, r Release, queues []ReleaseQueue, dbHost 
 		"pushAccountId":    accountId(r.Env, worker.Name, "push"),
 		"envAppComponent":  cloudName(r.Env, a.AppNameSnake, worker.Name),
 		"CONTAINER_PORT":   port,
-		"env":              envBlocks(releaseEnv(a, r, worker, dbHost, nil)),
-		"dependsOn":        strings.Join(append([]string{"google_project_service.apis"}, dbSecretsFirst(r)...), ", "),
+		"env":              envBlocks(releaseEnv(a, r, worker, settings)),
+		"dependsOn":        strings.Join(append([]string{"google_project_service.apis"}, savedSettingsFirst(r, settings)...), ", "),
 		"VPC_ACCESS":       vpcAccess,
 		"subscriptionName": subscriptionName(q, worker),
 		"topicRef":         topicRef(q, ""),
@@ -94,7 +94,7 @@ func projectServices() string {
 }
 
 // gcpQueues: everything the release needs for its off-server queues; "" when it has none
-func gcpQueues(a appdata.AppData, r Release, queues []ReleaseQueue, dbHost func(Component) string) string {
+func gcpQueues(a appdata.AppData, r Release, queues []ReleaseQueue, settings []pair) string {
 	if len(queues) == 0 {
 		return ""
 	}
@@ -119,7 +119,7 @@ func gcpQueues(a appdata.AppData, r Release, queues []ReleaseQueue, dbHost func(
 		}
 	}
 	for _, w := range functionWorkers(queues) {
-		out = append(out, cloudRunWorker(a, r, queues, dbHost, w))
+		out = append(out, cloudRunWorker(a, r, queues, settings, w))
 	}
 	return strings.Join(out, "\n\n")
 }

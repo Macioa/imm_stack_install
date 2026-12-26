@@ -26,7 +26,7 @@ func assumeRole(service string) string {
 
 // awsBroker: created by the release holding the queue's app; any other release looks it up by name
 func awsBroker(q ReleaseQueue) string {
-	v := tmpl.Vars{"hclName": hclName(q.ID), "q.id": q.ID}
+	v := tmpl.Vars{"hclName": hclName(q.ID), "q.cloudId": q.CloudID}
 	if q.Owned {
 		return render("tf_aws_queue_3", v)
 	}
@@ -44,20 +44,23 @@ func taskRoleAndLogs(a appdata.AppData, r Release) string {
 	return render("tf_aws_queue_6", tmpl.Vars{"releaseResource": releaseResource(a, r), "assumeRole": assumeRole("ecs-tasks.amazonaws.com")})
 }
 
-// lambdaDbHost: functions open many short connections, which the RDS Proxy pools when var.db_proxy is on
-func lambdaDbHost(db Component) string {
+// awsTls: the image holds the authorities of RDS and of its proxy (docker/shared/elixir.dockerfile)
+func awsTls(Component) []pair { return []pair{{"SSL_CA", `"` + awsDbCaFile + `"`}} }
+
+// lambdaDb: functions open many short connections, which the RDS Proxy pools when var.db_proxy is on
+var lambdaDb = dbAccess{func(db Component) string {
 	return "var.db_proxy ? aws_db_proxy." + db.App + "[0].endpoint : aws_db_instance." + db.App + ".address"
-}
+}, awsTls}
 
 // functionPoolSize: each call is one process, so it needs few connections
 const functionPoolSize = 2
 
-func lambdaEnv(a appdata.AppData, r Release, worker Component) []pair {
-	extra := []pair{}
+func lambdaSettings(a appdata.AppData, r Release, queues []ReleaseQueue) []pair {
+	pools := []pair{}
 	for _, db := range Databases(r.Components) {
-		extra = append(extra, pair{DbEnvPrefix(a, db) + "_DATABASE_POOL_SIZE", `"` + strconv.Itoa(functionPoolSize) + `"`})
+		pools = append(pools, pair{DbEnvPrefix(a, db) + "_DATABASE_POOL_SIZE", `"` + strconv.Itoa(functionPoolSize) + `"`})
 	}
-	return releaseEnv(a, r, worker, lambdaDbHost, extra)
+	return joinPairs(allDbSettings(a, r.Components, lambdaDb), pools, queueSettings(a, r, queues, "aws"))
 }
 
 func lambdaVpcAccess(worker Component, withDb bool) (string, string) {
@@ -68,6 +71,7 @@ func lambdaVpcAccess(worker Component, withDb bool) (string, string) {
 }
 
 func lambdaWorker(a appdata.AppData, r Release, queues []ReleaseQueue, worker Component) string {
+	settings := lambdaSettings(a, r, queues)
 	policy, config := lambdaVpcAccess(worker, len(Databases(r.Components)) > 0)
 	return render("tf_aws_queue_12", tmpl.Vars{
 		"worker.name": worker.Name,
@@ -75,9 +79,9 @@ func lambdaWorker(a appdata.AppData, r Release, queues []ReleaseQueue, worker Co
 		"assumeRole":  assumeRole("lambda.amazonaws.com"),
 		"vpc.policy":  policy,
 		"vpc.config":  config,
-		"env":         attributes(lambdaEnv(a, r, worker), 6),
+		"env":         attributes(releaseEnv(a, r, worker, settings), 6),
 		"queueRef":    queueRef(queueOfWorker(queues, worker)),
-		"dependsOn":   strings.Join(append([]string{"aws_cloudwatch_log_group." + worker.Name, "aws_iam_role_policy_attachment." + worker.Name + "_sqs"}, dbSecretsFirst(r)...), ", "),
+		"dependsOn":   strings.Join(append([]string{"aws_cloudwatch_log_group." + worker.Name, "aws_iam_role_policy_attachment." + worker.Name + "_sqs"}, savedSettingsFirst(r, settings)...), ", "),
 	})
 }
 
