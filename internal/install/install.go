@@ -24,12 +24,18 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/home"
 	"github.com/Macioa/imm_stack_install/internal/progress"
 	"github.com/Macioa/imm_stack_install/internal/settings"
+	"github.com/Macioa/imm_stack_install/versions"
 )
 
-// DefaultBaseURL is the rolling "bundles" GitHub Release, whose assets are replaced in place on
-// each rebuild (no git history). Override with IMM_STACK_BUNDLE_URL, the bundle_url setting or
-// -install -url.
-var DefaultBaseURL = "https://github.com/Macioa/imm_stack_install/releases/download/bundles"
+const releases = "https://github.com/Macioa/imm_stack_install/releases/download/"
+
+// DefaultBaseURL is this port's own GitHub Release, bundles-<short sha of the ported commit>: a
+// bundle's pins have to match the generators in the binary, so an older binary keeps its own.
+// Override with IMM_STACK_BUNDLE_URL, the bundle_url setting or -install -url.
+var DefaultBaseURL = releases + "bundles-" + versions.PortCommit()[:7]
+
+// DevkitBaseURL is the "bundles" release: the dev kit is the same for every port.
+const DevkitBaseURL = releases + "bundles"
 
 func BundleName() string {
 	return fmt.Sprintf("imm_stack_bundle_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)

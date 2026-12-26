@@ -3,7 +3,7 @@
     "description": "What each OS/arch main bundle actually holds, resolved from its init runs' mix.lock and pnpm-lock.yaml: the toolchain, every hex package and every npm package.",
     "last_run": {
       "darwin_arm64": "2026-12-07T19:18:09Z",
-      "linux_amd64": "2026-12-23T09:16:43Z",
+      "linux_amd64": "2026-12-26T05:54:00Z",
       "windows_amd64": "2026-12-23T08:06:22Z"
     }
   },
@@ -21,10 +21,10 @@
     },
     "linux_amd64": {
       "meta": {
-        "source": "73df58e541cf86ee045896d8729416a011425be9",
-        "built_at": "2026-12-23T09:16:43Z",
+        "source": "a85b3b858e1e223aaa1e1a06c0c7429a1ec02445",
+        "built_at": "2026-12-26T05:54:00Z",
         "archive": "imm_stack_bundle_linux_amd64.tar.gz",
-        "sha256": "c4007e99ff7133158d49d33b2c4a1cabed5f461e35f4326877c7e6370ba34aee"
+        "sha256": "bbc29bd662b050a322d0ecc54db343539af0a9286a7c9be2d5f6b2877027174a"
       },
       "toolchain": {
         "AGENTSYNC_VERSION": "1.53.2",

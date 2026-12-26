@@ -68,7 +68,7 @@ to Go files one to one.
    ```
 5. **Rebuild the bundles.** Before you do, read [PNPM.md](PNPM.md) if `pnpm_version` changed or anything touching pnpm, the store or the installer changed. After rebuilding, run its verification checklist on a fresh tool home. The second run of anything hides first-run problems.
    Every rebuild rewrites its platform's entry in `versions/bundle_main.json`; commit it (rule 9).
-   Run the manual "Build bundle" workflow once per platform. It builds the TS tool at the new commit, runs init and uploads `imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256` to the rolling `bundles` release, replacing the old asset with no git history. See [RELEASING.md](RELEASING.md). A local `go run ./tools/bundler -out dist` builds the same bundle on the matching OS.
+   Run the manual "Build bundle" workflow once per platform. It builds the TS tool at the new commit, runs init and uploads `imm_stack_bundle_<os>_<arch>.tar.gz` and its `.sha256` to the port's own `bundles-<short sha>` release. See [RELEASING.md](RELEASING.md). A local `go run ./tools/bundler -out dist` builds the same bundle on the matching OS.
 6. **Commit**, using the message `Port ImmutableStack beta <short sha>`, with the `versions/` changes.
 
 ## Command checklist

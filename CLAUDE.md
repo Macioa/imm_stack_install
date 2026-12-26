@@ -124,7 +124,7 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 ## Mobile bundle
 
 - The pnpm packages only Expo / React Native / mobile testing use are in a separate
-  **mobile bundle** (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the `bundles` release, `internal/mobilekit`).
+  **mobile bundle** (`imm_stack_mobile_bundle_<os>_<arch>.tar.gz` on the port's `bundles-<short sha>` release, `internal/mobilekit`).
   It downloads only when the user picks "Tools for mobile development" after `-install` (rule 8 progress,
   rule 10: a current one is not downloaded again), and its files are merged into the tool's pnpm store,
   so `-add_mobile` installs from disk. The main bundle must not carry them.
