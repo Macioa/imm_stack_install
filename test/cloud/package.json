@@ -1,0 +1,12 @@
+{
+  "name": "cloud-emulator-tests",
+  "private": true,
+  "description": "Deploys one generated project to local AWS, GCP and Azure emulators: node run.mjs all",
+  "type": "module",
+  "scripts": {
+    "start": "node run.mjs all"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
