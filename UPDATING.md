@@ -63,8 +63,8 @@ to Go files one to one.
    [ImmGit release](https://github.com/Macioa/ImmGit/releases) (`gh release list -R Macioa/ImmGit`).
 4. **Verify the output.** Run `go test ./...`. Then compare against the TS tool: init a project with each tool and run the same command sequence. `git diff --no-index` between the two projects should show only timestamps.
    ```sh
-   immutable -init cmp_ts -sqlite -cache && cd cmp_ts_umbrella && immutable -gen_channel room
-   imm_stack_install -init cmp_go -sqlite && cd cmp_go_umbrella && imm_stack_install -gen_channel room
+   immutable -init cmp_ts -cache && cd cmp_ts_umbrella && immutable -gen_channel room
+   imm_stack_install -init cmp_go && cd cmp_go_umbrella && imm_stack_install -gen_channel room
    ```
 5. **Rebuild the bundles.** Before you do, read [PNPM.md](PNPM.md) if `pnpm_version` changed or anything touching pnpm, the store or the installer changed. After rebuilding, run its verification checklist on a fresh tool home. The second run of anything hides first-run problems.
    Every rebuild rewrites its platform's entry in `versions/bundle_main.json`; commit it (rule 9).
@@ -101,7 +101,7 @@ Mark each command when its Go port matches the TS output for the `versions/port_
 
 - The port drops log reading pauses. The TS logger sleeps up to 4 s per message.
 - Settings live in `~/.imm_stack_install/settings.json` with 0600 permissions. The TS tool's encryption key comes from its own JS bundle hashes, which don't exist in the port.
-- Deps always come from the tool's own cache (`~/.imm_stack_install`), never `~/.immutable_dep_cache`. `-cache` and `-quick` are accepted for compatibility.
+- Deps are installed from the bundle (`~/.imm_stack_install`) the first time, into each project's own `deps/`, `_build` and `node_modules`; never `~/.immutable_dep_cache`. The port has no `-cache` option; `-quick` is accepted for compatibility.
 - The pinned toolchain comes first on `PATH` for every command the tool runs, in place of the mise shims.
 - Cached output never shares secrets. The bundler records every `secret_key_base`, signing salt and key it finds. `-init`, `-add_ui` and `-add_auth` replace each one with a fresh random value of the same length and format.
 - `-add_auth` gives cached migrations new timestamps (now, plus one second per migration) and keeps their order.

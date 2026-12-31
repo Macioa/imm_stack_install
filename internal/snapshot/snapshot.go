@@ -180,7 +180,12 @@ func ApplyOverlay(name, dest string, r *strings.Replacer) error {
 }
 
 // LinkTree hardlinks every file under src into dest, copying when links are not possible.
-func LinkTree(src, dest string) error {
+func LinkTree(src, dest string) error { return walkTree(src, dest, true) }
+
+// CopyTree copies every file under src into dest, so dest shares nothing with src.
+func CopyTree(src, dest string) error { return walkTree(src, dest, false) }
+
+func walkTree(src, dest string, link bool) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -193,26 +198,31 @@ func LinkTree(src, dest string) error {
 		// mix links priv/src to ../../../../deps/<dep>/...: keep the relative symlink (macOS link()
 		// follows symlinks, so a hardlink would point at the bundle's missing target)
 		if d.Type()&fs.ModeSymlink != 0 {
-			link, err := os.Readlink(path)
+			target2, err := os.Readlink(path)
 			if err != nil {
 				return err
 			}
-			return os.Symlink(link, target)
+			return os.Symlink(target2, target)
 		}
-		if os.Link(path, target) == nil {
+		if link && os.Link(path, target) == nil {
 			return nil
 		}
 		return plainCopy(path, target)
 	})
 }
 
+// plainCopy copies one file and keeps its mode, so executables stay executable.
 func plainCopy(src, dest string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dest)
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
 	if err != nil {
 		return err
 	}

@@ -1,7 +1,7 @@
 // Package initproj ports commands/immutable_init.ts by rewriting the cached init snapshot.
 //
-// Flags match the TS tool: -sqlite, -cache, -quick, -agents a,b. Dependencies always come from
-// the tool's own cache, so -cache and -quick are accepted but already the behavior.
+// Flags: -quick, -agents a,b. Projects are Postgres only: there is no -sqlite. There is no -cache: every project installs its deps from the
+// bundle the first time and gets its own deps/, _build and node_modules, shared with nothing.
 package initproj
 
 import (
@@ -26,13 +26,19 @@ import (
 	"github.com/Macioa/imm_stack_install/internal/snapshot"
 )
 
-const usage = "Usage: imm_stack_install -init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor,...]"
+const usage = "Usage: imm_stack_install -init <project_name> [-quick] [-agents claude,cursor,...]"
 
 func Run(args []string) error {
 	f := flags.Parse(args)
 	pos := flags.Positional(args)
 	if len(pos) == 0 {
 		return fmt.Errorf(usage)
+	}
+	// A removed flag must not go unnoticed: -sqlite would otherwise quietly make a Postgres project
+	for _, p := range pos {
+		if strings.HasPrefix(p, "-") {
+			return fmt.Errorf("unknown flag %s (projects are Postgres only, with their own deps: there is no -sqlite or -cache)\n%s", p, usage)
+		}
 	}
 	m, err := snapshot.ReadManifest()
 	if err != nil {
@@ -51,7 +57,7 @@ func Run(args []string) error {
 	if err := timed("write project (snapshot)", func() error { return writeProject(m, app, f) }); err != nil {
 		return err
 	}
-	if err := timed("deps (link + offline install)", func() error { return installDeps(m, app) }); err != nil {
+	if err := timed("deps (copy + offline install)", func() error { return installDeps(m, app) }); err != nil {
 		return err
 	}
 	if err := timed("agents (agentsync)", func() error { return linkAgents(app, f.Agents) }); err != nil {
@@ -68,30 +74,24 @@ func Run(args []string) error {
 
 func writeProject(m snapshot.Manifest, app appdata.AppData, f flags.Flags) error {
 	r := snapshot.Replacer(m, app.AppNameSnake, app.UmbrellaDir)
-	if err := snapshot.Copy(filepath.Join(home.Snapshot(), "base"), app.UmbrellaDir, r); err != nil {
-		return err
-	}
-	if f.DB == "sqlite" {
-		return snapshot.ApplyOverlay("sqlite", app.UmbrellaDir, r)
-	}
-	return nil
+	return snapshot.Copy(filepath.Join(home.Snapshot(), "base"), app.UmbrellaDir, r)
 }
 
-// installDeps links mix deps to the tool cache, hardlinks prebuilt dep beams and installs
-// UI packages offline from the tool's pnpm store, in parallel.
+// installDeps copies the bundle's mix deps and prebuilt dep beams into the project's own deps/ and
+// _build, and installs UI packages offline from the bundle's pnpm store, in parallel.
 func installDeps(m snapshot.Manifest, app appdata.AppData) error {
 	var wg sync.WaitGroup
 	errs := make([]error, 3)
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		errs[0] = timed("  mix deps (junction)", func() error { return linkDir(home.MixDeps(), filepath.Join(app.UmbrellaDir, "deps")) })
+		errs[0] = timed("  mix deps (copy)", func() error { return snapshot.CopyTree(home.MixDeps(), filepath.Join(app.UmbrellaDir, "deps")) })
 	}()
 	go func() {
 		defer wg.Done()
 		src := filepath.Join(home.MixBuild(), m.Toolchain)
 		if _, err := os.Stat(src); err == nil {
-			errs[1] = timed("  dep beams (hardlinks)", func() error { return snapshot.LinkTree(src, filepath.Join(app.UmbrellaDir, "_build")) })
+			errs[1] = timed("  dep beams (copy)", func() error { return snapshot.CopyTree(src, filepath.Join(app.UmbrellaDir, "_build")) })
 		}
 	}()
 	go func() {
@@ -108,16 +108,6 @@ func installDeps(m snapshot.Manifest, app appdata.AppData) error {
 		}
 	}
 	return nil
-}
-
-// linkDir makes link point at target: a junction on Windows (no admin rights), a symlink elsewhere.
-func linkDir(target, link string) error {
-	_ = os.MkdirAll(target, 0o755)
-	_ = os.RemoveAll(link)
-	if runtime.GOOS == "windows" {
-		return exec.Command("cmd", "/C", "mklink", "/J", link, target).Run()
-	}
-	return os.Symlink(target, link)
 }
 
 var defaultAgentsRe = regexp.MustCompile(`(?m)^default_agents = \[.*\]$`)

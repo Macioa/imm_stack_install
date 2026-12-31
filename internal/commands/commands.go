@@ -52,7 +52,7 @@ func Register(flag, usage string, run func([]string) error) {
 
 func init() {
 	Register("-install", "-install [-force] [-url <bundle base url>] [-agents]   Download and unpack the toolchain bundle, then set up Claude Code / Cursor (graphify, MCP, AgentSync); -agents does only the agent setup", runInstall)
-	Register("-init", "-init <project_name> [-sqlite] [-cache] [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
+	Register("-init", "-init <project_name> [-quick] [-agents claude,cursor]   Initialize a new project", initproj.Run)
 	Register("-genfile", "-genfile <name>   Create or update a generator file", genfile.Run)
 	Register("-gentemplate", "-gentemplate <name> <filepath>   Create a string literal template from existing code", gentemplate.Run)
 	Register("-secure_genfile", securegenfile.UsageLine, securegenfile.Run)

@@ -1,4 +1,4 @@
-// Package flags ports utils/flags.ts (-sqlite, -cache, -quick, -agents, -cloud, -public, -force,
+// Package flags ports utils/flags.ts (-quick, -agents, -cloud, -public, -force,
 // -process_on, -env, db aspects): flags can go anywhere on the command line.
 package flags
 
@@ -6,7 +6,6 @@ import "strings"
 
 type Flags struct {
 	DB        string // "postgres" | "sqlite"
-	Cache     bool
 	Quick     bool
 	IsPublic  bool // -public (release -cloud): anyone may call its APIs
 	Force     bool // -force (release -cloud): rewrite main.tf
@@ -20,8 +19,6 @@ type Flags struct {
 func defaults() Flags { return Flags{DB: "postgres", Agents: []string{"claude"}, Aspects: []string{}} }
 
 var boolFlags = map[string]func(*Flags){
-	"-sqlite": func(f *Flags) { f.DB = "sqlite" },
-	"-cache":  func(f *Flags) { f.Cache = true },
 	"-quick":  func(f *Flags) { f.Quick = true },
 	"-public": func(f *Flags) { f.IsPublic = true },
 	"-force":  func(f *Flags) { f.Force = true },

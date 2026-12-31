@@ -9,7 +9,7 @@ what the 2026-12-06 re-port (ImmutableStack beta `0def5b3`) needed.
 ```sh
 export IMM_STACK_HOME=<fresh dir> IMM_STACK_NO_BROWSER=1 IMM_STACK_TRACE=1
 imm_stack_install -install -url file://<repo>/dist
-imm_stack_install -init p -sqlite && cd p_umbrella
+imm_stack_install -init p && cd p_umbrella
 imm_stack_install -add_auth            # ... each command
 ```
 
@@ -25,7 +25,7 @@ imm_stack_install -add_auth            # ... each command
 | Command | Before | After |
 |---|---|---|
 | `-install` (local file, includes store priming) | 7.4 s | 7.4 s (install, exempt) |
-| `-init -sqlite` / `-init` (postgres) | 0.5 s | 0.5 s |
+| `-init` (postgres) | 0.5 s | 0.5 s |
 | `-gen_channel` | 1.2 s | 1.2 s |
 | `-gen <genfile>` | 2.0 s | 2.0 s |
 | `-add_api` | 1.4 s | 1.4 s |
