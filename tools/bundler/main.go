@@ -6,8 +6,8 @@
 // Steps (each logs; see UPDATING.md):
 //  1. check out ImmutableStack at versions/port_main.json's commit and build its TS tool
 //  2. install the pinned toolchain from versions.sh with mise into staging/toolchain
-//  3. run the real TS init twice with the sentinel name: postgres (base) and -sqlite (overlay)
-//  4. snapshot the base tree, diff the sqlite overlay, collect mix deps, dep beams, pnpm store
+//  3. run the real TS init with the sentinel name (Postgres only: the port has no -sqlite)
+//  4. snapshot the tree, collect mix deps, dep beams, pnpm store
 //  5. pack staging into dist/imm_stack_bundle_<os>_<arch>.tar.gz with a .sha256
 //  6. record what it holds in versions/bundle_main.json (this platform's entry)
 package main
@@ -86,9 +86,9 @@ func build(src, out, work string, keep bool) error {
 		return err
 	}
 	env := toolEnv(dirs)
-	step("running TS init (postgres, sqlite)")
+	step("running TS init (postgres)")
 	runs := filepath.Join(work, "runs")
-	for _, variant := range []string{"postgres", "sqlite"} {
+	for _, variant := range []string{"postgres"} {
 		if err := tsInit(src, filepath.Join(runs, variant), variant, env); err != nil {
 			return err
 		}

@@ -1,0 +1,15 @@
+defmodule ${Web}.Payments.PlanNotices do
+  @moduledoc """
+  Reports what someone changed about an account's plan. This auth app was made before the admin
+  log, so nobody is emailed and the change is only in the server's output.
+
+  ## Examples
+
+      ${Web}.Payments.PlanNotices.tell(:plan_switched, user, account_id, "Pro")
+  """
+  require Logger
+
+  @doc "Reports the change to the plan of this name."
+  def tell(action, _user, account_id, plan),
+    do: Logger.info("#{action}: #{plan} for account #{account_id}")
+end

@@ -27,34 +27,153 @@ defmodule ${Web}.Payments.Gateway do
           interval: String.t() | nil,
           interval_count: pos_integer() | nil,
           trial_days: non_neg_integer() | nil,
+          quantity: pos_integer(),
+          price_id: String.t() | nil,
+          customer_id: String.t() | nil,
           success_url: String.t(),
           cancel_url: String.t(),
           customer_email: String.t() | nil
         }
 
+  @typedoc """
+  A change to a running subscription. bill says how the difference is charged:
+
+    * \`:now\` - a new period starts, and its bill is the new price less the unused time
+    * \`:full\` - a new period starts at the full price, with nothing given back
+    * \`:next_bill\` - the period goes on, and the difference is on the next bill
+    * \`:none\` - the period goes on, and nothing is charged before it ends
+
+  credit is taken off the bill of a \`:full\` change, for a period that was refunded in part.
+  """
+  @type change :: %{
+          provider: String.t(),
+          tenant: String.t() | nil,
+          subscription_id: String.t(),
+          price_id: String.t() | nil,
+          quantity: pos_integer(),
+          bill: :now | :full | :next_bill | :none,
+          credit: Decimal.t()
+        }
+
+  @typedoc """
+  What a change costs: the bill it makes today, below zero when it is in the buyer's favor, and
+  what is charged for it. left_over is the credit that stays for later bills.
+  """
+  @type preview :: %{total: Decimal.t(), charge_today: Decimal.t(), left_over: Decimal.t()}
+
+  @typedoc """
+  One bill of a subscription; its total is below zero when it is in the buyer's favor. credit_used
+  is what the buyer's credit paid of it. url is the provider's page to pay it on, while it is open.
+  """
+  @type bill :: %{
+          id: String.t(),
+          status: String.t(),
+          total: Decimal.t(),
+          amount_paid: Decimal.t(),
+          credit_used: Decimal.t(),
+          currency: String.t(),
+          payment_id: String.t() | nil,
+          billed_at: DateTime.t() | nil,
+          url: String.t() | nil
+        }
+
   @type checkout :: %{id: String.t(), url: String.t()}
-  @type checkout_status :: %{status: String.t(), payment_id: String.t() | nil, subscription_id: String.t() | nil}
+  @type checkout_status :: %{
+          status: String.t(),
+          payment_id: String.t() | nil,
+          subscription_id: String.t() | nil
+        }
   @type subscription_status :: %{
           status: String.t(),
           current_period_start: DateTime.t() | nil,
           current_period_end: DateTime.t() | nil,
           cancel_at_period_end: boolean(),
           canceled_at: DateTime.t() | nil,
-          trial_end: DateTime.t() | nil
+          trial_end: DateTime.t() | nil,
+          customer_id: String.t() | nil,
+          price_id: String.t() | nil,
+          quantity: pos_integer()
         }
 
   @callback providers() :: [String.t()]
   @callback checkout(checkout_request()) :: {:ok, checkout()} | {:error, term()}
-  @callback fetch_checkout(provider :: String.t(), checkout_id :: String.t(), tenant :: String.t()) ::
+  @callback fetch_checkout(
+              provider :: String.t(),
+              checkout_id :: String.t(),
+              tenant :: String.t()
+            ) ::
               {:ok, checkout_status()} | {:error, term()}
-  @callback fetch_subscription(provider :: String.t(), subscription_id :: String.t(), tenant :: String.t()) ::
+  @doc """
+  Ends an open checkout so it can no longer be paid. :given_up where the provider takes the money
+  only once the app reads the checkout, so it is enough to forget it; {:error, :unsupported} where
+  it cannot be ended
+  """
+  @callback expire_checkout(
+              provider :: String.t(),
+              checkout_id :: String.t(),
+              tenant :: String.t()
+            ) :: :ok | :given_up | {:error, term()}
+  @callback fetch_subscription(
+              provider :: String.t(),
+              subscription_id :: String.t(),
+              tenant :: String.t()
+            ) ::
               {:ok, subscription_status()} | {:error, term()}
-  @callback cancel_subscription(provider :: String.t(), subscription_id :: String.t(), tenant :: String.t()) ::
+  @callback cancel_subscription(
+              provider :: String.t(),
+              subscription_id :: String.t(),
+              tenant :: String.t()
+            ) ::
               {:ok, subscription_status()} | {:error, term()}
-  @callback refund(provider :: String.t(), payment_id :: String.t(), tenant :: String.t()) :: :ok | {:error, term()}
+  @callback end_subscription(
+              provider :: String.t(),
+              subscription_id :: String.t(),
+              tenant :: String.t()
+            ) ::
+              {:ok, subscription_status()} | {:error, term()}
+  @callback resume_subscription(
+              provider :: String.t(),
+              subscription_id :: String.t(),
+              tenant :: String.t()
+            ) ::
+              {:ok, subscription_status()} | {:error, term()}
+  @callback changes_in_place?(provider :: String.t()) :: boolean()
+  @callback ensure_price(provider :: String.t(), plan :: struct(), tenant :: String.t()) ::
+              {:ok, String.t() | nil} | {:error, term()}
+  @callback preview_change(change()) :: {:ok, preview()} | {:error, term()}
+  @callback change_subscription(change()) :: {:ok, subscription_status()} | {:error, term()}
+  @callback list_bills(
+              provider :: String.t(),
+              subscription_id :: String.t(),
+              tenant :: String.t()
+            ) ::
+              {:ok, [bill()]} | {:error, term()}
+  @callback refund(provider :: String.t(), payment_id :: String.t(), tenant :: String.t()) ::
+              :ok | {:error, term()}
+  @doc "How much of a payment was given back so far, by the app or in the provider's dashboard"
+  @callback refunded_amount(
+              provider :: String.t(),
+              payment_id :: String.t(),
+              tenant :: String.t()
+            ) :: {:ok, Decimal.t()} | {:error, term()}
+  @doc "The newest refunds of all payments; [] where the provider keeps no such list"
+  @callback recent_refunds(provider :: String.t(), tenant :: String.t()) ::
+              {:ok, [%{payment_id: String.t(), amount: Decimal.t()}]} | {:error, term()}
+  @callback refund_bill(
+              provider :: String.t(),
+              payment_id :: String.t(),
+              tenant :: String.t(),
+              part :: %{amount: Decimal.t(), currency: String.t(), reference: String.t()}
+            ) :: :ok | {:error, term()}
 
   @doc "The configured gateway adapter (:payments_gateway), MishkaPay by default"
-  def impl, do: Application.get_env(:${BillingApp}, :payments_gateway, ${Web}.Payments.Gateway.MishkaPay)
+  def impl,
+    do:
+      Application.get_env(
+        :${BillingApp},
+        :payments_gateway,
+        ${Web}.Payments.Gateway.MishkaPay
+      )
 
   @doc "Provider ids the adapter can check out with"
   def providers, do: impl().providers()
@@ -62,10 +181,50 @@ defmodule ${Web}.Payments.Gateway do
   def checkout(request), do: impl().checkout(request)
   @doc "Reads a checkout's current state from the provider with the tenant's keys"
   def fetch_checkout(provider, id, tenant), do: impl().fetch_checkout(provider, id, tenant)
+  @doc "Ends an open checkout at the provider, so it can no longer be paid"
+  def expire_checkout(provider, checkout_id, tenant),
+    do: impl().expire_checkout(provider, checkout_id, tenant)
+
+  @doc "Reads how much of a payment was given back so far, with the tenant's keys"
+  def refunded_amount(provider, payment_id, tenant),
+    do: impl().refunded_amount(provider, payment_id, tenant)
+
+  @doc "Lists the newest refunds, with the tenant's keys"
+  def recent_refunds(provider, tenant), do: impl().recent_refunds(provider, tenant)
+
   @doc "Reads a subscription's status and periods from the provider with the tenant's keys"
-  def fetch_subscription(provider, id, tenant), do: impl().fetch_subscription(provider, id, tenant)
-  @doc "Cancels a subscription at the provider with the tenant's keys"
-  def cancel_subscription(provider, id, tenant), do: impl().cancel_subscription(provider, id, tenant)
+  def fetch_subscription(provider, id, tenant),
+    do: impl().fetch_subscription(provider, id, tenant)
+
+  @doc "Cancels a subscription, with its paid period where the provider can, with the tenant's keys"
+  def cancel_subscription(provider, id, tenant),
+    do: impl().cancel_subscription(provider, id, tenant)
+
+  @doc "Ends a subscription at the provider at once"
+  def end_subscription(provider, id, tenant), do: impl().end_subscription(provider, id, tenant)
+
+  @doc "Takes back a cancel that waits for the period's end"
+  def resume_subscription(provider, id, tenant),
+    do: impl().resume_subscription(provider, id, tenant)
+
+  @doc "Whether the provider can change a running subscription's plan and quantity"
+  def changes_in_place?(provider), do: impl().changes_in_place?(provider)
+
+  @doc "The provider's price for a plan, made on first use; nil when it keeps no prices"
+  def ensure_price(provider, plan, tenant), do: impl().ensure_price(provider, plan, tenant)
+
+  @doc "What a change would cost, without making it"
+  def preview_change(change), do: impl().preview_change(change)
+
+  @doc "Changes a running subscription; when its charge fails, nothing changes"
+  def change_subscription(change), do: impl().change_subscription(change)
+
+  @doc "A subscription's newest bills"
+  def list_bills(provider, id, tenant), do: impl().list_bills(provider, id, tenant)
+
   @doc "Refunds a provider payment with the tenant's keys"
   def refund(provider, id, tenant), do: impl().refund(provider, id, tenant)
+
+  @doc "Gives back part of a subscription's bill; the same reference never pays twice"
+  def refund_bill(provider, id, tenant, part), do: impl().refund_bill(provider, id, tenant, part)
 end

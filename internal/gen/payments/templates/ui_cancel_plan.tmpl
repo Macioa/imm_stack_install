@@ -1,0 +1,31 @@
+/**
+ * The button that cancels a plan. It asks first, and tells how long the plan stays.
+ *
+ * @module components/billing/CancelPlan
+ * @example
+ * \`\`\`tsx
+ * import { CancelPlan } from "./CancelPlan";
+ * <CancelPlan subscription={subscription} onCancel={cancel} />;
+ * \`\`\`
+ */
+import React from "react";
+import { Button, Popconfirm } from "antd";
+import type { Subscription } from "../../requests/Payments";
+import { day } from "./planText";
+
+interface CancelPlanProps {
+  subscription: Subscription;
+  onCancel: () => void;
+}
+
+export const CancelPlan: React.FC<CancelPlanProps> = ({ subscription, onCancel }) => (
+  <Popconfirm
+    title={\`Cancel \${subscription.plan.name}?\`}
+    description={\`You keep it until \${day(subscription.current_period_end)}.\`}
+    okText="Yes, cancel"
+    cancelText="Keep it"
+    onConfirm={onCancel}
+  >
+    <Button danger>Cancel plan</Button>
+  </Popconfirm>
+);

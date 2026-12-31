@@ -101,6 +101,13 @@ func FromCamel(camel, umbrella, database string) AppData {
 	}
 }
 
+// HasAssetStream ports readers/has_asset_stream.ts: init gave the project <App>.AssetStream.
+// Projects made before it have none.
+func HasAssetStream(a AppData) bool {
+	_, err := os.Stat(filepath.Join(a.LibDir, "lib", a.AppNameSnake, "asset_stream.ex"))
+	return err == nil
+}
+
 func hasSqlite(file string) bool {
 	raw, _ := os.ReadFile(file)
 	return strings.Contains(string(raw), ":ecto_sqlite3")

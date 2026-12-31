@@ -67,7 +67,9 @@ func runSteps(d PaymentsAppData, steps ...step) error {
 }
 
 // AddPayments: a billing API and database with plans, subscriptions, purchases and payments per auth
-// account, taken through mishka_pay (Stripe, PayPal). Running it again adds only what is missing.
+// account, taken through mishka_pay (Stripe, PayPal). Accounts switch and cancel plans in the account
+// window's Billing panel, plans limit members, and per_member plans follow them. Running it again
+// adds only what is missing.
 func AddPayments(app appdata.AppData) error {
 	if err := ensureAuth(app); err != nil {
 		return err
@@ -85,8 +87,10 @@ func AddPayments(app appdata.AppData) error {
 	if _, err := AddPaymentsMixDependency(d); err != nil {
 		return err
 	}
-	if err := runSteps(d, GenPaymentsSchemas, GenPaymentsGateway, GenPaymentsContext, GenPaymentsController,
-		GenPaymentsMigration, GenPaymentsSeeds, GenPaymentsTests, GenPaymentsTypescript); err != nil {
+	if err := runSteps(d, GenPaymentsSchemas, GenPaymentsGateway, GenPaymentsContext, GenPaymentsSubscriptions,
+		GenPaymentsLimits, GenPaymentsPlanNotices, GenPaymentsOpenCheckout, GenPaymentsBillingUi, GenPaymentsBills,
+		GenPaymentsController, GenPaymentsMigration, GenPaymentsSeeds, whenAuthLogsChanges(GenPaymentsTests),
+		whenAuthLogsChanges(GenPaymentsSubscriptionTests), GenPaymentsTypescript); err != nil {
 		return err
 	}
 	logx.Log(2, "BLUE", "\nWiring payments into config, the endpoint and the router...")
@@ -96,7 +100,7 @@ func AddPayments(app appdata.AppData) error {
 	}
 	// shared config files, injected one after another
 	if err := runSteps(d, AddPaymentsConfig, AddPaymentsRuntimeConfig, AddPaymentsTestConfig, AddPaymentsKeys, AddPaymentsApplication,
-		AddPaymentsEndpoint, AddPaymentsRouter, AddPaymentsSeeds, AddPaymentsGitignore); err != nil {
+		AddPaymentsEndpoint, AddPaymentsRouter, AddPaymentsSeeds, AddPaymentsBillingPanel, AddPaymentsGitignore); err != nil {
 		return err
 	}
 	// Formatted before the dep manager recompiles: until the next compile, mix format then fails with

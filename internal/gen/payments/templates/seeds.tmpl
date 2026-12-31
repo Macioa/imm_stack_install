@@ -1,6 +1,9 @@
 defmodule ${Web}.Payments.Seeds do
   @moduledoc """
-  Example billing data, every price $0.50, Stripe's minimum. Plans are offered to every account.
+  Example billing data, at $0.50, Stripe's minimum, or $1.00. Plans are offered to every account:
+  two tiers for one person and two for a group, one of them priced per member. Their limits are
+  examples for the app to read, see \`${Web}.Payments.Limits\`.
+
   The demo user demo@example.com owns Acme, which has two subaccounts, East and West:
 
     * individual subscription: Individual Monthly (coverage self) on Acme East, 2 payments
@@ -29,8 +32,40 @@ defmodule ${Web}.Payments.Seeds do
   @email "demo@example.com"
 
   @subscription_plans [
-    %{name: "Individual Monthly", description: "One account, billed monthly", coverage: "self", interval: "month"},
-    %{name: "Team Monthly", description: "An account and all its subaccounts, billed monthly", coverage: "subtree", interval: "month"}
+    %{
+      name: "Individual Monthly",
+      description: "One account, billed monthly",
+      coverage: "self",
+      audience: "solo",
+      tier: 1,
+      limits: %{"projects" => 3}
+    },
+    %{
+      name: "Individual Plus",
+      description: "One account with more room, billed monthly",
+      price: "1.00",
+      coverage: "self",
+      audience: "solo",
+      tier: 2,
+      limits: %{"projects" => 20}
+    },
+    %{
+      name: "Team Monthly",
+      description: "An account and all its subaccounts, billed monthly",
+      coverage: "subtree",
+      audience: "group",
+      tier: 3,
+      limits: %{"members" => 25, "projects" => 50}
+    },
+    %{
+      name: "Team Per Member",
+      description: "An account and all its subaccounts, billed monthly for each person",
+      coverage: "subtree",
+      audience: "group",
+      pricing: "per_member",
+      tier: 4,
+      limits: %{"projects" => 200}
+    }
   ]
 
   @purchase_plans [
@@ -59,7 +94,7 @@ defmodule ${Web}.Payments.Seeds do
 
   defp plan(schema, %{name: name} = attrs) do
     Repo.one(from p in schema, where: p.name == ^name and is_nil(p.billing_account_id)) ||
-      schema |> struct() |> schema.changeset(Map.merge(attrs, %{price: @price, currency: "USD"})) |> Repo.insert!()
+      schema |> struct() |> schema.changeset(Map.merge(%{price: @price, currency: "USD"}, attrs)) |> Repo.insert!()
   end
 
   defp seed_tree do

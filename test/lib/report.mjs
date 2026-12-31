@@ -24,7 +24,7 @@ const NOT_TESTED = {
   items: [
     ["Log streams", "need a Kafka server"],
     ["Queues shared by a cluster", "need three servers"],
-    ["Postgres, time series and vector databases", "need a database server"],
+    ["Time series and vector databases", "need TimescaleDB and pgvector"],
     ["Infisical", "needs its own server; the test gives the app its keys directly"],
   ],
 };

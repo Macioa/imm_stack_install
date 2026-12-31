@@ -8,9 +8,12 @@ import (
 	"bytes"
 	crand "crypto/rand"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -180,8 +183,35 @@ func ApplyOverlay(name, dest string, r *strings.Replacer) error {
 }
 
 // LinkTree hardlinks every file under src into dest, copying when links are not possible.
-func LinkTree(src, dest string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+func LinkTree(src, dest string) error { return walkTree(src, dest, true) }
+
+// CopyTree copies every file under src into dest, so dest shares nothing with src.
+func CopyTree(src, dest string) error {
+	if runtime.GOOS == "windows" && robocopy(src, dest) == nil {
+		return nil
+	}
+	return walkTree(src, dest, false)
+}
+
+// robocopy copies a tree with Windows' own tool. The virus scanner holds up every file an unknown
+// program writes: 7,500 files take this tool 35 s and robocopy 2 s. /SL keeps symlinks as links.
+func robocopy(src, dest string) error {
+	err := exec.Command("robocopy", src, dest, "/E", "/SL", "/MT:32", "/R:2", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP").Run()
+	var exit *exec.ExitError
+	// Below 8 are its ways to say copied, or nothing to do
+	if errors.As(err, &exit) && exit.ExitCode() < 8 {
+		return nil
+	}
+	return err
+}
+
+// treeWorkers: a copy mostly waits for the disk and, on Windows, for the virus scan of each new file.
+const treeWorkers = 32
+
+func walkTree(src, dest string, link bool) error {
+	type file struct{ from, to string }
+	files := []file{}
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -193,26 +223,48 @@ func LinkTree(src, dest string) error {
 		// mix links priv/src to ../../../../deps/<dep>/...: keep the relative symlink (macOS link()
 		// follows symlinks, so a hardlink would point at the bundle's missing target)
 		if d.Type()&fs.ModeSymlink != 0 {
-			link, err := os.Readlink(path)
+			target2, err := os.Readlink(path)
 			if err != nil {
 				return err
 			}
-			return os.Symlink(link, target)
+			return os.Symlink(target2, target)
 		}
-		if os.Link(path, target) == nil {
-			return nil
-		}
-		return plainCopy(path, target)
+		files = append(files, file{path, target})
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, treeWorkers)
+	for w := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := w; i < len(files) && errs[w] == nil; i += treeWorkers {
+				if link && os.Link(files[i].from, files[i].to) == nil {
+					continue
+				}
+				errs[w] = plainCopy(files[i].from, files[i].to)
+			}
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
+// plainCopy copies one file and keeps its mode, so executables stay executable.
 func plainCopy(src, dest string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dest)
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
@@ -246,6 +298,10 @@ func Fresh(secret string) string {
 func GenFiles(database, name string) (string, []string, error) {
 	root := filepath.Join(home.Snapshot(), "gens", database, name, "files")
 	out := []string{}
+	// Projects made with -init -sqlite before it was removed
+	if database != "postgres" {
+		return root, nil, fmt.Errorf("-%s supports Postgres projects only, and this one uses %s", name, database)
+	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err

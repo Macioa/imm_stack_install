@@ -66,14 +66,35 @@ func writeApp(a appdata.AppData, ui string) error {
 	if err != nil {
 		return err
 	}
-	steps := []cmdutil.Step{}
+	steps, assets := []cmdutil.Step{}, appdata.HasAssetStream(a)
 	for _, f := range files {
+		if !assets && assetStreamLib[strings.TrimPrefix(r.Replace(filepath.ToSlash(f)), "apps/"+a.AppNameSnake+"/lib/typescript/")] {
+			continue
+		}
 		steps = append(steps, func() (string, error) {
 			dest := filepath.Join(a.UmbrellaDir, r.Replace(filepath.FromSlash(f)))
 			return dest, snapshot.CopyFile(filepath.Join(root, f), dest, r)
 		})
 	}
-	return cmdutil.Parallel(steps...)
+	if err := cmdutil.Parallel(steps...); err != nil || assets {
+		return err
+	}
+	return storeWithoutAssets(a, ui)
+}
+
+// assetStreamLib is what gen_asset_stream_lib writes, only for a project with <App>.AssetStream.
+var assetStreamLib = map[string]bool{"requests/assetStream.ts": true, "requests/assetStream.test.ts": true, "state/assetStream.ts": true}
+
+var storeAssetParts = regexp.MustCompile(`(?m)^(import .*"@(requests|state)/assetStream";|\s*assetStream: .*[;,]|connectAssetStream\(\w+\);\n)\n`)
+
+// storeWithoutAssets ports gen_store's NO_ASSETS: the cached store without AssetStream's parts.
+func storeWithoutAssets(a appdata.AppData, ui string) error {
+	file := filepath.Join(a.AppDir, uiApp(a, ui), "src", "store", "index.tsx")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(storeAssetParts.ReplaceAllString(string(raw), "")), 0o644)
 }
 
 // AddUi ports immutable_add_ui: cached UI app, live-project injectors, offline install,

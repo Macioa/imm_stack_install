@@ -1,0 +1,65 @@
+/**
+ * An account's bills and credits, newest first. One still pending can be read again from its
+ * provider.
+ *
+ * @module components/billing/PaymentHistory
+ * @example
+ * \`\`\`tsx
+ * import { PaymentHistory } from "@components/billing/PaymentHistory";
+ * <PaymentHistory payments={payments} onCheck={check} />;
+ * \`\`\`
+ */
+import React from "react";
+import { Button, Table } from "antd";
+import type { Payment } from "../../requests/Payments";
+import { day, money } from "./planText";
+
+interface PaymentHistoryProps {
+  payments: Payment[];
+  onCheck: (payment: Payment) => void;
+}
+
+const amountOf = ({ kind, amount, currency }: Payment) =>
+  \`\${kind === "credit" ? "-" : ""}\${money(amount, currency)}\`;
+
+const statusOf = ({ kind, status, refunded_amount, currency }: Payment) => {
+  switch (true) {
+    case kind === "credit":
+      return "credit";
+    case status === "partially_refunded":
+      return \`\${money(refunded_amount, currency)} refunded\`;
+    default:
+      return status.replace(/_/g, " ");
+  }
+};
+
+export const PaymentHistory: React.FC<PaymentHistoryProps> = ({ payments, onCheck }) => (
+  <Table
+    size="small"
+    rowKey="id"
+    title={() => "Payments"}
+    locale={{ emptyText: "No payments yet" }}
+    pagination={{ pageSize: 5, hideOnSinglePage: true }}
+    dataSource={payments}
+    columns={[
+      {
+        title: "Date",
+        render: (_value, { paid_at, inserted_at }) => day(paid_at || inserted_at),
+      },
+      { title: "Amount", render: (_value, payment) => amountOf(payment) },
+      {
+        title: "Status",
+        render: (_value, payment) => (
+          <>
+            {statusOf(payment)}{" "}
+            {payment.status === "pending" && (
+              <Button size="small" onClick={() => onCheck(payment)}>
+                Check again
+              </Button>
+            )}
+          </>
+        ),
+      },
+    ]}
+  />
+);

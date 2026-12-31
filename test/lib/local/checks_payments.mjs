@@ -74,20 +74,26 @@ const planCheck = {
   },
 };
 
-/** Each check sells a plan of its own, so one check's payment never covers for another's */
-const addPlan = async ({ page, auth, billing }, { name, kind }) => {
+/**
+ * Each check sells a plan of its own, so one check's payment never covers for another's. Only an
+ * app admin adds plans, on a page of their own; the account's admin then buys on the check's page.
+ */
+const addPlan = async ({ page, newPage, auth, billing }, { name, kind, account = "Acme" }) => {
   const _user = await signIn(page, PEOPLE.accountAdmin),
-    account_id = await accountId(page, auth, "Acme"),
-    { status, body } = await call(page, `${billing}/api/payments/plans`, {
+    account_id = await accountId(page, auth, account),
+    office = await newPage({}),
+    _admin = await signIn(office, PEOPLE.appAdmin),
+    { status, body } = await call(office, `${billing}/api/payments/plans`, {
       method: "POST",
       body: { kind, account_id, plan: { name, price: "5.00", currency: "USD", coverage: "self" } },
     });
+  await office.context().close();
   expectEqual(status, 201, "Adding a plan");
   return { account_id, plan_id: body.data.id };
 };
 
-const startCheckout = async (context, { provider, name, kind = "purchase" }) => {
-  const plan = await addPlan(context, { name, kind }),
+const startCheckout = async (context, { provider, name, kind = "purchase", account }) => {
+  const plan = await addPlan(context, { name, kind, account }),
     { status, body } = await call(context.page, `${context.billing}/api/payments/checkout`, {
       method: "POST",
       body: { ...plan, provider, plan_kind: kind },
@@ -156,7 +162,7 @@ const buyAtStripe = async (context, options) => {
 const payAtStripe = async (context, options) => {
   const payment = await buyAtStripe(context, options);
   expectEqual(await untilPaid(context, payment), "paid", "The payment");
-  expectEqual(await hasPlan(context, payment, options.name), "yes", "Acme has the plan");
+  expectEqual(await hasPlan(context, payment, options.name), "yes", "The account has the plan");
   return payment;
 };
 
@@ -169,6 +175,9 @@ const onlyTestKeys = (provider, wanted) => (context) => {
     missing || (live ? "Infisical has a live key; this check only runs with a test key" : null)
   );
 };
+
+/** Outside Acme: an account that a plan above it covers can't buy a subscription of its own */
+const PERSONAL_ACCOUNT = PEOPLE.accountAdmin.split("@")[0];
 
 const stripeChecks = [
   {
@@ -203,13 +212,14 @@ const stripeChecks = [
     name: "Stripe: a canceled subscription lasts until its paid period ends",
     run: async (context) => {
       const name = "Test subscription",
-        payment = await payAtStripe(context, { name, kind: "subscription" }),
+        account = PERSONAL_ACCOUNT,
+        payment = await payAtStripe(context, { name, kind: "subscription", account }),
         { ends } = await onPayment(context, "stripe_cancel", payment);
       expectEqual(ends, "with its paid period", "The subscription ends");
-      expectEqual(await hasPlan(context, payment, name), "yes", "Acme still has the plan");
+      expectEqual(await hasPlan(context, payment, name), "yes", `${account} still has the plan`);
       await evidence(context.page, "Stripe test cancel", [
         ["The subscription ends", ends],
-        ["Acme still has the plan", "yes"],
+        [`${account} still has the plan`, "yes"],
       ]);
     },
   },

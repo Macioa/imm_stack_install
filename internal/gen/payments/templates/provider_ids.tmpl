@@ -1,0 +1,53 @@
+defmodule ${Web}.Payments.ProviderIds do
+  @moduledoc """
+  The provider's own ids for our plans and billing accounts, kept once per provider account (see
+  \`${Web}.Payments.Keys.provider_account/2\`). A plan's price is made at the provider when it is
+  first sold. A returning buyer stays the same customer, so credit left over is not lost.
+
+  ## Examples
+
+      {:ok, price_id} = ${Web}.Payments.ProviderIds.price(plan, "stripe", tenant)
+  """
+  alias ${Web}.Payments.{BillingAccount, Gateway, Keys, SubscriptionPlan}
+
+  alias ${Repo}, as: Repo
+
+  @doc "The provider's price id for a plan, made on first use; nil when it keeps no prices"
+  def price(%SubscriptionPlan{} = plan, provider, tenant) do
+    case plan.provider_price_ids[Keys.provider_account(provider, tenant)] do
+      nil -> make_price(plan, provider, tenant)
+      id -> {:ok, id}
+    end
+  end
+
+  defp make_price(plan, provider, tenant) do
+    with {:ok, id} when is_binary(id) <- Gateway.ensure_price(provider, plan, tenant),
+         ids = Map.put(plan.provider_price_ids, Keys.provider_account(provider, tenant), id),
+         {:ok, _plan} <-
+           plan |> SubscriptionPlan.changeset(%{provider_price_ids: ids}) |> Repo.update() do
+      {:ok, id}
+    end
+  end
+
+  @doc "The id of the plan a provider's price sells: the given one unless another plan has that price"
+  def plan_id(%SubscriptionPlan{} = plan, price_id) do
+    if is_nil(price_id) or sells?(plan, price_id),
+      do: plan.id,
+      else: SubscriptionPlan |> Repo.all() |> Enum.find(plan, &sells?(&1, price_id)) |> Map.get(:id)
+  end
+
+  defp sells?(plan, price_id), do: price_id in Map.values(plan.provider_price_ids)
+
+  @doc "The provider's customer id for a billing account, or nil before its first subscription"
+  def customer(%BillingAccount{provider_customer_ids: ids}, provider, tenant),
+    do: ids[Keys.provider_account(provider, tenant)]
+
+  @doc "Keeps the provider's customer id a subscription came back with"
+  def keep_customer(billing_account_id, provider, tenant, id) when is_binary(id) do
+    billing = Repo.get!(BillingAccount, billing_account_id)
+    ids = Map.put(billing.provider_customer_ids, Keys.provider_account(provider, tenant), id)
+    billing |> BillingAccount.changeset(%{provider_customer_ids: ids}) |> Repo.update()
+  end
+
+  def keep_customer(_billing_account_id, _provider, _tenant, _no_id), do: :ok
+end

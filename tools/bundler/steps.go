@@ -46,7 +46,7 @@ func recordBundle(runs, out, commit string, pins map[string]string) error {
 	if f := strings.Fields(string(sum)); len(f) > 0 {
 		entry.Meta.SHA256 = f[0]
 	}
-	for _, variant := range []string{"postgres", "sqlite"} {
+	for _, variant := range []string{"postgres"} {
 		u := filepath.Join(runs, variant, sentinel+"_umbrella")
 		entry.Hex = versions.Merge(entry.Hex, versions.MixLock(filepath.Join(u, "mix.lock")))
 		entry.Npm = versions.Merge(entry.Npm, versions.PnpmLock(filepath.Join(u, "apps", "pnpm-lock.yaml")))
@@ -117,9 +117,9 @@ func toolchain(v map[string]string, d dirsT) error {
 // tsInit runs the real init with the sentinel name, answering the git prompt with nothing.
 func tsInit(src, dir, variant string, env []string) error {
 	_ = os.MkdirAll(dir, 0o755)
-	flag := map[string]string{"sqlite": " -sqlite"}[variant]
+	_ = variant
 	initJS := filepath.ToSlash(filepath.Join(src, ".build", "init_proj.js"))
-	return sh(dir, env, fmt.Sprintf(`printf '\n' | node "%s" %s%s -agents claude`, initJS, sentinel, flag))
+	return sh(dir, env, fmt.Sprintf(`printf '\n' | node "%s" %s -agents claude`, initJS, sentinel))
 }
 
 // preformat formats the init output with the project's own formatters, then checks it.
@@ -132,12 +132,11 @@ var preformat = []string{
 // excluded never enters the snapshot: deps come from the tool cache at init time.
 var excluded = map[string]bool{"deps": true, "_build": true, "node_modules": true, ".git": true, "graphify-out": true, ".elixir_ls": true}
 
-// snapshot writes base/, overlays/sqlite and collects deps, dep beams and the manifest.
+// snapshot writes base/ and collects deps, dep beams and the manifest.
 func snapshot(runs string, d dirsT, env []string, source map[string]string) (string, error) {
 	pg := filepath.Join(runs, "postgres", sentinel+"_umbrella")
-	lite := filepath.Join(runs, "sqlite", sentinel+"_umbrella")
 	base := filepath.Join(d.snapshot, "base")
-	for _, u := range []string{pg, lite} {
+	for _, u := range []string{pg} {
 		if err := sh(u, env, "mix deps.get", "MIX_ENV=dev mix deps.compile", pnpmToStore(d)); err != nil {
 			return "", err
 		}
@@ -152,11 +151,8 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 	if err := copyFiltered(pg, base); err != nil {
 		return "", err
 	}
-	if err := overlay(pg, lite, filepath.Join(d.snapshot, "overlays", "sqlite")); err != nil {
-		return "", err
-	}
 	// Post-init commands' new files, captured after the snapshot so it stays the bare init
-	for variant, u := range map[string]string{"postgres": pg, "sqlite": lite} {
+	for variant, u := range map[string]string{"postgres": pg} {
 		if err := genCaches(u, filepath.Join(d.snapshot, "gens", variant), d, env); err != nil {
 			return "", err
 		}
@@ -169,7 +165,7 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 	if err != nil {
 		return "", err
 	}
-	for _, u := range []string{pg, lite} {
+	for _, u := range []string{pg} {
 		if err := copyTree(filepath.Join(u, "deps"), d.mixDeps); err != nil {
 			return "", err
 		}
@@ -186,7 +182,7 @@ func snapshot(runs string, d dirsT, env []string, source map[string]string) (str
 		"sentinel":    sentinel,
 		"staging_dir": filepath.Join(runs, "postgres"),
 		"source":      source,
-		"overlays":    []string{"sqlite"},
+		"overlays":    []string{},
 		"toolchain":   key,
 	})
 }
@@ -441,6 +437,8 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI, []string{
 			lib + "utils/lorem.ts", lib + "utils/page.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
 			lib + "ssr/client.ts", lib + "ssr/render.tsx", lib + "ssr/vite.ts", lib + "ssr/build.ts",
+			// gen_asset_stream_lib
+			lib + "requests/assetStream.ts", lib + "requests/assetStream.test.ts", lib + "state/assetStream.ts",
 			// gen_home_tsx and gen_theme (generators/gen_react/theme/theme_data.ts THEMES)
 			lib + "components/Home.tsx", lib + "components/pager.tsx", lib + "theme/base.css",
 			lib + "theme/default.css", lib + "theme/default.ts", lib + "theme/business_slate.css", lib + "theme/business_slate.ts",

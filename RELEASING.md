@@ -47,7 +47,7 @@ Each build rewrites its platform's entry in `versions/bundle_main.json`; commit 
    ```powershell
    irm https://raw.githubusercontent.com/Macioa/imm_stack_install/main/install.ps1 | iex
    ```
-   Then run `imm_stack_install -init smoke -sqlite`.
+   Then run `imm_stack_install -init smoke`.
 
 ## When to do what
 

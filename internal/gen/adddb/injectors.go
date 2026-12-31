@@ -180,7 +180,7 @@ func devBlock(d DbAppData) string {
 
 func testBlock(d DbAppData) string {
 	name := d.OtpApp + `_test#{System.get_env("MIX_TEST_PARTITION")}`
-	return render("test_block", tmpl.Merge(blockVars(d), tmpl.Vars{"connection": dbFor(d.Database).connection(name)}))
+	return render("test_block", tmpl.Merge(blockVars(d), tmpl.Vars{"connection": dbFor(d.Database).connection(name), "testPoolSize": dbFor(d.Database).testPoolSize}))
 }
 
 func appendOnce(d DbAppData, block string) func(string) string {

@@ -25,9 +25,14 @@ defmodule ${Web}.Payments.Gateway.MishkaPayTest do
     MishkaPay.Test.stub_http(fn conn ->
       {:ok, body, conn} = Plug.Conn.read_body(conn)
       send(test, {:request, conn.method, conn.request_path, body})
-      reply(conn, answer.(conn.method, conn.request_path))
+      reply(conn, answered(answer, conn, body))
     end)
   end
+
+  defp answered(answer, conn, body) when is_function(answer, 3),
+    do: answer.(conn.method, conn.request_path, body)
+
+  defp answered(answer, conn, _body), do: answer.(conn.method, conn.request_path)
 
   defp reply(conn, :no_content), do: Plug.Conn.send_resp(conn, 204, "")
 
@@ -119,7 +124,216 @@ defmodule ${Web}.Payments.Gateway.MishkaPayTest do
     end
   end
 
+  describe "money still under way" do
+    test "a completed checkout is not paid before its money arrives" do
+      failed = %{"status" => "requires_payment_method", "last_payment_error" => %{"code" => "x"}}
+
+      for {intent, status} <- [{%{"status" => "processing"}, "pending"}, {failed, "failed"}] do
+        stub(fn
+          "GET", "/v1/checkout/sessions/cs_test_1" ->
+            %{
+              "id" => "cs_test_1",
+              "status" => "complete",
+              "payment_status" => "unpaid",
+              "payment_intent" => "pi_1"
+            }
+
+          "GET", "/v1/payment_intents/pi_1" ->
+            Map.merge(%{"id" => "pi_1", "amount" => 100, "currency" => "usd"}, intent)
+
+          "GET", _ ->
+            %{"object" => "list", "data" => []}
+        end)
+
+        assert {:ok, %{status: ^status}} = Adapter.fetch_checkout("stripe", "cs_test_1", @tenant)
+      end
+    end
+  end
+
+  describe "stripe bills" do
+    test "a total below zero is read from every line, not the ones that come with the bill" do
+      stub(fn
+        "GET", "/v1/invoices" ->
+          %{"object" => "list", "has_more" => false, "data" => [bill(-2900, List.duplicate(-500, 10))]}
+
+        "GET", "/v1/invoices/in_1/lines" ->
+          %{"data" => Enum.map([-3000, 100], &%{"id" => "il_1", "amount" => &1}), "has_more" => false}
+      end)
+
+      assert {:ok, [%{total: total, url: nil}]} = Adapter.list_bills("stripe", "sub_1", @tenant)
+      assert Decimal.equal?(total, "-29.00")
+    end
+
+    test "an open bill comes with the page to pay it on" do
+      open = Map.merge(bill(3000, [3000]), %{"status" => "open", "hosted_invoice_url" => "https://pay"})
+      stub(fn "GET", _ -> %{"object" => "list", "has_more" => false, "data" => [open]} end)
+
+      assert {:ok, [%{status: "pending", url: "https://pay"}]} =
+               Adapter.list_bills("stripe", "sub_1", @tenant)
+    end
+
+    defp bill(total, lines) do
+      %{
+        "id" => "in_1",
+        "object" => "invoice",
+        "status" => "paid",
+        "currency" => "usd",
+        "subscription" => "sub_1",
+        "total" => total,
+        "amount_due" => max(total, 0),
+        "amount_paid" => max(total, 0),
+        "created" => 1_700_000_000,
+        "lines" => %{"data" => Enum.map(lines, &%{"id" => "il_1", "amount" => &1})}
+      }
+    end
+  end
+
+  describe "credit at stripe" do
+    defp stub_stripe(change_answer) do
+      {:ok, entries} = Agent.start_link(fn -> [] end)
+      item = %{"id" => "si_1", "quantity" => 1, "price" => %{"id" => "price_old"}}
+
+      subscription = %{
+        "id" => "sub_1",
+        "object" => "subscription",
+        "status" => "active",
+        "customer" => "cus_1",
+        "currency" => "usd",
+        "cancel_at_period_end" => false,
+        "items" => %{
+          "data" => [
+            put_in(item, ["price", "unit_amount"], 3000) |> put_in(["price", "currency"], "usd")
+          ]
+        }
+      }
+
+      stub(fn
+        "GET", "/v1/customers/" <> _, _params ->
+          %{"object" => "list", "has_more" => false, "data" => Agent.get(entries, & &1)}
+
+        "POST", "/v1/customers/" <> _, body ->
+          %{"amount" => amount, "description" => description} = URI.decode_query(body)
+
+          entry = %{
+            "id" => "cbtxn_1",
+            "object" => "customer_balance_transaction",
+            "customer" => "cus_1",
+            "currency" => "usd",
+            "amount" => String.to_integer(amount),
+            "ending_balance" => String.to_integer(amount),
+            "description" => description,
+            "type" => "adjustment"
+          }
+
+          Agent.update(entries, &[entry | &1])
+          entry
+
+        "POST", "/v1/subscriptions/sub_1", _body ->
+          change_answer
+
+        "GET", _path, _params ->
+          subscription
+      end)
+
+      fn -> entries |> Agent.get(& &1) |> Enum.map(& &1["amount"]) |> Enum.reverse() end
+    end
+
+    defp switch_with_credit do
+      Adapter.change_subscription(%{
+        provider: "stripe",
+        tenant: "t",
+        subscription_id: "sub_1",
+        price_id: "price_new",
+        quantity: 1,
+        bill: :full,
+        credit: Decimal.new("5.00"),
+        credit_for: "bill-1"
+      })
+    end
+
+    test "is given once for a bill, however often the switch is asked for" do
+      given = stub_stripe({500, %{"error" => %{"type" => "api_error", "message" => "lost"}}})
+      {:error, _} = switch_with_credit()
+      {:error, _} = switch_with_credit()
+      assert Enum.sum(given.()) in [0, -500]
+    end
+
+    test "is taken back when the switch is declined" do
+      declined = %{"type" => "card_error", "code" => "card_declined", "message" => "no"}
+      given = stub_stripe({402, %{"error" => declined}})
+      {:error, _} = switch_with_credit()
+      assert given.() == [-500, 500]
+    end
+  end
+
+  describe "what was refunded, and ending an open checkout" do
+    test "stripe answers the refunded amount" do
+      stub_paid_checkout(40)
+      assert {:ok, refunded} = Adapter.refunded_amount("stripe", "pi_1", @tenant)
+      assert Decimal.equal?(refunded, "0.40")
+    end
+
+    test "stripe ends an open checkout, paypal cannot" do
+      stub(fn "POST", "/v1/checkout/sessions/cs_test_1/expire" ->
+        %{"id" => "cs_test_1", "object" => "checkout.session", "status" => "expired"}
+      end)
+
+      assert :ok = Adapter.expire_checkout("stripe", "cs_test_1", @tenant)
+
+      assert {:error, :unsupported} =
+               Adapter.expire_checkout("paypal", "I-ABCDEFGH1234", @tenant)
+    end
+  end
+
+  describe "paypal refunds" do
+    defp stub_paypal(answer) do
+      stub(fn
+        "POST", "/v1/oauth2/token" ->
+          %{"access_token" => "token", "token_type" => "Bearer", "expires_in" => 3600}
+
+        method, path ->
+          answer.(method, path)
+      end)
+    end
+
+    test "yen are sent whole" do
+      stub_paypal(fn "POST", _path -> %{"id" => "R1", "status" => "COMPLETED"} end)
+      part = %{amount: Decimal.new("766.00"), currency: "JPY", reference: "credit-1"}
+      assert :ok = Adapter.refund_bill("paypal", "CAPTURE1", @tenant, part)
+      assert_received {:request, "POST", "/v2/payments/captures/CAPTURE1/refund", body}
+      assert Jason.decode!(body)["amount"]["value"] == "766"
+    end
+
+    test "one that failed is not taken for done" do
+      stub_paypal(fn "POST", _path -> %{"id" => "R1", "status" => "FAILED"} end)
+      part = %{amount: Decimal.new("5.00"), currency: "USD", reference: "credit-1"}
+      assert {:error, :refund_failed} = Adapter.refund_bill("paypal", "CAPTURE1", @tenant, part)
+    end
+
+    test "a bill refunded whole in PayPal's dashboard is seen" do
+      all = %{"value" => "5.00", "currency_code" => "USD"}
+
+      stub_paypal(fn
+        "GET", "/v2/payments/captures/CAPTURE1" ->
+          %{"id" => "CAPTURE1", "status" => "REFUNDED", "amount" => all}
+
+        _method, _path ->
+          {404, %{"name" => "RESOURCE_NOT_FOUND"}}
+      end)
+
+      assert {:ok, refunded} = Adapter.refunded_amount("paypal", "CAPTURE1", @tenant)
+      assert Decimal.equal?(refunded, 5)
+    end
+  end
+
   describe "paypal" do
+    test "canceling what ended already answers its state" do
+      stub_cancel({422, %{"name" => "UNPROCESSABLE_ENTITY"}}, "CANCELLED")
+
+      assert {:ok, %{status: "canceled"}} =
+               Adapter.cancel_subscription("paypal", "I-ABCDEFGH1234", @tenant)
+    end
+
     test "canceling sends a reason and ends the subscription at once" do
       stub_cancel(:no_content, "CANCELLED")
 

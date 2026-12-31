@@ -14,7 +14,7 @@ import (
 var (
 	versionLine = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 	// {:phoenix, "~> 1.8.17"} as the generators write mix deps
-	hexDep = regexp.MustCompile(`\{:([a-z_0-9]+),\s*"((?:~>|>=|==|<=|>|<)?\s*\d[^"]*)"`)
+	hexDep = regexp.MustCompile(`\{:([a-z_0-9]+),\s*"((?:~>|>=|==|<=|>|<)?\s*\d+\.[^"]*)"`)
 	// ectoSql: "~> 3.15" in a TS object, written into mix.exs through ${ectoSql}
 	hexProp = regexp.MustCompile(`\b([a-z][A-Za-z0-9]*):\s*"((?:~>|>=|==)\s*\d[^"]*)"`)
 	camel   = regexp.MustCompile(`([a-z0-9])([A-Z])`)
@@ -22,6 +22,8 @@ var (
 	npmDep = regexp.MustCompile(`"((?:@[a-z0-9._-]+/)?[a-z][a-z0-9._-]*)":\s*"([\^~]?\d[^"]*)"`)
 	// "create-expo-app@5.0.0" / "oxfmt@0.20.0" pinned in a string
 	npmAt = regexp.MustCompile(`"((?:@[a-z0-9._-]+/)?[a-z][a-z0-9._-]*)@([\^~]?\d[^"\s]*|sdk-\d+)"`)
+	// imm_queue: "v1.1.0" in utils/imm_libs.ts: the Immutable libraries, git deps pinned to a tag
+	immLib = regexp.MustCompile(`\b(imm_[a-z_0-9]+):\s*"(v\d[^"]*)"`)
 	// "name": {:hex, :name, "1.2.3", in mix.lock
 	mixLock = regexp.MustCompile(`^\s*"([a-z_0-9]+)":\s*\{:hex,\s*:[a-z_0-9]+,\s*"([^"]+)"`)
 	// pnpm-lock.yaml v9 packages: entries, "  name@1.2.3:" or "  '@scope/name@1.2.3':"
@@ -72,6 +74,13 @@ func ScanDeclared(src string, dirs []string, keep func(rel string) bool) (hex, n
 			}
 			for _, m := range hexProp.FindAllStringSubmatch(s, -1) {
 				add(hexSet, strings.ToLower(camel.ReplaceAllString(m[1], "${1}_${2}")), m[2])
+			}
+			for _, m := range immLib.FindAllStringSubmatch(s, -1) {
+				if strings.HasSuffix(m[1], "_ts") {
+					add(npmSet, m[1], m[2])
+				} else {
+					add(hexSet, m[1], m[2])
+				}
 			}
 			for _, m := range npmDep.FindAllStringSubmatch(s, -1) {
 				if !notPackages[m[1]] {

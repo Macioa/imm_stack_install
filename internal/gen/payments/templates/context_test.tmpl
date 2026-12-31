@@ -65,13 +65,6 @@ ${setup}
       assert Payments.active_subscriptions(sub.id) == []
     end
 
-    test "canceling ends access", %{owner: owner, sub: sub, plans: plans} do
-      buy(owner, sub, plans["Individual Monthly"])
-      [subscription] = Payments.active_subscriptions(sub.id)
-      assert {:ok, %{status: "canceled", canceled_at: %DateTime{}}} = Payments.cancel_subscription(subscription)
-      assert Payments.active_subscriptions(sub.id) == []
-    end
-
     test "a trial counts until trial_end", %{owner: owner, sub: sub} do
       {:ok, plan} = Payments.create_plan("subscription", nil, %{"name" => "Trial", "price" => "0.01", "trial_days" => 7})
       buy(owner, sub, plan)
@@ -86,11 +79,82 @@ ${setup}
   end
 
   describe "purchases" do
+    test "one page is open at a time: the same again, or the old one ended first", %{
+      owner: owner,
+      sub: sub,
+      plans: plans
+    } do
+      order = %{"account_id" => sub.id, "plan_kind" => "purchase"}
+      report = Map.put(order, "plan_id", plans["Single Report"].id)
+      toolkit = Map.put(order, "plan_id", plans["Team Toolkit"].id)
+
+      {:ok, first} = Payments.checkout(owner, report)
+      assert {:ok, %{id: id}} = Payments.checkout(owner, report)
+      assert id == first.id
+
+      {:ok, second} = Payments.checkout(owner, toolkit)
+      assert {:error, :ended} = Fake.complete(first.checkout_id)
+
+      Fake.complete(second.checkout_id)
+      Payments.Subscriptions.reconcile_all()
+      assert names(Payments.purchases(sub.id)) == ["Team Toolkit"]
+      assert {:ok, %{status: "pending"}} = Payments.checkout(owner, toolkit)
+    end
+
+    test "a PayPal page is given up for another, and never read again", %{
+      owner: owner,
+      sub: sub,
+      plans: plans
+    } do
+      order = %{"account_id" => sub.id, "plan_kind" => "purchase", "provider" => "paypal"}
+      report = Map.put(order, "plan_id", plans["Single Report"].id)
+      toolkit = Map.put(order, "plan_id", plans["Team Toolkit"].id)
+      {:ok, first} = Payments.checkout(owner, report)
+      {:ok, _second} = Payments.checkout(owner, toolkit)
+
+      Fake.complete(first.checkout_id)
+      Payments.Subscriptions.reconcile_all()
+      assert {:ok, %{status: "canceled"}} = Payments.sync_payment(first.id)
+      assert Payments.purchases(sub.id) == []
+    end
+
+    test "one refunded in part is kept", %{owner: owner, sub: sub, plans: plans} do
+      payment = buy(owner, sub, plans["Single Report"])
+      Fake.refund_in_dashboard(payment.provider_payment_id, Decimal.new("0.20"))
+      assert {:ok, %{status: "partially_refunded"}} = Payments.sync_payment(payment.id)
+      assert [_] = Payments.purchases(sub.id)
+    end
+
     test "a refunded purchase no longer covers the account", %{owner: owner, sub: sub, plans: plans} do
       payment = buy(owner, sub, plans["Single Report"])
       assert [_] = Payments.purchases(sub.id)
       assert {:ok, %{status: "refunded"}} = Payments.refund(payment)
       assert Payments.purchases(sub.id) == []
+    end
+  end
+
+  describe "refunds in the provider's dashboard" do
+    test "their amount is stored, for a purchase and for a subscription's bill", %{
+      owner: owner,
+      sub: sub,
+      plans: plans
+    } do
+      for name <- ["Single Report", "Individual Monthly"] do
+        payment = buy(owner, sub, plans[name])
+        part = Decimal.new("0.20")
+        Fake.refund_in_dashboard(payment.provider_payment_id, part)
+
+        assert {:ok, [_ | _]} =
+                 Payments.sync_provider_ids(payment.provider, [payment.provider_payment_id])
+
+        assert %{status: "partially_refunded", refunded_amount: refunded} =
+                 Payments.get_payment(payment.id)
+
+        assert Decimal.equal?(refunded, part)
+
+        Fake.refund_in_dashboard(payment.provider_payment_id, payment.amount)
+        assert {:ok, %{status: "refunded"}} = Payments.sync_payment(payment.id)
+      end
     end
   end
 
@@ -107,9 +171,14 @@ ${setup}
   end
 
   describe "seeds" do
-    test "build every scenario at $0.50, once" do
+    test "build every tier and scenario, once", %{master: master} do
       :ok = Payments.Seeds.run()
       :ok = Payments.Seeds.run()
+
+      tiers = Enum.sort_by(Payments.list_subscription_plans(master.id), & &1.tier)
+
+      assert Enum.map(tiers, &{&1.audience, &1.pricing}) ==
+               [{"solo", "flat"}, {"solo", "flat"}, {"group", "flat"}, {"group", "per_member"}]
 
       demo = AuthRepo.get_by!(User, email: "demo@example.com")
       [east, west] = Enum.map(["Acme East", "Acme West"], &AuthRepo.get_by!(Account, name: &1, owner_id: demo.id))

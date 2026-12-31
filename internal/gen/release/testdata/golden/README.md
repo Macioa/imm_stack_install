@@ -50,6 +50,7 @@ one for prod.
 | `API_TOKEN_SIGNING_SEED` | `elixir -e "IO.puts Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)"` | Signs API access tokens (32 bytes in url-safe base64) |
 | `OAUTH_TOKEN_KEY` | `openssl rand -base64 32` | Encrypts stored OAuth tokens; replacing it makes them unreadable |
 | `<NAME>_DATABASE_HOST`, `_USER`, `_PASSWORD`, `_SSL` | The database server, or `immutable -release`'s AWS and GCP Terraform, which writes them | Reaching each database; `DATABASE_<OPTION>` is shared by all |
+| `ASSET_BUCKET`, `AWS_REGION` | A private S3 bucket and its region | Files kept by `MyApp.AssetStream`. Unset, they stay on each server's own disk |
 | `CORS_ORIGINS` | The UIs' origins, comma-separated | Browser requests from those origins |
 | `CLUSTER_HOSTS` | The nodes, comma-separated | Clustering, when there is more than one node |
 | `<UI>_URL` | Each UI's public address | Redirects to a UI on its own server |

@@ -1,0 +1,175 @@
+defmodule ${Web}.Payments.LimitsTest do
+  @moduledoc "What a plan allows, and that an account takes no more members than that"
+  use ${Web}.ConnCase, async: false
+
+  import ${AuthWeb}.AuthTestHelpers, only: [by: 0, by: 1]
+
+  alias Ecto.Adapters.SQL.Sandbox
+
+  alias ${AuthWeb}.Accounts
+  alias ${AuthWeb}.Accounts.{Account, AccountInvitations, User}
+
+  alias ${AuthRepo}, as: AuthRepo
+
+  alias ${Repo}, as: Repo
+
+  alias ${Web}.Payments
+  alias ${Web}.Payments.Gateway.Fake
+  alias ${Web}.Payments.{Limits, Subscriptions}
+
+  setup do
+    :ok = Sandbox.checkout(AuthRepo)
+    :ok = Sandbox.checkout(Repo)
+    Application.put_env(${AuthAppAtom}, :member_limit, {Limits, :allow_member})
+    on_exit(fn -> Application.put_env(${AuthAppAtom}, :member_limit, nil) end)
+
+    owner = user()
+    {:ok, owner: owner, group: account("Group", owner)}
+  end
+
+  defp user,
+    do: AuthRepo.insert!(%User{email: "member#{System.unique_integer([:positive])}@example.com"})
+
+  defp account(name, owner, parent \\\\ nil),
+    do:
+      AuthRepo.insert!(%Account{
+        name: name,
+        owner_id: owner.id,
+        parent_account_id: parent && parent.id
+      })
+
+  defp plan(name, limits, more \\\\ %{}) do
+    attrs = Map.merge(%{"name" => name, "price" => "10.00", "limits" => limits}, more)
+    {:ok, plan} = Payments.create_plan("subscription", nil, attrs)
+    plan
+  end
+
+  defp order(account, plan),
+    do: %{"account_id" => account.id, "plan_kind" => "subscription", "plan_id" => plan.id}
+
+  defp subscribe(owner, account, plan) do
+    {:ok, payment} = Payments.checkout(owner, order(account, plan))
+    Fake.complete(payment.checkout_id)
+    {:ok, _payment} = Payments.sync_payment(payment.id)
+  end
+
+  defp add(account), do: Accounts.add_account_member(account, user(), by())
+
+  test "a plan's own limits are answered by name", %{owner: owner, group: group} do
+    subscribe(owner, group, plan("Two", %{"members" => 2, "projects" => 7}))
+
+    assert Limits.of(group.id) == %{"members" => 2, "projects" => 7}
+    assert Limits.get(group.id, "projects") == 7
+    assert Limits.get(group.id, "unnamed") == nil
+  end
+
+  test "one member too many is refused, and fits again once someone leaves", %{
+    owner: owner,
+    group: group
+  } do
+    subscribe(owner, group, plan("Two", %{"members" => 2}))
+    member = user()
+
+    assert {:ok, _member} = Accounts.add_account_member(group, member, by())
+    assert {:error, :member_limit} = add(group)
+    assert {:error, :member_limit} = AccountInvitations.invite(group, %{}, by(owner))
+
+    {:ok, 1} = Accounts.remove_account_member(group, member, by())
+    assert {:ok, _member} = add(group)
+  end
+
+  test "a plan covering subaccounts counts each person once over all of them", %{
+    owner: owner,
+    group: group
+  } do
+    [east, west] = [account("East", owner, group), account("West", owner, group)]
+    subscribe(owner, group, plan("Tree", %{"members" => 2}, %{"coverage" => "subtree"}))
+    member = user()
+
+    assert {:ok, _member} = Accounts.add_account_member(east, member, by())
+    assert {:ok, _member} = Accounts.add_account_member(west, member, by())
+    assert {:error, :member_limit} = add(west)
+  end
+
+  test "an account whose people do not fit does not move beneath the plan", %{
+    owner: owner,
+    group: group
+  } do
+    subscribe(owner, group, plan("Two", %{"members" => 2}, %{"coverage" => "subtree"}))
+    [crowd, pair] = [account("Crowd", owner), account("Pair", owner)]
+    for joining <- [crowd, crowd, pair], do: {:ok, _member} = add(joining)
+
+    assert {:error, :member_limit} = Accounts.move_account(crowd, group.id, by())
+    assert {:ok, _moved} = Accounts.move_account(pair, group.id, by())
+  end
+
+  test "an invited user joins until the plan is full", %{owner: owner, group: group} do
+    {:ok, first} = AccountInvitations.invite(group, %{}, by(owner))
+    {:ok, second} = AccountInvitations.invite(group, %{}, by(owner))
+    subscribe(owner, group, plan("Two", %{"members" => 2}))
+
+    assert {:ok, _member} = AccountInvitations.join(user(), first.token)
+    assert {:error, :member_limit} = AccountInvitations.join(user(), second.token)
+  end
+
+  test "a plan too small for the account is not sold or switched to", %{
+    owner: owner,
+    group: group
+  } do
+    small = plan("Small", %{"members" => 1})
+    {:ok, _member} = add(group)
+
+    assert {:error, :too_many_members} = Payments.checkout(owner, order(group, small))
+
+    subscribe(owner, group, plan("Open", %{}))
+    switch = %{"account_id" => group.id, "plan_id" => small.id}
+    assert {:error, :too_many_members} = Subscriptions.preview(owner, switch)
+    assert {:error, :too_many_members} = Subscriptions.switch(owner, switch)
+  end
+
+  test "a plan for one person holds one", %{owner: owner, group: group} do
+    solo = plan("Solo", %{"projects" => 3}, %{"audience" => "solo"})
+    subscribe(owner, group, solo)
+    assert Limits.of(group.id) == %{"members" => 1, "projects" => 3}
+    assert {:error, :member_limit} = add(group)
+
+    crew = account("Crew", owner)
+    {:ok, _member} = add(crew)
+    assert {:error, :too_many_members} = Payments.checkout(owner, order(crew, solo))
+  end
+
+  test "nobody joins who would not fit once the open page is paid", %{owner: owner, group: group} do
+    {:ok, _payment} = Payments.checkout(owner, order(group, plan("Two", %{"members" => 2})))
+    assert {:ok, _member} = add(group)
+    assert {:error, :member_limit} = add(group)
+  end
+
+  test "a covering plan's limit also counts beneath an account with its own plan", %{
+    owner: owner,
+    group: group
+  } do
+    sub = account("Sub", owner)
+    subscribe(owner, sub, plan("Own", %{}))
+    subscribe(owner, group, plan("Two", %{"members" => 2}, %{"coverage" => "subtree"}))
+    {:ok, _moved} = Accounts.move_account(sub, group.id, by())
+
+    assert {:ok, _member} = add(sub)
+    assert {:error, :member_limit} = add(sub)
+  end
+
+  test "an account without a plan gets the free limits, or none", %{group: group} do
+    assert Limits.of(group.id) == %{}
+    assert {:ok, _member} = add(group)
+
+    Application.put_env(:${BillingApp}, :free_limits, %{"members" => 2})
+    on_exit(fn -> Application.delete_env(:${BillingApp}, :free_limits) end)
+    assert {:error, :member_limit} = add(group)
+  end
+
+  test "a member limit is a whole number above 0" do
+    for wrong <- ["5", 0, 1.5] do
+      attrs = %{"name" => "Wrong", "price" => "1.00", "limits" => %{"members" => wrong}}
+      assert {:error, %{errors: [limits: _]}} = Payments.create_plan("subscription", nil, attrs)
+    end
+  end
+end

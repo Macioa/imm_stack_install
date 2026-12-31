@@ -10,10 +10,17 @@ before touching pnpm, the store or the installer.
    bundler runs that real init once and ships the finished output, so `-init` only copies it and
    rewrites names, paths and secrets. Never translate init code to Go. The cached output is
    preformatted.
+   Deps are installed from the bundle the first time, and every project gets its own `deps/`,
+   `_build` and `node_modules`: real copies, never links to the bundle or to another project.
+   There is no `-cache` option and no shared dependency cache.
 2. **Priorities, in order:** (1) post-init commands must work on live apps the user has already
    changed, so they are hand ports that read and modify the project, never cached output;
    (2) speed. Init should be near instant because `-install` already downloaded everything.
-3. **Every flag `immutable -init` takes is supported.** A new TS flag means a port change.
+3. **Every flag `immutable -init` takes is supported, except `-cache` and `-sqlite`.** A new TS flag
+   means a port change. `-cache` is deliberately left out (see rule 1).
+   **Projects are Postgres only.** The port has no `-sqlite` option: `-init` never makes a SQLite
+   project, and the bundler runs and ships only the Postgres init. Don't add SQLite back to
+   `-init`, the flags or the bundle.
 4. **Never modify the ImmutableStack repo from this work.** Read it, diff it, file issues on it
    when asked, but don't edit it.
 5. **Fix ported behavior in ImmutableStack, never here.** This repo mirrors the TS tool; a fix made
@@ -133,9 +140,9 @@ A bundle entry whose `meta.source` differs from `port_main.json`'s `meta.commit`
 
 ## Status
 
-- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-25, ImmutableStack 1.0.1-beta-alpha.3), with `-release -public` and `-force`. Check with step 1 of UPDATING.md
+- Re-ported to the `beta` commit in `versions/port_main.json` (2026-12-31, ImmutableStack pull requests 115 to 120): plan changes, admin log, appeals and AssetStream. Projects are Postgres only. Check with step 1 of UPDATING.md
   before assuming the port is current. Speed targets and techniques: [PERFORMANCE.md](PERFORMANCE.md).
-- Tool releases carry the ImmutableStack version they port (`v1.0.1-beta-alpha.2`); installer-only fixes add a digit (`v1.0.1-beta-alpha.1.2`). Don't tag without asking.
-- `windows_amd64`, `linux_amd64` and `linux_arm64` bundles are rebuilt for that commit and published on its own `bundles-a85b3b8` release (RELEASING.md). `versions/bundle_main.json` says which platforms are current. The `linux_amd64` bundle was built on Ubuntu 24.04 (glibc 2.39): the "Build bundle" workflow's `ubuntu-latest` runner makes an Erlang that needs glibc 2.43 and won't start on Ubuntu 24.04. Don't trigger bundle builds without asking.
+- Tool releases carry the ImmutableStack version they port (`v1.0.1-beta-alpha.4`); installer-only fixes add a digit (`v1.0.1-beta-alpha.1.2`). Don't tag without asking.
+- `windows_amd64`, `linux_amd64` and `linux_arm64` bundles are rebuilt for that commit and published on its own `bundles-812bec5` release (RELEASING.md). `versions/bundle_main.json` says which platforms are current. The `linux_amd64` bundle was built on Ubuntu 24.04 (glibc 2.39): the "Build bundle" workflow's `ubuntu-latest` runner makes an Erlang that needs glibc 2.43 and won't start on Ubuntu 24.04. Don't trigger bundle builds without asking.
 - Every CI workflow runs manually only, except "End-to-end tests" (`e2e.yml`), which runs on each pull request to `main`.
 - `test/` is ImmutableStack's two end-to-end suites, driven by this repo's binary and bundle ([test/README.md](test/README.md)). Re-copy them with each port; the installer's own edits are listed there.

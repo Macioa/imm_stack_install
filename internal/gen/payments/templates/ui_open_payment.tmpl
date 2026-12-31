@@ -1,0 +1,38 @@
+/**
+ * Says that a payment page was opened and not finished, with the way back to it. An account has
+ * one such page at most. PayPal's cannot be ended, so the buyer is told how long it stays.
+ *
+ * @module components/billing/OpenPayment
+ * @example
+ * \`\`\`tsx
+ * import { OpenPayment } from "./OpenPayment";
+ * <OpenPayment payment={payment} onContinue={goOn} />;
+ * \`\`\`
+ */
+import React from "react";
+import { Alert, Button } from "antd";
+import type { Payment } from "../../requests/Payments";
+import { money } from "./planText";
+
+interface OpenPaymentProps {
+  payment: Payment;
+  onContinue: (payment: Payment) => void;
+}
+
+export const OpenPayment: React.FC<OpenPaymentProps> = ({ payment, onContinue }) => (
+  <Alert
+    className="billing-open"
+    type="info"
+    showIcon
+    message={\`Your payment of \${money(payment.amount, payment.currency)} is not finished.\`}
+    description={
+      payment.provider === "paypal" &&
+      "PayPal keeps its page open for about 3 hours. Until then you can finish it, but not pick another plan or way to pay."
+    }
+    action={
+      <Button size="small" onClick={() => onContinue(payment)}>
+        Continue your payment
+      </Button>
+    }
+  />
+);

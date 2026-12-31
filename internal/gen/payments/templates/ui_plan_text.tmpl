@@ -1,0 +1,48 @@
+/**
+ * Billing amounts, dates and plan terms as text.
+ *
+ * @module components/billing/planText
+ * @example
+ * \`\`\`ts
+ * priceOf(plan); // "$10.00 per member / month"
+ * limitsOf(plan); // ["Up to 5 members"]
+ * \`\`\`
+ */
+import type { Subscription, SubscriptionPlan } from "../../requests/Payments";
+
+export const money = (amount: string | number, currency: string) =>
+  new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(amount));
+
+export const day = (date: string | null) =>
+  date ? new Date(date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
+
+const period = ({ interval, interval_count: count }: SubscriptionPlan) =>
+  count === 1 ? interval : \`\${count} \${interval}s\`;
+
+export const priceOf = (plan: SubscriptionPlan) =>
+  \`\${money(plan.price, plan.currency)}\${plan.pricing === "per_member" ? " per member" : ""} / \${period(plan)}\`;
+
+export const limitsOf = ({ limits }: SubscriptionPlan) =>
+  Object.entries(limits || {}).map(
+    ([name, limit]) => \`Up to \${String(limit)} \${name.replace(/_/g, " ")}\`,
+  );
+
+export const nextDate = ({
+  status,
+  cancel_at_period_end,
+  current_period_end,
+  trial_end,
+}: Subscription) => {
+  switch (true) {
+    case cancel_at_period_end:
+      return \`Canceled. Yours until \${day(current_period_end)}.\`;
+    case status === "trialing":
+      return \`Free trial until \${day(trial_end)}.\`;
+    default:
+      return \`Renews on \${day(current_period_end)}.\`;
+  }
+};
+
+const audiences = { solo: "For one person", group: "For groups", both: "" };
+
+export const audienceOf = ({ audience }: SubscriptionPlan) => audiences[audience];

@@ -6,6 +6,7 @@ defmodule ${Web}.Payments.Keys do
   PAYPAL_CLIENT_ID...). Answer per tenant here to give each master account its own.
   A provider whose secret is blank answers nil, so mishka_pay reports MissingCredentials.
   Stripe's merchant of record (Managed Payments) is off: it refuses items without a tax code.
+  A Stripe payment may be refunded in parts, so one refunded in part can still give back the rest.
 
   ## Examples
 
@@ -22,6 +23,7 @@ defmodule ${Web}.Payments.Keys do
       publishable_key: stripe[:publishable_key],
       webhook_secret: stripe[:webhook_secret],
       merchant_of_record: false,
+      refunds: :many,
       mode: mode(stripe[:secret_key])
     })
   end
@@ -38,6 +40,12 @@ defmodule ${Web}.Payments.Keys do
   end
 
   def credentials(_provider, _tenant), do: nil
+
+  @doc """
+  Names the provider account a tenant's keys belong to. Plans and billing accounts keep one price
+  and customer id per name, so answer a name per tenant when tenants have keys of their own.
+  """
+  def provider_account(provider, _tenant), do: provider
 
   defp group(name) do
     :${BillingApp}

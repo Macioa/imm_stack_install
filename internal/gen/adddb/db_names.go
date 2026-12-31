@@ -40,22 +40,25 @@ func AppData(a appdata.AppData, name string, aspects []string) DbAppData {
 // --- utils/database.ts (beta fields the shared internal/db does not carry yet) ---
 
 type database struct {
-	adapter, deps, ectoSql, authRepoTuning string
-	connection                             func(name string) string
+	adapter, deps, ectoSql, authRepoTuning, testPoolSize string
+	connection                                           func(name string) string
 }
 
 var databases = map[string]database{
 	"postgres": {
-		adapter: "Ecto.Adapters.Postgres",
-		ectoSql: "~> 3.14",
+		adapter:      "Ecto.Adapters.Postgres",
+		ectoSql:      "~> 3.14",
+		testPoolSize: "System.schedulers_online() * 2",
 		connection: func(name string) string {
 			return "username: \"postgres\",\n  password: \"postgres\",\n  hostname: \"localhost\",\n  database: \"" + name + "\","
 		},
 	},
 	"sqlite": {
-		adapter:        "if(Mix.env() in [:dev, :test], do: Ecto.Adapters.SQLite3, else: Ecto.Adapters.Postgres)",
-		deps:           "\n      {:ecto_sqlite3, \"~> 0.27\"},",
-		ectoSql:        "~> 3.15",
+		adapter: "if(Mix.env() in [:dev, :test], do: Ecto.Adapters.SQLite3, else: Ecto.Adapters.Postgres)",
+		deps:    "\n      {:ecto_sqlite3, \"~> 0.27\"},",
+		ectoSql: "~> 3.15",
+		// A test must wait for the last one's rollback: SQLite refuses its first insert until then
+		testPoolSize:   "1",
 		authRepoTuning: "journal_mode: :wal,\n  foreign_keys: :on,\n  busy_timeout: 5_000,\n  default_transaction_mode: :immediate,\n  ",
 		connection: func(name string) string {
 			return "database: Path.expand(\"../../" + name + ".db\", __DIR__),"

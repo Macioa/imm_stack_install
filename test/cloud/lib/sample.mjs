@@ -184,7 +184,7 @@ const makeSample = async () => {
   if (existsSync(BASE_DIR)) return "already made";
   mkdirSync(SAMPLES_DIR, { recursive: true });
   await buildTool();
-  await runTool("init", [APP, "-cache", "-quick"], SAMPLES_DIR);
+  await runTool("init", [APP, "-quick"], SAMPLES_DIR);
   await git(BASE_DIR, ["init", "--quiet"]);
   await commit(BASE_DIR, "init");
   await COMMANDS.reduce(async (earlier, [command, args]) => {

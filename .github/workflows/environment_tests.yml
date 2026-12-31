@@ -45,10 +45,36 @@ jobs:
       - name: Version
         run: imm_stack_install -version
 
+      # Projects connect as postgres:postgres on localhost:5432
+      - name: Start Postgres (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres'"
+
+      - name: Start Postgres (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install postgresql@17
+          brew services start postgresql@17
+          pg="$(brew --prefix postgresql@17)/bin"
+          for i in $(seq 1 30); do "$pg/pg_isready" -h localhost && break; sleep 1; done
+          "$pg/psql" -h localhost -d postgres -c "CREATE ROLE postgres SUPERUSER LOGIN PASSWORD 'postgres'"
+
+      # The Windows image ships Postgres stopped, with the password "root"
+      - name: Start Postgres (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+          $env:PGPASSWORD = "root"
+          & "$env:PGBIN\psql" -h localhost -U postgres -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
+          exit $LASTEXITCODE
+
       # Empty answer to the git domain prompt skips the remote
       - name: Init
         working-directory: ${{ runner.temp }}
-        run: echo "" | imm_stack_install -init envtest -sqlite -quick
+        run: echo "" | imm_stack_install -init envtest -quick
 
       - name: Genfile and gen
         working-directory: ${{ runner.temp }}/envtest_umbrella
