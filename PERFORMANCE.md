@@ -42,7 +42,7 @@ imm_stack_install -add_auth            # ... each command
 | Command | Before | After |
 |---|---|---|
 | `-install` (local file, includes store priming) | — | 269 s (install, exempt) |
-| `-init` | 3.9–7.2 s | 3.9–7.2 s |
+| `-init` | 37–99 s (own copies of deps, copied by the tool itself) | 8.0–11.7 s (copied by robocopy) |
 | `-gen_channel` | 7.0 s | 1.6 s |
 | `-gen <genfile>` | 3.1 s | 3.4 s |
 | `-add_api` | 2.4 s | 2.2 s |
@@ -98,6 +98,9 @@ imm_stack_install -add_auth            # ... each command
 10. **Already in place (PNPM.md):** cached init output instead of running `mix phx.new`; store priming at
    `-install`; mtimes kept from the bundle; `--offline --config.minimum-release-age=0`; pinned toolchain
    first on `PATH`; no log reading pauses.
+11. **robocopy for dependency trees on Windows.** The virus scanner holds up every file an unknown program
+   writes. Copying `deps/` and `_build` (7,500 files) took the tool 35 s, one file at a time or 32 at once, and
+   robocopy a few seconds.
 
 ## Where the remaining time goes
 

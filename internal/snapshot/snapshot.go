@@ -8,10 +8,12 @@ import (
 	"bytes"
 	crand "crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -184,10 +186,32 @@ func ApplyOverlay(name, dest string, r *strings.Replacer) error {
 func LinkTree(src, dest string) error { return walkTree(src, dest, true) }
 
 // CopyTree copies every file under src into dest, so dest shares nothing with src.
-func CopyTree(src, dest string) error { return walkTree(src, dest, false) }
+func CopyTree(src, dest string) error {
+	if runtime.GOOS == "windows" && robocopy(src, dest) == nil {
+		return nil
+	}
+	return walkTree(src, dest, false)
+}
+
+// robocopy copies a tree with Windows' own tool. The virus scanner holds up every file an unknown
+// program writes: 7,500 files take this tool 35 s and robocopy 2 s. /SL keeps symlinks as links.
+func robocopy(src, dest string) error {
+	err := exec.Command("robocopy", src, dest, "/E", "/SL", "/MT:32", "/R:2", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP").Run()
+	var exit *exec.ExitError
+	// Below 8 are its ways to say copied, or nothing to do
+	if errors.As(err, &exit) && exit.ExitCode() < 8 {
+		return nil
+	}
+	return err
+}
+
+// treeWorkers: a copy mostly waits for the disk and, on Windows, for the virus scan of each new file.
+const treeWorkers = 32
 
 func walkTree(src, dest string, link bool) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	type file struct{ from, to string }
+	files := []file{}
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -205,11 +229,28 @@ func walkTree(src, dest string, link bool) error {
 			}
 			return os.Symlink(target2, target)
 		}
-		if link && os.Link(path, target) == nil {
-			return nil
-		}
-		return plainCopy(path, target)
+		files = append(files, file{path, target})
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, treeWorkers)
+	for w := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := w; i < len(files) && errs[w] == nil; i += treeWorkers {
+				if link && os.Link(files[i].from, files[i].to) == nil {
+					continue
+				}
+				errs[w] = plainCopy(files[i].from, files[i].to)
+			}
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // plainCopy copies one file and keeps its mode, so executables stay executable.
