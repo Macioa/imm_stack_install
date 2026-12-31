@@ -437,6 +437,8 @@ func genCaches(umbrella, gensDir string, d dirsT, env []string) error {
 		{"add_ui", "node \"" + build + "/add_ui.js\" " + sentinelUI, []string{
 			lib + "utils/lorem.ts", lib + "utils/page.ts", lib + "requests/index.tsx", lib + "utils/PhoenixSocketContext.tsx", lib + "components/styles.css",
 			lib + "ssr/client.ts", lib + "ssr/render.tsx", lib + "ssr/vite.ts", lib + "ssr/build.ts",
+			// gen_asset_stream_lib
+			lib + "requests/assetStream.ts", lib + "requests/assetStream.test.ts", lib + "state/assetStream.ts",
 			// gen_home_tsx and gen_theme (generators/gen_react/theme/theme_data.ts THEMES)
 			lib + "components/Home.tsx", lib + "components/pager.tsx", lib + "theme/base.css",
 			lib + "theme/default.css", lib + "theme/default.ts", lib + "theme/business_slate.css", lib + "theme/business_slate.ts",
