@@ -1,0 +1,259 @@
+/**
+ * Profile panel: the current account's plan, the plans it can have, and its payments. Picking a
+ * plan opens the provider's page the first time; after that it shows what the switch costs. A page
+ * left unpaid can be gone back to. For the account's admins only. The plans of the user's disabled
+ * accounts can be canceled here too, whichever account they work in.
+ *
+ * @module components/billing/BillingPanel
+ * @example
+ * \`\`\`tsx
+ * import { BillingPanel } from "@components/billing/BillingPanel";
+ * <BillingPanel {...panelProps} />;
+ * \`\`\`
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Segmented, Spin, message } from "antd";
+import { useSelector } from "react-redux";
+import {
+  cancelSubscription,
+  checkout,
+  continuePayment,
+  getPayment,
+  getPlans,
+  getProviders,
+  getSubscription,
+  listPayments,
+  previewSwitch,
+  resumeSubscription,
+  switchPlan,
+  type Payment,
+  type Subscription,
+  type SubscriptionPlan,
+  type SwitchPreview,
+} from "../../requests/Payments";
+import { selectCurrentAccount } from "../../state/User";
+import { PanelHeader, attempt, type PanelProps } from "../auth/account/panel";
+import { CurrentPlan } from "./CurrentPlan";
+import { DisabledPlans } from "./DisabledPlans";
+import { OpenPayment } from "./OpenPayment";
+import { PaymentHistory } from "./PaymentHistory";
+import { PlanPicker } from "./PlanPicker";
+import { SwitchPlanModal } from "./SwitchPlanModal";
+import "./billing.css";
+
+interface Billing {
+  subscription: Subscription | null;
+  plans: SubscriptionPlan[];
+  payments: Payment[];
+  providers: string[];
+}
+
+interface BillingDetailsProps {
+  id: string;
+  billing: Billing;
+  load: () => Promise<unknown>;
+}
+
+interface Choice {
+  plan: SubscriptionPlan;
+  preview: SwitchPreview;
+}
+
+/** The profile opens on this section after the provider's page sends the buyer back */
+const REOPEN = "immutable_profile_section";
+
+/** The provider sends the buyer back to the page they left, wherever the UI is served */
+const returnUrls = () => {
+  const page = window.location.origin + window.location.pathname;
+  return { success_url: \`\${page}?payment=success\`, cancel_url: \`\${page}?payment=cancel\` };
+};
+
+const providerNames: Record<string, string> = { stripe: "Card (Stripe)", paypal: "PayPal" };
+
+const readBilling = (id: string): Promise<Billing> =>
+  Promise.all([getSubscription(id), getPlans(id), listPayments(id), getProviders()]).then(
+    ([subscription, plans, payments, providers]) => ({
+      subscription: subscription.data,
+      plans: plans.data.subscription_plans,
+      payments: payments.data,
+      providers: providers.data,
+    }),
+  );
+
+/**
+ * Back from the provider's page the payment may be ahead of its webhook, so it is read again. When
+ * that fails, the billing read before stays
+ */
+const settleReturn = (id: string) => async (billing: Billing) => {
+  const returned = new URLSearchParams(window.location.search).has("payment"),
+    pending = billing.payments.find(
+      ({ status, checkout_id }) => status === "pending" && checkout_id,
+    );
+  if (returned) window.history.replaceState({}, document.title, window.location.pathname);
+  if (!returned || !pending) return billing;
+  return attempt(getPayment(pending.id).then(() => readBilling(id))).catch(() => billing);
+};
+
+/** Opens the provider's page, or stays here when the request fails or needs no page */
+const mayLeave = <T,>(request: () => Promise<T>, leaves: (answer: T) => boolean) => {
+  sessionStorage.setItem(REOPEN, "billing");
+  return attempt(request()).then(
+    (answer) => {
+      if (!leaves(answer)) sessionStorage.removeItem(REOPEN);
+      return answer;
+    },
+    (error) => {
+      sessionStorage.removeItem(REOPEN);
+      throw error;
+    },
+  );
+};
+
+/** attempt has shown it already */
+const ignoreShownError = () => null;
+
+const BillingDetails: React.FC<BillingDetailsProps> = ({ id, billing, load }) => {
+  const { subscription, plans, payments, providers } = billing,
+    [provider, setProvider] = useState<string | null>(null),
+    [choice, setChoice] = useState<Choice | null>(null),
+    runThenLoad = (request: Promise<unknown>, done: string) =>
+      attempt(request)
+        .then(() => void message.success(done))
+        .then(load)
+        .catch(ignoreShownError),
+    payable = payments.filter(
+      ({ status, subscription_id, checkout_url }) =>
+        status === "pending" && subscription_id && checkout_url,
+    ),
+    openPayment = payable.find(({ checkout_id }) => checkout_id),
+    openBill = payable.find(({ checkout_id }) => !checkout_id),
+    own = subscription?.account_id === id,
+    /** Another plan would bill the same people twice */
+    covered = !!subscription && !own && !subscription.cancel_at_period_end,
+    payWith = provider || providers[0],
+    buy = (plan: SubscriptionPlan) =>
+      mayLeave(
+        () =>
+          checkout({
+            account_id: id,
+            plan_kind: "subscription",
+            plan_id: plan.id,
+            provider: payWith,
+            ...returnUrls(),
+          }),
+        ({ data }) => !!data.checkout_url,
+      )
+        .then(load)
+        .catch(ignoreShownError),
+    goOn = ({ id: paymentId }: Payment) =>
+      mayLeave(
+        () => continuePayment(paymentId),
+        ({ data }) => data.status === "pending",
+      )
+        .then(load)
+        .catch(ignoreShownError),
+    showCost = (plan: SubscriptionPlan) =>
+      attempt(previewSwitch({ account_id: id, plan_id: plan.id }))
+        .then(({ data }) => setChoice({ plan, preview: data }))
+        .catch(ignoreShownError),
+    change = ({ plan }: Choice) =>
+      mayLeave(
+        () => switchPlan({ account_id: id, plan_id: plan.id, ...returnUrls() }),
+        ({ data }) => !!data.payment?.checkout_url,
+      )
+        .then(({ data }) => {
+          if (!data.payment) message.success(\`You are on \${plan.name} now\`);
+        })
+        .then(() => setChoice(null))
+        .then(load)
+        .catch(ignoreShownError);
+
+  return (
+    <>
+      <PanelHeader title="Billing">The plan and payments of the account you work in.</PanelHeader>
+      <CurrentPlan
+        subscription={subscription}
+        own={own}
+        billUrl={openBill?.checkout_url}
+        onCancel={() => runThenLoad(cancelSubscription(id), "Your plan is canceled")}
+        onResume={() => runThenLoad(resumeSubscription(id), "Your plan goes on")}
+      />
+      {openPayment && <OpenPayment payment={openPayment} onContinue={goOn} />}
+      {!own && !covered && providers.length > 1 && (
+        <Segmented
+          aria-label="Pay with"
+          value={payWith}
+          onChange={setProvider}
+          options={providers.map((value) => ({ value, label: providerNames[value] || value }))}
+        />
+      )}
+      {providers.length === 0 && <p>Payments are not set up yet.</p>}
+      {!covered && (
+        <PlanPicker
+          plans={providers.length ? plans : []}
+          currentId={own && subscription.status !== "canceled" ? subscription.plan.id : undefined}
+          action={own ? "Switch" : "Subscribe"}
+          onPick={own ? showCost : buy}
+        />
+      )}
+      <PaymentHistory
+        payments={payments}
+        onCheck={(payment) => attempt(getPayment(payment.id)).then(load).catch(ignoreShownError)}
+      />
+      {choice && (
+        <SwitchPlanModal
+          plan={choice.plan}
+          preview={choice.preview}
+          onConfirm={() => change(choice)}
+          onCancel={() => setChoice(null)}
+        />
+      )}
+    </>
+  );
+};
+
+const AccountBilling: React.FC<{ id: string }> = ({ id }) => {
+  const [billing, setBilling] = useState<Billing | null>(null),
+    [failed, setFailed] = useState(false),
+    load = useCallback(
+      () => attempt(readBilling(id).then(settleReturn(id))).then(setBilling),
+      [id],
+    ),
+    open = useCallback(() => {
+      setFailed(false);
+      load().catch(() => setFailed(true));
+    }, [load]);
+
+  useEffect(open, [open]);
+
+  switch (true) {
+    case billing !== null:
+      return <BillingDetails id={id} billing={billing} load={load} />;
+    case failed:
+      return (
+        <Alert
+          type="error"
+          showIcon
+          message="Billing could not be loaded."
+          action={
+            <Button size="small" onClick={open}>
+              Try again
+            </Button>
+          }
+        />
+      );
+    default:
+      return <Spin />;
+  }
+};
+
+/** Another account starts anew, so nothing of the last one stays or arrives late */
+export const BillingPanel: React.FC<PanelProps> = () => {
+  const id = useSelector(selectCurrentAccount)?.id as string | undefined;
+  return (
+    <>
+      <DisabledPlans />
+      {id ? <AccountBilling key={id} id={id} /> : <p>You have no active account.</p>}
+    </>
+  );
+};

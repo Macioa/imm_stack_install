@@ -23,11 +23,17 @@ defmodule ${Web}.ApiSchemas do
     do: %{
       type: "object",
       required: ["data"],
-      properties: %{data: if(description, do: Map.put(schema, :description, description), else: schema)}
+      properties: %{
+        data: if(description, do: Map.put(schema, :description, description), else: schema)
+      }
     }
 
   defp object(properties),
-    do: %{type: "object", required: properties |> Map.keys() |> Enum.map(&to_string/1), properties: properties}
+    do: %{
+      type: "object",
+      required: properties |> Map.keys() |> Enum.map(&to_string/1),
+      properties: properties
+    }
 
   @doc false
   def plan,
@@ -48,13 +54,17 @@ defmodule ${Web}.ApiSchemas do
   def subscription_plan,
     do:
       plan()
-      |> Map.update!(:required, &(&1 ++ ~w(interval interval_count trial_days)))
+      |> Map.update!(:required, &(&1 ++ ~w(interval interval_count trial_days pricing audience tier limits)))
       |> Map.update!(
         :properties,
         &Map.merge(&1, %{
           interval: %{type: "string", enum: ["day", "week", "month", "year"]},
           interval_count: %{type: "integer", minimum: 1},
-          trial_days: %{type: "integer", minimum: 0}
+          trial_days: %{type: "integer", minimum: 0},
+          pricing: %{type: "string", enum: ["flat", "per_member"]},
+          audience: %{type: "string", enum: ["solo", "group", "both"]},
+          tier: %{type: "integer"},
+          limits: @json_object
         })
       )
 
@@ -72,9 +82,27 @@ defmodule ${Web}.ApiSchemas do
         active: %{type: "boolean", default: true},
         provider_price_ids: %{type: "object", additionalProperties: %{type: "string"}},
         metadata: @json_object,
-        interval: %{type: "string", enum: ["day", "week", "month", "year"], description: "subscription only"},
+        interval: %{
+          type: "string",
+          enum: ["day", "week", "month", "year"],
+          description: "subscription only"
+        },
         interval_count: %{type: "integer", minimum: 1, description: "subscription only"},
-        trial_days: %{type: "integer", minimum: 0, description: "subscription only"}
+        trial_days: %{type: "integer", minimum: 0, description: "subscription only"},
+        pricing: %{
+          type: "string",
+          enum: ["flat", "per_member"],
+          default: "flat",
+          description: "subscription only; per_member charges the price for each member"
+        },
+        audience: %{
+          type: "string",
+          enum: ["solo", "group", "both"],
+          default: "both",
+          description: "subscription only"
+        },
+        tier: %{type: "integer", default: 0, description: "subscription only; low to high"},
+        limits: Map.put(@json_object, :description, "subscription only")
       }
     }
 
@@ -85,7 +113,9 @@ defmodule ${Web}.ApiSchemas do
         id: @uuid,
         provider: %{type: "string"},
         status: %{type: "string"},
+        kind: %{type: "string", enum: ["charge", "credit"]},
         amount: @money,
+        refunded_amount: @money,
         currency: %{type: "string"},
         checkout_id: %{type: ["string", "null"]},
         checkout_url: %{type: ["string", "null"], format: "uri"},
@@ -98,15 +128,39 @@ defmodule ${Web}.ApiSchemas do
       })
 
   @doc false
+  def switch_preview,
+    do:
+      object(%{
+        credit: @money,
+        credit_as: %{type: "string", enum: ["first_bill", "refund"]},
+        charge_today: @money,
+        next_bill: @money,
+        next_bill_at: @timestamp,
+        currency: %{type: "string"},
+        quantity: %{type: "integer", minimum: 1}
+      })
+
+  @doc false
+  def switch,
+    do:
+      object(%{
+        subscription: subscription(),
+        payment: %{oneOf: [payment(), %{type: "null"}]}
+      })
+
+  @doc false
   def subscription,
     do:
       object(%{
         id: @uuid,
+        provider: %{type: "string"},
         status: %{type: "string"},
+        quantity: %{type: "integer", minimum: 1},
         current_period_start: @nullable_timestamp,
         current_period_end: @nullable_timestamp,
         cancel_at_period_end: %{type: "boolean"},
         trial_end: @nullable_timestamp,
+        account_id: Map.put(@uuid, :description, "The account that holds it"),
         billing_account_id: @uuid,
         user_id: @nullable_uuid,
         inserted_at: @timestamp,

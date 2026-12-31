@@ -46,13 +46,16 @@ func writeFiles(a api.ApiAppData) error {
 	if err != nil {
 		return err
 	}
-	stamps := newStamps(files)
+	stamps, assets := newStamps(files), appdata.HasAssetStream(a.AppData)
 	steps := []cmdutil.Step{}
 	for _, f := range files {
 		if strings.Contains(f, "/src/test/fakeAuthServer.tsx") {
 			continue
 		}
 		rel := r.Replace(f)
+		if !assets && assetStreamFile(a, rel) {
+			continue
+		}
 		if AddDb != nil && rel == authDbMix(a) {
 			continue
 		}
@@ -69,6 +72,12 @@ func writeFiles(a api.ApiAppData) error {
 		})
 	}
 	return cmdutil.Parallel(steps...)
+}
+
+// assetStreamFile: what add_auth_asset_stream writes, only for a project with <App>.AssetStream.
+func assetStreamFile(a api.ApiAppData, rel string) bool {
+	app := a.AppNameSnake + "_auth"
+	return strings.HasPrefix(rel, "apps/"+app+"/lib/"+app+"/asset_stream/") || rel == "apps/"+app+"/test/"+app+"/asset_stream_test.exs"
 }
 
 // authDbMix is the auth database app's mix.exs. Its cached copy already had its packages moved to
@@ -221,11 +230,13 @@ func addAuthConfig(a api.ApiAppData) error {
 		func() error { _, err := dockerConfig(a); return err },
 		func() error { _, err := customCompiler(a); return err },
 		func() error { _, err := runtimeApiToken(a); return err },
+		func() error { return noticeMailer(a) },
 		func() error { logx.Log(2, "BLUE", "\nAdding email (Swoosh, Mailpit in dev)..."); return nil },
 		func() error { _, err := runtimeEmail(a); return err },
 		func() error { return envEmail(a) },
 		func() error { return require2fa(a) },
 		func() error { return accountsConfig(a.AppData) },
+		func() error { _, err := assetStreamConfig(a); return err },
 		func() error { return securityRuntime(a.AppData) },
 		func() error {
 			logx.Log(2, "BLUE", "\nRequiring auth tokens for the web API and sockets...")

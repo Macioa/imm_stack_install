@@ -11,14 +11,11 @@
  * ```
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, globSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isWindows, ownHome, run } from "../exec.mjs";
-import { LOGS_DIR, WORK_DIR } from "../paths.mjs";
+import { ownHome, run } from "../exec.mjs";
+import { startPostgres } from "../postgres.mjs";
 import { freePort } from "../setup.mjs";
 
-const DATA_DIR = join(WORK_DIR, "postgres");
 const KAFKA_IMAGE = "apache/kafka:3.9.0";
 const TIMESCALE_IMAGE = "timescale/timescaledb:latest-pg17";
 const KAFKA = "imm_e2e_kafka";
@@ -27,51 +24,6 @@ const KAFKA_INSIDE_PORT = 9094;
 /** The log stream made by add_queue events */
 const TOPIC = "events";
 const TIMESCALE = "imm_e2e_timescale";
-
-/** Where installers put Postgres; a newer version sorts last */
-const POSTGRES_BINS = [
-  "C:/Program Files/PostgreSQL/*/bin",
-  "/opt/homebrew/opt/postgresql@*/bin",
-  "/usr/local/opt/postgresql@*/bin",
-  "/usr/lib/postgresql/*/bin",
-];
-
-const exe = (name) => (isWindows ? `${name}.exe` : name);
-
-const postgresBin = () =>
-  POSTGRES_BINS.flatMap((pattern) => globSync(pattern).sort())
-    .filter((dir) => existsSync(join(dir, exe("initdb"))))
-    .at(-1);
-
-/** Quiet on purpose: on Windows the server would keep an inherited output open forever */
-const pgCtl = (bin, args) =>
-  spawnSync(join(bin, exe("pg_ctl")), ["-D", DATA_DIR, ...args], { stdio: "ignore" }).status;
-
-const startServer = (bin, port) =>
-  pgCtl(bin, [
-    ...["-w", "-l", join(LOGS_DIR, "postgres.log"), "-o"],
-    `-p ${port} -c listen_addresses=localhost -c max_connections=300`,
-    "start",
-  ]);
-
-const startPostgres = async () => {
-  const bin = postgresBin(),
-    port = await freePort(5540);
-  if (!bin) throw new Error("Postgres is not installed (version 14 or newer, with pgvector)");
-  if (existsSync(DATA_DIR)) pgCtl(bin, ["-m", "immediate", "stop"]);
-  rmSync(DATA_DIR, { recursive: true, force: true });
-  await run(
-    join(bin, exe("initdb")),
-    ["-D", DATA_DIR, "-U", "postgres", "-A", "trust", "-E", "UTF8"],
-    {
-      shell: false,
-      log: "postgres_init",
-    },
-  );
-  if (startServer(bin, port) !== 0)
-    throw new Error("Postgres did not start: see logs/postgres.log");
-  return { port, stop: () => pgCtl(bin, ["-m", "immediate", "stop"]) };
-};
 
 const docker = (args, { log = "docker", ...options } = {}) =>
   run("docker", args, { shell: false, ...options, log, env: { ...ownHome(), ...options.env } });

@@ -1,1 +1,13 @@
-    field :interval, :string, default: "month"\n    field :interval_count, :integer, default: 1\n    field :trial_days, :integer, default: 0\n
+
+  defp member_limit(:limits, %{"members" => count}) when not is_integer(count) or count < 1,
+    do: [limits: "members must be a whole number above 0"]
+
+  defp member_limit(:limits, _limits), do: []
+
+  defp keep_billing_terms(%{data: %{id: nil}} = changeset), do: changeset
+
+  defp keep_billing_terms(changeset),
+    do: Enum.reduce(@billing_terms, changeset, &keep_billing_term/2)
+
+  defp keep_billing_term(field, changeset),
+    do: validate_change(changeset, field, fn _field, _value -> [{field, "cannot change: add a new plan"}] end)

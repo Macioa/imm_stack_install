@@ -1,0 +1,61 @@
+/**
+ * The subscription plans an account is offered, from the lowest tier up. The one it has is marked.
+ *
+ * @module components/billing/PlanPicker
+ * @example
+ * \`\`\`tsx
+ * import { PlanPicker } from "@components/billing/PlanPicker";
+ * <PlanPicker plans={plans} currentId={plan.id} action="Switch" onPick={pick} />;
+ * \`\`\`
+ */
+import React from "react";
+import { Button, List, Tag } from "antd";
+import type { SubscriptionPlan } from "../../requests/Payments";
+import { audienceOf, limitsOf, priceOf } from "./planText";
+
+interface PlanPickerProps {
+  plans: SubscriptionPlan[];
+  currentId?: string;
+  action: string;
+  onPick: (plan: SubscriptionPlan) => void;
+}
+
+const details = (plan: SubscriptionPlan) =>
+  [
+    plan.description,
+    ...limitsOf(plan),
+    plan.trial_days > 0 && \`\${plan.trial_days} days free\`,
+    audienceOf(plan),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+export const PlanPicker: React.FC<PlanPickerProps> = ({ plans, currentId, action, onPick }) => (
+  <List
+    size="small"
+    header="Plans"
+    locale={{ emptyText: "No plans on offer" }}
+    dataSource={[...plans].sort((a, b) => a.tier - b.tier || Number(a.price) - Number(b.price))}
+    rowKey="id"
+    renderItem={(plan) => (
+      <List.Item
+        actions={[
+          plan.id === currentId ? (
+            <Tag key="current">current</Tag>
+          ) : (
+            <Button
+              key="pick"
+              size="small"
+              aria-label={\`\${action} to \${plan.name}\`}
+              onClick={() => onPick(plan)}
+            >
+              {action}
+            </Button>
+          ),
+        ]}
+      >
+        <List.Item.Meta title={\`\${plan.name}, \${priceOf(plan)}\`} description={details(plan)} />
+      </List.Item>
+    )}
+  />
+);

@@ -8,30 +8,79 @@ defmodule ${Web}.PaymentsJSONController do
       POST /api/payments/checkout
 
   Listings take the billing account they are for as ?account_id= (@account_param). Checkout
-  returns to the UI that asked, when it is one CORS allows. Plan metadata (@json_object) is
+  returns to the UI that asked, and only to an address on an origin CORS allows. Plan metadata (@json_object) is
   free-form JSON the plan's owner chose.
+
+  An account's owner and admins change its billing, its members may read what covers it, and only
+  the app's admins add and retire plans.
 
   The bodies are built inline and declared in __openapi__/0 for mix swagger.update.
   """
   use ${Web}, :controller
 
+  require Logger
+
+  alias ${AuthWeb}.UIUrl
   alias ${Web}.ApiSchemas
   alias ${Web}.Payments
+  alias ${Web}.Payments.{Access, Subscriptions}
+  alias MishkaPay.Errors.Declined
 
   @plan_fields ~w(id name description price currency coverage active billing_account_id metadata)a
-  @subscription_plan_fields @plan_fields ++ ~w(interval interval_count trial_days)a
-  @payment_fields ~w(id provider status amount currency checkout_id checkout_url subscription_id purchase_id billing_account_id user_id paid_at inserted_at)a
-  @subscription_fields ~w(id status current_period_start current_period_end cancel_at_period_end trial_end billing_account_id user_id inserted_at)a
+  @subscription_plan_fields @plan_fields ++ ~w(interval interval_count trial_days pricing audience tier limits)a
+  @payment_fields ~w(id provider status kind amount refunded_amount currency checkout_id checkout_url subscription_id purchase_id billing_account_id user_id paid_at inserted_at)a
+  @subscription_fields ~w(id provider status quantity current_period_start current_period_end cancel_at_period_end trial_end billing_account_id user_id inserted_at)a
   @purchase_fields ~w(id status billing_account_id user_id inserted_at)a
 
   @account_param [
     %{name: "account_id", in: "query", required: true, schema: %{type: "string", format: "uuid"}}
   ]
 
+  @account_request %{
+    type: "object",
+    required: ["account_id"],
+    properties: %{account_id: %{type: "string", format: "uuid"}}
+  }
+  @switch_request %{
+    type: "object",
+    required: ["account_id", "plan_id"],
+    properties: %{
+      account_id: %{type: "string", format: "uuid"},
+      plan_id: %{type: "string", format: "uuid"}
+    }
+  }
+
+  @errors %{
+    forbidden: {:forbidden, "not your account"},
+    plan_not_found: {:not_found, "plan not offered to this account"},
+    unknown_plan_kind: {:unprocessable_entity, "kind must be subscription or purchase"},
+    unknown_provider: {:unprocessable_entity, "unknown provider"},
+    no_subscription: {:not_found, "this account has no subscription"},
+    already_subscribed: {:conflict, "this account has a subscription: switch its plan instead"},
+    covered_above: {:conflict, "a plan of an account above this one covers it already"},
+    covered_below:
+      {:conflict, "a subaccount has a plan of its own, or is buying one: cancel that first"},
+    checkout_open:
+      {:conflict,
+       "a payment page is already open for this account: finish it, or wait until it expires (PayPal's after about 3 hours)"},
+    checkout_busy:
+      {:conflict, "a payment for this account is being handled, try again in a moment"},
+    same_plan: {:conflict, "this account is on that plan already"},
+    payment_overdue: {:conflict, "pay the open bill before switching plans"},
+    not_canceled: {:conflict, "this subscription is not canceled"},
+    not_started: {:conflict, "this subscription has not started"},
+    already_ended: {:conflict, "this subscription has ended at its provider: subscribe again"},
+    too_many_members: {:conflict, "this account has more members than that plan allows"},
+    other_currency: {:unprocessable_entity, "that plan is sold in another currency"},
+    per_member_unsupported: {:unprocessable_entity, "this provider cannot bill per member"}
+  }
+
   @doc false
   def __openapi__,
     do: %{
-      providers: %{responses: %{200 => ApiSchemas.data(%{type: "array", items: %{type: "string"}})}},
+      providers: %{
+        responses: %{200 => ApiSchemas.data(%{type: "array", items: %{type: "string"}})}
+      },
       plans: %{
         parameters: @account_param,
         responses: %{
@@ -49,10 +98,14 @@ defmodule ${Web}.PaymentsJSONController do
       create_plan: %{
         request: %{
           type: "object",
-          required: ["kind", "account_id", "plan"],
+          required: ["kind", "plan"],
           properties: %{
             kind: %{type: "string", enum: ["subscription", "purchase"]},
-            account_id: %{type: "string", format: "uuid"},
+            account_id: %{
+              type: "string",
+              format: "uuid",
+              description: "Offers the plan to this account and its subaccounts only"
+            },
             plan: ApiSchemas.plan_attrs()
           }
         },
@@ -63,6 +116,45 @@ defmodule ${Web}.PaymentsJSONController do
               "A purchase plan has no interval, interval_count or trial_days"
             )
         }
+      },
+      retire_plan: %{responses: %{204 => %{description: "The plan is off sale"}}},
+      subscription: %{
+        parameters: @account_param,
+        responses: %{
+          200 => ApiSchemas.data(%{oneOf: [ApiSchemas.subscription(), %{type: "null"}]})
+        }
+      },
+      disabled_accounts: %{
+        responses: %{
+          200 =>
+            ApiSchemas.data(%{
+              type: "array",
+              items: %{
+                type: "object",
+                required: ["account_name", "subscription"],
+                properties: %{
+                  account_name: %{type: "string"},
+                  subscription: ApiSchemas.subscription()
+                }
+              }
+            })
+        }
+      },
+      preview_switch: %{
+        request: @switch_request,
+        responses: %{200 => ApiSchemas.data(ApiSchemas.switch_preview())}
+      },
+      switch_plan: %{
+        request: @switch_request,
+        responses: %{200 => ApiSchemas.data(ApiSchemas.switch())}
+      },
+      cancel: %{
+        parameters: @account_param,
+        responses: %{200 => ApiSchemas.data(ApiSchemas.subscription())}
+      },
+      resume: %{
+        request: @account_request,
+        responses: %{200 => ApiSchemas.data(ApiSchemas.subscription())}
       },
       entitlements: %{
         parameters: @account_param,
@@ -78,7 +170,10 @@ defmodule ${Web}.PaymentsJSONController do
             })
         }
       },
-      index: %{parameters: @account_param, responses: %{200 => ApiSchemas.data(%{type: "array", items: ApiSchemas.payment()})}},
+      index: %{
+        parameters: @account_param,
+        responses: %{200 => ApiSchemas.data(%{type: "array", items: ApiSchemas.payment()})}
+      },
       checkout: %{
         request: %{
           type: "object",
@@ -87,7 +182,11 @@ defmodule ${Web}.PaymentsJSONController do
             account_id: %{type: "string", format: "uuid"},
             plan_kind: %{type: "string", enum: ["subscription", "purchase"]},
             plan_id: %{type: "string", format: "uuid"},
-            provider: %{type: "string", default: "stripe", description: "One of GET /api/payments/providers"},
+            provider: %{
+              type: "string",
+              default: "stripe",
+              description: "One of GET /api/payments/providers"
+            },
             success_url: %{type: "string", format: "uri"},
             cancel_url: %{type: "string", format: "uri"}
           }
@@ -105,60 +204,144 @@ defmodule ${Web}.PaymentsJSONController do
     with :ok <- authorize(conn, account_id) do
       json(conn, %{
         data: %{
-          subscription_plans: Enum.map(Payments.list_subscription_plans(account_id), &Map.take(&1, @subscription_plan_fields)),
-          purchase_plans: Enum.map(Payments.list_purchase_plans(account_id), &Map.take(&1, @plan_fields))
+          subscription_plans:
+            Enum.map(
+              Payments.list_subscription_plans(account_id),
+              &Map.take(&1, @subscription_plan_fields)
+            ),
+          purchase_plans:
+            Enum.map(Payments.list_purchase_plans(account_id), &Map.take(&1, @plan_fields))
         }
       })
+    else
+      {:error, reason} -> fail(conn, reason)
     end
   end
 
-  @doc "POST /api/payments/plans: adds a subscription or purchase plan to an account the user manages."
-  def create_plan(conn, %{"kind" => kind, "account_id" => account_id, "plan" => attrs}) do
-    with :ok <- authorize(conn, account_id),
-         {:ok, plan} <- Payments.create_plan(kind, account_id, attrs) do
+  @doc "POST /api/payments/plans: adds a subscription or purchase plan, for everyone or for one account. App admins only."
+  def create_plan(conn, %{"kind" => kind, "plan" => attrs} = params) do
+    with :ok <- authorize_plans(conn),
+         {:ok, plan} <- Payments.create_plan(kind, params["account_id"], attrs) do
       conn |> put_status(:created) |> json(%{data: Map.take(plan, @subscription_plan_fields)})
     else
-      {:error, %Ecto.Changeset{} = changeset} -> error(conn, :unprocessable_entity, errors(changeset))
-      {:error, :unknown_plan_kind} -> error(conn, :unprocessable_entity, "kind must be subscription or purchase")
-      halted -> halted
+      {:error, reason} -> fail(conn, reason)
     end
   end
+
+  @doc "DELETE /api/payments/plans/:id: takes a plan off sale; accounts that have it keep it. App admins only."
+  def retire_plan(conn, %{"id" => id}) do
+    with :ok <- authorize_plans(conn),
+         {:ok, _plan} <- Payments.retire_plan(id) do
+      send_resp(conn, :no_content, "")
+    else
+      {:error, reason} -> fail(conn, reason)
+    end
+  end
+
+  @doc "GET /api/payments/subscription?account_id=: the subscription the account goes by, or null."
+  def subscription(conn, %{"account_id" => account_id}) do
+    case authorize_view(conn, account_id) do
+      :ok -> json(conn, %{data: account_id |> Subscriptions.current() |> subscription_body()})
+      {:error, reason} -> fail(conn, reason)
+    end
+  end
+
+  @doc """
+  GET /api/payments/disabled_accounts: the plans of the user's disabled accounts, which are in no
+  other list and can only be canceled.
+  """
+  def disabled_accounts(conn, _params) do
+    held = Subscriptions.of_disabled_accounts(conn.assigns.current_user)
+    json(conn, %{data: Enum.map(held, &%{&1 | subscription: subscription_body(&1.subscription)})})
+  end
+
+  @doc "POST /api/payments/subscription/preview: what switching to a plan would cost, without switching."
+  def preview_switch(conn, params) do
+    case Subscriptions.preview(conn.assigns.current_user, params) do
+      {:ok, preview} -> json(conn, %{data: preview})
+      {:error, reason} -> fail(conn, reason, "account_id and plan_id are required")
+    end
+  end
+
+  @doc """
+  PUT /api/payments/subscription: switches the plan. The unused time comes off the first bill. When
+  the provider sells the plan anew, payment holds the checkout_url to approve it at.
+  """
+  def switch_plan(conn, params) do
+    case Subscriptions.switch(conn.assigns.current_user, returning(conn, params)) do
+      {:ok, %{subscription: subscription, payment: payment}} ->
+        json(conn, %{
+          data: %{
+            subscription: subscription_body(subscription),
+            payment: payment && Map.take(payment, @payment_fields)
+          }
+        })
+
+      {:error, reason} ->
+        fail(conn, reason, "account_id and plan_id are required")
+    end
+  end
+
+  @doc "DELETE /api/payments/subscription?account_id=: cancels; the plan stays until the paid period ends."
+  def cancel(conn, %{"account_id" => account_id}),
+    do: conn.assigns.current_user |> Subscriptions.cancel(account_id) |> answer(conn)
+
+  @doc "POST /api/payments/subscription/resume: takes a cancel back before the period ends."
+  def resume(conn, %{"account_id" => account_id}),
+    do: conn.assigns.current_user |> Subscriptions.resume(account_id) |> answer(conn)
+
+  defp answer({:ok, subscription}, conn),
+    do: json(conn, %{data: subscription_body(subscription)})
+
+  defp answer({:error, reason}, conn), do: fail(conn, reason)
+
+  defp subscription_body(nil), do: nil
+
+  defp subscription_body(subscription),
+    do:
+      subscription
+      |> with_plan(@subscription_fields, @subscription_plan_fields)
+      |> Map.put(:account_id, Payments.account_id(subscription.billing_account_id))
 
   @doc "GET /api/payments/entitlements?account_id=: the active subscriptions and paid purchases covering the account."
   def entitlements(conn, %{"account_id" => account_id}) do
-    with :ok <- authorize(conn, account_id) do
+    with :ok <- authorize_view(conn, account_id) do
       %{subscriptions: subscriptions, purchases: purchases} = Payments.entitlements(account_id)
 
       json(conn, %{
         data: %{
-          subscriptions: Enum.map(subscriptions, &with_plan(&1, @subscription_fields, @subscription_plan_fields)),
+          subscriptions:
+            Enum.map(subscriptions, &subscription_body/1),
           purchases: Enum.map(purchases, &with_plan(&1, @purchase_fields, @plan_fields))
         }
       })
+    else
+      {:error, reason} -> fail(conn, reason)
     end
   end
 
-  defp with_plan(record, fields, plan_fields), do: record |> Map.take(fields) |> Map.put(:plan, Map.take(record.plan, plan_fields))
+  defp with_plan(record, fields, plan_fields),
+    do: record |> Map.take(fields) |> Map.put(:plan, Map.take(record.plan, plan_fields))
 
   @doc "GET /api/payments?account_id=: the account's payments, newest first."
   def index(conn, %{"account_id" => account_id}) do
     with :ok <- authorize(conn, account_id) do
-      json(conn, %{data: Enum.map(Payments.list_payments(account_id), &Map.take(&1, @payment_fields))})
+      json(conn, %{
+        data: Enum.map(Payments.list_payments(account_id), &Map.take(&1, @payment_fields))
+      })
+    else
+      {:error, reason} -> fail(conn, reason)
     end
   end
 
   @doc "POST /api/payments/checkout: starts a checkout for a plan and answers the pending payment with its checkout url."
   def checkout(conn, params) do
-    params = Map.put(params, "origin", origin(conn))
+    case Payments.checkout(conn.assigns.current_user, returning(conn, params)) do
+      {:ok, payment} ->
+        conn |> put_status(:created) |> json(%{data: Map.take(payment, @payment_fields)})
 
-    case Payments.checkout(conn.assigns.current_user, params) do
-      {:ok, payment} -> conn |> put_status(:created) |> json(%{data: Map.take(payment, @payment_fields)})
-      {:error, :forbidden} -> error(conn, :forbidden, "not your account")
-      {:error, :plan_not_found} -> error(conn, :not_found, "plan not offered to this account")
-      {:error, :unknown_provider} -> error(conn, :unprocessable_entity, "unknown provider")
-      {:error, :bad_request} -> error(conn, :bad_request, "account_id, plan_kind and plan_id are required")
-      {:error, %Ecto.Changeset{} = changeset} -> error(conn, :unprocessable_entity, errors(changeset))
-      {:error, reason} -> error(conn, :bad_gateway, inspect(reason))
+      {:error, reason} ->
+        fail(conn, reason, "account_id, plan_kind and plan_id are required")
     end
   end
 
@@ -170,25 +353,55 @@ defmodule ${Web}.PaymentsJSONController do
       json(conn, %{data: Map.take(payment, @payment_fields)})
     else
       nil -> error(conn, :not_found, "not found")
-      {:error, reason} -> error(conn, :bad_gateway, inspect(reason))
-      halted -> halted
+      {:error, reason} -> fail(conn, reason)
     end
   end
 
-  defp origin(conn) do
-    origin = conn |> get_req_header("origin") |> List.first()
-    if origin, do: origin, else: ${Web}.Endpoint.url()
+  defp returning(conn, params) do
+    refused = for key <- ~w(success_url cancel_url), not UIUrl.allowed?(params[key]), do: key
+    params |> Map.drop(refused) |> Map.put("origin", UIUrl.origin(conn))
   end
 
-  defp authorize(conn, account_id) do
-    case Payments.can_manage?(conn.assigns.current_user, account_id) do
-      true -> :ok
-      false -> error(conn, :forbidden, "not your account")
-    end
+  defp authorize(%{assigns: %{current_user: user}}, account_id),
+    do: allowed(Access.manage?(user, account_id))
+
+  defp authorize_view(%{assigns: %{current_user: user}}, account_id),
+    do: allowed(Access.view?(user, account_id))
+
+  defp authorize_plans(%{assigns: %{current_user: user}}),
+    do: allowed(Access.manage_plans?(user))
+
+  defp allowed(true), do: :ok
+  defp allowed(false), do: {:error, :forbidden}
+
+  defp fail(conn, reason, required \\\\ "bad request")
+
+  defp fail(conn, :bad_request, required), do: error(conn, :bad_request, required)
+
+  defp fail(conn, %Ecto.Changeset{} = changeset, _required),
+    do: error(conn, :unprocessable_entity, errors(changeset))
+
+  defp fail(conn, %Declined{}, _required),
+    do: error(conn, :payment_required, "the payment was declined, so nothing changed")
+
+  defp fail(conn, reason, _required) when is_map_key(@errors, reason) do
+    {status, message} = @errors[reason]
+    error(conn, status, message)
   end
 
-  defp error(conn, status, message), do: conn |> put_status(status) |> json(%{error: message}) |> halt()
+  defp fail(conn, reason, _required) do
+    Logger.error("A payment request failed: #{inspect(reason)}")
+    error(conn, :bad_gateway, "the payment provider could not do that, try again in a moment")
+  end
+
+  defp error(conn, status, message),
+    do: conn |> put_status(status) |> json(%{error: message}) |> halt()
 
   defp errors(changeset),
-    do: Ecto.Changeset.traverse_errors(changeset, fn {message, opts} -> Enum.reduce(opts, message, fn {key, value}, acc -> String.replace(acc, "%{#{key}}", to_string(value)) end) end)
+    do:
+      Ecto.Changeset.traverse_errors(changeset, fn {message, opts} ->
+        Enum.reduce(opts, message, fn {key, value}, acc ->
+          String.replace(acc, "%{#{key}}", to_string(value))
+        end)
+      end)
 end

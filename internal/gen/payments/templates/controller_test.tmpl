@@ -1,7 +1,11 @@
 defmodule ${Web}.PaymentsJSONControllerTest do
   use ${Web}.ConnCase, async: false
 
+  import ${AuthWeb}.AuthTestHelpers, only: [by: 0]
+
   alias Ithibati.Identity.Sessions
+
+  alias ${AuthWeb}.Accounts
 
 ${setup}
   defp api(user) do
@@ -17,17 +21,99 @@ ${setup}
     %{"data" => %{"subscription_plans" => subscriptions, "purchase_plans" => purchases}} =
       owner |> api() |> get("/api/payments/plans", %{account_id: sub.id}) |> json_response(200)
 
-    assert length(subscriptions) == 2 and length(purchases) == 2
+    assert length(subscriptions) == 4 and length(purchases) == 2
   end
 
   test "refuses another user's account", %{sub: sub} do
     assert user() |> api() |> get("/api/payments/plans", %{account_id: sub.id}) |> response(403)
   end
 
-  test "adds an account's own plan", %{owner: owner, master: master} do
-    plan = %{name: "Custom", price: "0.01", coverage: "subtree"}
-    %{"data" => %{"name" => "Custom", "coverage" => "subtree"}} =
-      owner |> api() |> post("/api/payments/plans", %{kind: "purchase", account_id: master.id, plan: plan}) |> json_response(201)
+  test "only app admins add and retire plans", %{owner: owner, master: master} do
+    params = %{
+      kind: "purchase",
+      account_id: master.id,
+      plan: %{name: "Custom", price: "0.01", coverage: "subtree"}
+    }
+
+    assert owner |> api() |> post("/api/payments/plans", params) |> response(403)
+
+    admin = user()
+    {:ok, _} = Accounts.grant_access(admin, "admin")
+
+    %{"data" => %{"id" => id, "name" => "Custom", "coverage" => "subtree"}} =
+      admin |> api() |> post("/api/payments/plans", params) |> json_response(201)
+
+    everyone = %{params | plan: %{name: "All", price: "1.00"}} |> Map.delete(:account_id)
+
+    %{"data" => %{"billing_account_id" => nil}} =
+      admin |> api() |> post("/api/payments/plans", everyone) |> json_response(201)
+
+    assert owner |> api() |> delete("/api/payments/plans/#{id}") |> response(403)
+    assert admin |> api() |> delete("/api/payments/plans/#{id}") |> response(204)
+  end
+
+  test "preview, switch, cancel and resume a subscription", %{
+    owner: owner,
+    master: master,
+    plans: plans
+  } do
+    account = %{account_id: master.id}
+    member = user()
+    {:ok, _} = Accounts.add_account_member(master, member, by())
+    path = "/api/payments/subscription"
+
+    assert %{"data" => nil} = owner |> api() |> get(path, account) |> json_response(200)
+    buy = Map.merge(account, %{plan_kind: "subscription", plan_id: plans["Team Monthly"].id})
+
+    %{"data" => %{"id" => id, "checkout_id" => checkout_id}} =
+      owner |> api() |> post("/api/payments/checkout", buy) |> json_response(201)
+
+    Fake.complete(checkout_id)
+    assert owner |> api() |> get("/api/payments/#{id}") |> json_response(200)
+    assert owner |> api() |> post("/api/payments/checkout", buy) |> response(409)
+
+    {:ok, small} =
+      Payments.create_plan("subscription", nil, %{"name" => "Small Team", "price" => "0.50"})
+
+    switch = Map.put(account, :plan_id, small.id)
+
+    %{"data" => %{"credit_as" => "first_bill", "next_bill" => next_bill}} =
+      owner |> api() |> post(path <> "/preview", switch) |> json_response(200)
+
+    assert Decimal.equal?(next_bill, "0.50")
+
+    assert member |> api() |> put(path, switch) |> response(403)
+
+    %{"data" => %{"payment" => nil, "subscription" => %{"plan" => %{"name" => name}}}} =
+      owner |> api() |> put(path, switch) |> json_response(200)
+
+    assert name == "Small Team"
+    assert owner |> api() |> put(path, switch) |> response(409)
+    assert member |> api() |> delete(path <> "?account_id=" <> master.id) |> response(403)
+
+    %{"data" => %{"cancel_at_period_end" => true}} =
+      owner |> api() |> delete(path <> "?account_id=" <> master.id) |> json_response(200)
+
+    %{"data" => %{"cancel_at_period_end" => true, "quantity" => 1}} =
+      member |> api() |> get(path, account) |> json_response(200)
+
+    %{"data" => %{"cancel_at_period_end" => false}} =
+      owner |> api() |> post(path <> "/resume", account) |> json_response(200)
+  end
+
+  test "buyers come back only to an origin CORS allows", %{owner: owner, sub: sub, plans: plans} do
+    order = %{account_id: sub.id, plan_kind: "subscription", plan_id: plans["Team Monthly"].id}
+    allowed = ${AuthWeb}.UIUrl.origin(build_conn())
+    evil = %{success_url: "https://evil.example/?payment=success", cancel_url: "#{allowed}@evil.example"}
+
+    owner
+    |> api()
+    |> put_req_header("origin", "https://evil.example")
+    |> post("/api/payments/checkout", Map.merge(order, evil))
+    |> json_response(201)
+
+    assert %{success_url: success, cancel_url: cancel} = Fake.last_request()
+    refute success =~ "evil" or cancel =~ "evil"
   end
 
   test "checkout, pay, then entitlements and payments", %{owner: owner, master: master, sub: sub, plans: plans} do

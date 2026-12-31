@@ -1,0 +1,28 @@
+defmodule ${Web}.Payments.Members do
+  @moduledoc """
+  How many people a plan is billed for. They are counted in the auth database each time, never
+  added up or down, so a missed event cannot leave the count wrong.
+
+  ## Examples
+
+      ${Web}.Payments.Members.count(account_id, "subtree")
+      ${Web}.Payments.Members.quantity(plan, account_id)
+  """
+  alias ${AuthWeb}.Accounts
+
+  @doc "The quantity a plan is sold in to the account: its members, or 1 for a flat price"
+  def quantity(%{pricing: "per_member", coverage: coverage}, account_id),
+    do: count(account_id, coverage)
+
+  def quantity(_flat_plan, _account_id), do: 1
+
+  @doc "How many people the coverage holds, at least 1"
+  def count(account_id, coverage),
+    do: account_id |> people(coverage) |> length() |> max(1)
+
+  @doc "Each person's id once: the account's owner and members, and with subtree its subaccounts' too"
+  def people(account_id, coverage), do: account_id |> covered(coverage) |> Accounts.people()
+
+  defp covered(account_id, "subtree"), do: [account_id | Accounts.descendant_ids(account_id)]
+  defp covered(account_id, _self), do: [account_id]
+end

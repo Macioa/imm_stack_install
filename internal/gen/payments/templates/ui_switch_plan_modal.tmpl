@@ -1,0 +1,70 @@
+/**
+ * Shows what switching to a plan costs before it happens: the credit for unused time, today's
+ * charge and the next bill.
+ *
+ * @module components/billing/SwitchPlanModal
+ * @example
+ * \`\`\`tsx
+ * import { SwitchPlanModal } from "@components/billing/SwitchPlanModal";
+ * <SwitchPlanModal plan={plan} preview={preview} onConfirm={change} onCancel={close} />;
+ * \`\`\`
+ */
+import React, { useState } from "react";
+import { Descriptions, Modal } from "antd";
+import type { SubscriptionPlan, SwitchPreview } from "../../requests/Payments";
+import { day, money } from "./planText";
+
+interface SwitchPlanModalProps {
+  plan: SubscriptionPlan;
+  preview: SwitchPreview;
+  onConfirm: () => Promise<unknown>;
+  onCancel: () => void;
+}
+
+const creditLabel = {
+  first_bill: "Credit for unused time",
+  refund: "Refunded after payment for unused time",
+};
+
+export const SwitchPlanModal: React.FC<SwitchPlanModalProps> = ({
+  plan,
+  preview,
+  onConfirm,
+  onCancel,
+}) => {
+  const [busy, setBusy] = useState(false),
+    { currency, credit, credit_as, charge_today, next_bill, next_bill_at, quantity } = preview,
+    confirm = () => {
+      setBusy(true);
+      return onConfirm().finally(() => setBusy(false));
+    };
+
+  return (
+    <Modal
+      open
+      title={\`Switch to \${plan.name}?\`}
+      okText="Switch plan"
+      cancelText="Keep current plan"
+      confirmLoading={busy}
+      onOk={confirm}
+      onCancel={onCancel}
+    >
+      <Descriptions
+        column={1}
+        size="small"
+        items={[
+          ...(plan.pricing === "per_member"
+            ? [{ key: "members", label: "Members", children: quantity }]
+            : []),
+          { key: "credit", label: creditLabel[credit_as], children: money(credit, currency) },
+          { key: "today", label: "Charged today", children: money(charge_today, currency) },
+          {
+            key: "next",
+            label: \`Next bill, \${day(next_bill_at)}\`,
+            children: money(next_bill, currency),
+          },
+        ]}
+      />
+    </Modal>
+  );
+};

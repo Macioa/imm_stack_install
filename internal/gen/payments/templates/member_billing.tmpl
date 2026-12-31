@@ -1,0 +1,61 @@
+defmodule ${Web}.Payments.MemberBilling do
+  @moduledoc """
+  Keeps per_member subscriptions in step with their accounts. The auth app announces accounts whose
+  members changed; those are checked at once, and everything is checked again every 15 minutes, for
+  announcements that never arrived and providers that refused. A failure is logged and left for the
+  next check, so it never stops the app.
+
+  Off in tests, where a test calls \`${Web}.Payments.Subscriptions\` itself:
+
+      config :${BillingApp}, :member_billing, false
+
+  ## Examples
+
+      {:ok, _pid} = ${Web}.Payments.MemberBilling.start_link([])
+
+  The topic is the one \`${AuthWeb}.Accounts\` announces on.
+  """
+  use GenServer
+
+  require Logger
+
+  alias ${Web}.Payments.Subscriptions
+  alias Phoenix.PubSub
+
+  @topic "auth:account_members"
+  @recheck_every :timer.minutes(15)
+
+  @doc "Starts the listener, unless config turns it off"
+  def start_link(_opts), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+  @impl true
+  def init(_arg) do
+    if Application.get_env(:${BillingApp}, :member_billing, true), do: listen(), else: :ignore
+  end
+
+  defp listen do
+    :ok = PubSub.subscribe(${AppNameCamel}.PubSub, @topic)
+    {:ok, _timer} = :timer.send_interval(@recheck_every, :recheck)
+    {:ok, nil}
+  end
+
+  @impl true
+  def handle_info({:account_members_changed, account_ids}, state) do
+    check(fn -> Subscriptions.reconcile_accounts(account_ids) end)
+    {:noreply, state}
+  end
+
+  def handle_info(:recheck, state) do
+    check(&Subscriptions.reconcile_all/0)
+    {:noreply, state}
+  end
+
+  defp check(reconcile) do
+    for {:error, reason} <- reconcile.(),
+        do: Logger.warning("A subscription could not be updated: #{inspect(reason)}")
+  rescue
+    error -> Logger.error("Subscriptions could not be checked: #{Exception.message(error)}")
+  catch
+    :exit, reason -> Logger.error("Subscriptions could not be checked: #{inspect(reason)}")
+  end
+end

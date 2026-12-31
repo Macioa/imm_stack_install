@@ -1,0 +1,92 @@
+defmodule ${AppNameCamel}.BillingRepo.Migrations.Add${AppNameCamel}ToBilling do
+  use Ecto.Migration
+
+  def change do
+    alter table(:subscription_plans) do
+      add :pricing, :string, null: false, default: "flat"
+      add :audience, :string, null: false, default: "both"
+      add :tier, :integer, null: false, default: 0
+      add :limits, :map, null: false, default: %{}
+    end
+
+    alter table(:subscriptions) do
+      add :quantity, :integer, null: false, default: 1
+      add :replaces_id, references(:subscriptions, type: :uuid, on_delete: :nilify_all)
+      add :credit_due, :decimal, precision: 12, scale: 2
+      add :credit_paid_at, :utc_datetime
+      add :switching_at, :utc_datetime
+    end
+
+    create index(:subscriptions, [:replaces_id])
+
+    alter table(:payments) do
+      add :kind, :string, null: false, default: "charge"
+      add :provider_invoice_id, :string
+      add :credit_used, :decimal, precision: 12, scale: 2, null: false, default: 0
+      add :refunded_amount, :decimal, precision: 12, scale: 2, null: false, default: 0
+    end
+
+    create unique_index(:payments, [:provider, :provider_invoice_id])
+
+    # An account keeps its newest open checkout, and none when it has a plan already
+    execute(
+      """
+      UPDATE subscriptions SET status = 'incomplete_expired'
+      WHERE status = 'incomplete' AND EXISTS (
+        SELECT 1 FROM subscriptions other
+        WHERE other.billing_account_id = subscriptions.billing_account_id
+          AND (other.status IN ('active', 'trialing', 'past_due', 'unpaid', 'paused')
+            OR (other.status = 'incomplete'
+              AND (other.inserted_at > subscriptions.inserted_at
+                OR (other.inserted_at = subscriptions.inserted_at AND other.id > subscriptions.id))))
+      )
+      """,
+      "SELECT 1"
+    )
+
+    execute(
+      """
+      UPDATE payments SET status = 'canceled'
+      WHERE status = 'pending' AND subscription_id IN (
+        SELECT id FROM subscriptions WHERE status = 'incomplete_expired'
+      )
+      """,
+      "SELECT 1"
+    )
+
+    create unique_index(:subscriptions, [:billing_account_id],
+             where: "status = 'incomplete'",
+             name: :subscriptions_open_checkout_index
+           )
+
+    # And its newest open purchase
+    execute(
+      """
+      UPDATE purchases SET status = 'canceled'
+      WHERE status = 'pending' AND EXISTS (
+        SELECT 1 FROM purchases other
+        WHERE other.billing_account_id = purchases.billing_account_id
+          AND other.status = 'pending'
+          AND (other.inserted_at > purchases.inserted_at
+            OR (other.inserted_at = purchases.inserted_at AND other.id > purchases.id))
+      )
+      """,
+      "SELECT 1"
+    )
+
+    execute(
+      """
+      UPDATE payments SET status = 'canceled'
+      WHERE status = 'pending' AND purchase_id IN (
+        SELECT id FROM purchases WHERE status = 'canceled'
+      )
+      """,
+      "SELECT 1"
+    )
+
+    create unique_index(:purchases, [:billing_account_id],
+             where: "status = 'pending'",
+             name: :purchases_open_checkout_index
+           )
+  end
+end

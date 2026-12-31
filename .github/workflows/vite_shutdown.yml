@@ -26,14 +26,33 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/imm_stack_install" -toolchain-path >> "$GITHUB_PATH"
 
+      # Projects connect as postgres:postgres on localhost:5432
+      - name: Start Postgres (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres'"
+
+      - name: Start Postgres (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install postgresql@17
+          brew services start postgresql@17
+          pg="$(brew --prefix postgresql@17)/bin"
+          for i in $(seq 1 30); do "$pg/pg_isready" -h localhost && break; sleep 1; done
+          "$pg/psql" -h localhost -d postgres -c "CREATE ROLE postgres SUPERUSER LOGIN PASSWORD 'postgres'"
+
       # Empty answer to the git domain prompt skips the remote
       - name: Init
         working-directory: ${{ runner.temp }}
-        run: echo "" | imm_stack_install -init vitetest -sqlite -quick
+        run: echo "" | imm_stack_install -init vitetest -quick
 
-      - name: Compile
+      - name: Compile and create the database
         working-directory: ${{ runner.temp }}/vitetest_umbrella
-        run: mix compile
+        run: |
+          mix compile
+          mix ecto.create
+          mix ecto.migrate
 
       # A Vite from another project: same command shape, different umbrella path
       - name: Start another project's Vite

@@ -91,9 +91,8 @@ jobs:
             echo "| \`$*\` | $secs |" >> "$summary"
             if [ "$secs" -gt 10 ]; then echo "::warning::$* took ${secs}s (over 10 s)"; slow=$((slow + 1)); fi
           }
-          t -init cisqlite -sqlite
           t -init cipg
-          cd cisqlite_umbrella
+          cd cipg_umbrella
           git init -q && git add -A && git commit -qm init
           t -gen_channel room
           t -genfile book
@@ -115,7 +114,7 @@ jobs:
           set -o pipefail
           printf '\ny\nn\n' | "$BIN" -install | tee mobile.log
           test -f "$IMM_STACK_HOME/mobile/.archive_sha256"
-          cd "$PROJ/cisqlite_umbrella"
+          cd "$PROJ/cipg_umbrella"
           start=$(date +%s)
           echo "" | "$BIN" -add_mobile
           echo "| \`-add_mobile\` | $(( $(date +%s) - start )) |" >> "$GITHUB_STEP_SUMMARY"

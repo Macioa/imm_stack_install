@@ -76,12 +76,13 @@ func render(name string, vars tmpl.Vars) string {
 
 func vars(d PaymentsAppData) tmpl.Vars {
 	return tmpl.Merge(tmpl.FromApp(d.AppData), tmpl.Vars{
-		"Web":        d.Web,
-		"Repo":       d.Repo,
-		"AuthWeb":    d.AuthWeb,
-		"AuthRepo":   d.AuthRepo,
-		"BillingApp": d.BillingApp,
-		"ApiPort":    apiPort(d.ApiPort),
+		"Web":         d.Web,
+		"Repo":        d.Repo,
+		"AuthWeb":     d.AuthWeb,
+		"AuthRepo":    d.AuthRepo,
+		"BillingApp":  d.BillingApp,
+		"AuthAppAtom": d.AuthAppAtom,
+		"ApiPort":     apiPort(d.ApiPort),
 	})
 }
 

@@ -1,0 +1,50 @@
+defmodule ${Web}.Payments.Access do
+  @moduledoc """
+  Who may see and change an account's billing. Its owner and account admins, there or above it,
+  manage it; every member may see what covers it. Plans belong to the app's admins, so nobody
+  sets the price they pay. A disabled account buys nothing, but its owner can still cancel.
+
+  ## Examples
+
+      ${Web}.Payments.Access.manage?(user, account_id)
+      ${Web}.Payments.Access.manage_plans?(user)
+  """
+  import Ecto.Query
+
+  alias ${AuthWeb}.{Accounts, Admin}
+  alias ${AuthWeb}.Accounts.{Account, Offers, User}
+  alias ${Web}.Payments
+
+  alias ${AuthRepo}, as: AuthRepo
+
+  @doc "true when the user owns or administers the account, there or from above"
+  def manage?(%User{} = user, account_id),
+    do: owner?(user, Payments.account_chain(account_id)) or Offers.admin?(user, account_id)
+
+  def manage?(_user, _account_id), do: false
+
+  @doc "true when the user manages the account's billing and the account is not disabled"
+  def buy?(user, account_id),
+    do: manage?(user, account_id) and not Accounts.account_disabled?(account_id)
+
+  @doc "The disabled accounts the user owns, there or from above. No other list has them"
+  def disabled_accounts(%User{id: user_id}) do
+    owned = AuthRepo.all(from(a in Account, where: a.owner_id == ^user_id, select: a.id))
+    ids = Enum.uniq(owned ++ Enum.flat_map(owned, &Accounts.descendant_ids/1))
+    disabled = ids -- Accounts.active_ids(ids)
+    AuthRepo.all(from(a in Account, where: a.id in ^disabled, order_by: a.name))
+  end
+
+  @doc "true when the user is a member of the account, or manages it"
+  def view?(%User{} = user, account_id),
+    do: manage?(user, account_id) or Accounts.account_member?(account_id, user)
+
+  def view?(_user, _account_id), do: false
+
+  @doc "true when the user is one of the app's admins, who add and retire plans"
+  def manage_plans?(%User{} = user), do: Admin.admin?(user)
+  def manage_plans?(_user), do: false
+
+  defp owner?(%User{id: user_id}, chain),
+    do: AuthRepo.exists?(from a in Account, where: a.id in ^chain and a.owner_id == ^user_id)
+end

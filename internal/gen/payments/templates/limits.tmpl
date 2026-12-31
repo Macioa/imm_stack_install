@@ -1,0 +1,86 @@
+defmodule ${Web}.Payments.Limits do
+  @moduledoc """
+  What an account's plan allows, read from the plan's limits. The app names its own limits and
+  asks for them here; "members" is enforced by the billing and auth apps:
+
+      %{"members" => 5, "projects" => 20}
+
+  A limit the plan does not name is no limit, but a plan for one person (audience "solo") holds one
+  member. An account without a plan gets the free ones:
+
+      config :${BillingApp}, :free_limits, %{"members" => 3}
+
+  ## Examples
+
+      ${Web}.Payments.Limits.of(account_id)
+      ${Web}.Payments.Limits.get(account_id, "projects")
+      # => 20, or nil for no limit
+
+  "members" counts each person once, over every account the plan covers. Where a plan from above
+  covers an account that has its own, there must be room in both. A plan whose payment page is open
+  counts as well, so nobody joins who would not fit once it is paid. The auth app asks
+  \`allow_member/2\` before someone joins or an account moves, through its :member_limit setting.
+  """
+  alias ${Web}.Payments
+  alias ${Web}.Payments.{Members, Subscriptions}
+
+  @doc "Every limit of the plan the account goes by, its own or one from above that covers it"
+  def of(account_id), do: account_id |> Subscriptions.current() |> limits()
+
+  @doc "One limit, or nil when there is none"
+  def get(account_id, name), do: account_id |> of() |> Map.get(name)
+
+  @doc """
+  :ok when the person fits in the account's plan. user_id is nil for someone not registered yet. A
+  list is the people of an account that moves beneath this one: they count when the plan covers it
+  """
+  def allow_member(account_id, user_ids) when is_list(user_ids) do
+    (covering(account_id) ++ Subscriptions.opening(account_id))
+    |> Enum.filter(&(&1.plan.coverage == "subtree"))
+    |> room_in_all(account_id, user_ids)
+  end
+
+  def allow_member(account_id, user_id) do
+    held = with [] <- covering(account_id), do: [nil]
+    room_in_all(held ++ Subscriptions.opening(account_id), account_id, [user_id])
+  end
+
+  defp covering(account_id) do
+    [Subscriptions.held(account_id) | Payments.active_subscriptions(account_id)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq_by(& &1.id)
+  end
+
+  defp room_in_all(subscriptions, account_id, joining) do
+    subscriptions
+    |> Enum.map(&room(&1, account_id, joining))
+    |> Enum.find(:ok, &(&1 != :ok))
+  end
+
+  defp room(subscription, account_id, joining) do
+    covered = covered_people(subscription, account_id)
+
+    if joining -- covered == [] or
+         within?(limits(subscription), length(Enum.uniq(covered ++ joining))),
+       do: :ok,
+       else: {:error, :member_limit}
+  end
+
+  @doc "true when everyone the plan would cover fits in it"
+  def fits?(plan, account_id),
+    do: plan |> plan_limits() |> within?(Members.count(account_id, plan.coverage))
+
+  defp within?(%{"members" => limit}, count) when is_integer(limit), do: count <= limit
+  defp within?(_no_member_limit, _count), do: true
+
+  defp limits(nil), do: Application.get_env(:${BillingApp}, :free_limits, %{})
+  defp limits(%{plan: plan}), do: plan_limits(plan)
+
+  defp plan_limits(%{audience: "solo"} = plan), do: Map.put_new(plan.limits || %{}, "members", 1)
+  defp plan_limits(plan), do: plan.limits || %{}
+
+  defp covered_people(nil, account_id), do: Members.people(account_id, "self")
+
+  defp covered_people(%{plan: plan, billing_account_id: billing_id}, _account_id),
+    do: billing_id |> Payments.account_id() |> Members.people(plan.coverage)
+end

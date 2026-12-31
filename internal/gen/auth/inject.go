@@ -144,11 +144,13 @@ func testConfig(a api.ApiAppData) (string, error) {
 	browser := "\n# BROWSER_TESTS=1 runs both servers for the Playwright passkey tests. The dev build of the\n# UI calls the auth app on " + env +
 		", so the auth server takes that port then.\nbrowser_tests? = System.get_env(\"BROWSER_TESTS\") == \"1\"\n\nconfig :" + s + "_" + a.ApiNameSnake + ", " + a.ApiNameCamel +
 		".Endpoint,\n  http: [ip: {127, 0, 0, 1}, port: if(browser_tests?, do: String.to_integer(System.get_env(\"" + env + "\", \"" + strconv.Itoa(port) +
-		"\")), else: 4003)],\n  secret_key_base: \"" + randomB64(48) + "\",\n  server: browser_tests?\n\nconfig :" + s + "_web, " + c +
+		"\")), else: 4003)],\n  secret_key_base: \"" + randomB64(48) + "\",\n  server: browser_tests?\n\n# The page may call the auth app only when the security headers' CSP lists its origin\nconfig :" + s + ", :ui, " + strings.ToUpper(a.ApiNameSnake) +
+		"_URL: \"http://localhost:#{System.get_env(\"" + env + "\", \"" + strconv.Itoa(port) + "\")}\"\n\nconfig :" + s + "_web, " + c +
 		"Web.Endpoint, server: browser_tests?, check_origin: false\n\n# The dev dashboard and its Admin tab are tested through their real route\nconfig :" + s + "_" + a.ApiNameSnake +
-		", dev_routes: true\n\n# runtime.exs puts the web endpoint on PORT (4000) in every environment.\nconfig :" + s +
+		", dev_routes: true\n\n# Tests send the notices of admin changes themselves (Accounts.NoticeMailer)\nconfig :" + s + "_" + a.ApiNameSnake +
+		", :notice_mailer, false\n\n# runtime.exs puts the web endpoint on PORT (4000) in every environment.\nconfig :" + s +
 		", CORSPlug,\n  origin: [\"http://localhost:#{System.get_env(\"PORT\", \"4000\")}\", \"http://localhost:4002\"],\n  credentials: true\n\n# test_helper starts `playwright run-server` with node: on Windows the Erlang port\n# cannot execute the playwright CLI script directly.\nconfig :phoenix_test,\n  otp_app: :" +
-		s + "_web,\n  endpoint: " + c + "Web.Endpoint,\n  playwright: [browser: :chromium, ws_endpoint: \"ws://127.0.0.1:3333/\"]\n"
+		s + "_web,\n  endpoint: " + c + "Web.Endpoint,\n  playwright: [\n    browser: :chromium,\n    ws_endpoint: \"ws://127.0.0.1:3333/\",\n    timeout: 10_000,\n    browser_launch_timeout: 30_000\n  ]\n"
 	return fsgen.Inject(envConfig(a.UmbrellaDir, "test"), []fsgen.Injection{
 		{Kind: fsgen.Replace, Fn: func(x string) string {
 			if strings.Contains(x, "config :pbkdf2_elixir, :rounds, 1") {
@@ -200,6 +202,29 @@ func envEmail(a api.ApiAppData) error {
 		}
 	}
 	return nil
+}
+
+// assetStreamConfig ports add_auth_asset_stream_config.ts: points <App>.AssetStream at the auth app's
+// adapters, in place of the web app's. A project without AssetStream has neither name, so nothing changes.
+func assetStreamConfig(a api.ApiAppData) (string, error) {
+	return whole(filepath.Join(a.UmbrellaDir, "config", "config.exs"), "add_auth_asset_stream_config", func(c string) string {
+		return rep(c, a.AppNameCamel+`Web\.AssetStream\.(Auth|Token)`, "g", a.ApiNameCamel+".AssetStream.$1")
+	})
+}
+
+// noticeMailer ports add_auth_notice_mailer.ts: starts NoticeMailer after the auth app's endpoint. It
+// emails people what an admin changed for them. The cached application.ex already has it.
+func noticeMailer(a api.ApiAppData) error {
+	const caller = "add_auth_notice_mailer"
+	file, child := filepath.Join(a.AuthLibDir, "application.ex"), a.ApiNameCamel+".Accounts.NoticeMailer"
+	if err := editOnce(file, child, `(?m)^( *)`+q(a.ApiNameCamel)+`\.Endpoint[^\S\n]*$`, func(endpoint string) string {
+		return strings.TrimRight(endpoint, " \t\r\n") + ",\n        " + child
+	}, caller); err != nil {
+		return err
+	}
+	return editOnce(file, "mailer of admin notices", `its telemetry and endpoint\.`, func(string) string {
+		return "its telemetry, endpoint and the mailer of admin notices."
+	}, caller)
 }
 
 func require2fa(a api.ApiAppData) error {

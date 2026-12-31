@@ -56,12 +56,37 @@ func addPaymentsQuietOptionalDeps(d PaymentsAppData) (string, error) {
 
 const depsStart = `(defp deps do\s*\[\s*\n)`
 
+type edit struct {
+	marker, anchor string
+	replace        func(string) string
+}
+
 // editOnce ports edit_once: skipped when marker is there; an error when the JS anchor is missing.
 func editOnce(file, marker, anchor string, replace func(string) string, caller string) ([]string, error) {
-	// A file an earlier step edited is formatted now, so this anchor sees formatted code
+	return editsOnce(file, caller, edit{marker, anchor, replace})
+}
+
+// editsOnce is several edit_once calls on one file, formatted together. Each is its own edit, so a
+// rerun adds what an earlier version lacked.
+func editsOnce(file, caller string, edits ...edit) ([]string, error) {
+	// A file an earlier step edited is formatted now, so these anchors see formatted code
 	if err := fsgen.FormatPending([]string{file}); err != nil {
 		return nil, err
 	}
+	changed := []string{}
+	for _, e := range edits {
+		f, err := editNow(file, e.marker, e.anchor, e.replace, caller)
+		if err != nil {
+			return nil, err
+		}
+		if len(f) > 0 {
+			changed = f
+		}
+	}
+	return changed, nil
+}
+
+func editNow(file, marker, anchor string, replace func(string) string, caller string) ([]string, error) {
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", caller, err)
@@ -125,14 +150,16 @@ func AddPaymentsMixDependency(d PaymentsAppData) ([]string, error) {
 	return formatted(files, nil)
 }
 
-// mishka_installer's registry, the keys plugin and the webhook listener, before the endpoint
+// mishka_installer's registry, the keys plugin, the webhook listener and member billing, before the endpoint
 func AddPaymentsApplication(d PaymentsAppData) ([]string, error) {
 	w := d.Web
-	return formatted(editOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "application.ex"), "MishkaPay.Registry",
-		`(\n\s*)(`+w+`\.Endpoint\n)`,
-		func(m string) string {
+	return formatted(editsOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "application.ex"), "add_payments_application",
+		edit{"MishkaPay.Registry", `(\n\s*)(` + w + `\.Endpoint\n)`, func(m string) string {
 			return strings.Replace(m, w+".Endpoint", "MishkaPay.Registry,\n        "+w+".Payments.Keys,\n        "+w+".Payments.WebhookListener,\n        "+w+".Endpoint", 1)
-		}, "add_payments_application"))
+		}},
+		edit{w + ".Payments.MemberBilling", w + `\.Payments\.WebhookListener,\n`, func(m string) string {
+			return m + "        " + w + ".Payments.MemberBilling,\n"
+		}}))
 }
 
 func AddPaymentsEndpoint(d PaymentsAppData) ([]string, error) {
@@ -167,10 +194,23 @@ func signedInPaymentRoutes(web string) string {
 `
 }
 
+const planChangeRoutes = `
+    delete("/plans/:id", PaymentsJSONController, :retire_plan)
+    get("/subscription", PaymentsJSONController, :subscription)
+    get("/disabled_accounts", PaymentsJSONController, :disabled_accounts)
+    put("/subscription", PaymentsJSONController, :switch_plan)
+    delete("/subscription", PaymentsJSONController, :cancel)
+    post("/subscription/preview", PaymentsJSONController, :preview_switch)
+    post("/subscription/resume", PaymentsJSONController, :resume)`
+
+// AddPaymentsRouter: plan changes go above "/:id", which would answer them, also in a router made
+// before they existed.
 func AddPaymentsRouter(d PaymentsAppData) ([]string, error) {
-	return formatted(editOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "router.ex"), "PaymentsJSONController",
-		`(\n\s*if Application\.compile_env\(:\w+, :dev_routes\) do)`,
-		func(m string) string { return signedInPaymentRoutes(d.Web) + m }, "add_payments_router"))
+	return formatted(editsOnce(filepath.Join(d.BillingDir, "lib", d.BillingApp, "router.ex"), "add_payments_router",
+		edit{"PaymentsJSONController", `(\n\s*if Application\.compile_env\(:\w+, :dev_routes\) do)`,
+			func(m string) string { return signedInPaymentRoutes(d.Web) + m }},
+		edit{":switch_plan", `\n\s*get\(?\s*"\/", PaymentsJSONController, :index\)?`,
+			func(m string) string { return planChangeRoutes + m }}))
 }
 
 const rootConfig = `
@@ -184,10 +224,17 @@ config :mishka_installer, MishkaInstaller.MnesiaRepo,
   essential: [MishkaInstaller.Event.Event, MishkaInstaller.Installer.Installer]
 `
 
+func memberLimitConfig(d PaymentsAppData) string {
+	return "\n# Accounts take no more members than their plan allows: the auth app asks the billing app\nconfig " +
+		d.AuthAppAtom + ", :member_limit, {" + d.Web + ".Payments.Limits, :allow_member}\n"
+}
+
+const envConfigImport = `(\n# Import environment specific config)|(\nimport_config "#\{config_env\(\)\}\/config.exs")`
+
 func AddPaymentsConfig(d PaymentsAppData) ([]string, error) {
-	return formatted(editOnce(filepath.Join(d.UmbrellaDir, "config", "config.exs"), "config :mishka_pay",
-		`(\n# Import environment specific config)|(\nimport_config "#\{config_env\(\)\}\/config.exs")`,
-		func(m string) string { return rootConfig + m }, "add_payments_config"))
+	return formatted(editsOnce(filepath.Join(d.UmbrellaDir, "config", "config.exs"), "add_payments_config",
+		edit{"config :mishka_pay", envConfigImport, func(m string) string { return rootConfig + m }},
+		edit{":member_limit", envConfigImport, func(m string) string { return memberLimitConfig(d) + m }}))
 }
 
 // runtimeMnesia: mishka_installer's Mnesia folder, one per node name. Mnesia ties its files to the
@@ -217,13 +264,19 @@ func envKeyFile(umbrella, env, category string) string {
 	return filepath.Join(envKeysDir(umbrella, env), category+".exs")
 }
 
-// Tests charge nothing: the Fake gateway, and mishka_pay's HTTP client stubbed if anything reaches it
+// Tests charge nothing: the Fake gateway, and mishka_pay's HTTP client stubbed if anything reaches
+// it. Member billing would use the database outside a test's sandbox, so it is off. Auth's tests run
+// without the billing database, so there is no member limit.
 func AddPaymentsTestConfig(d PaymentsAppData) ([]string, error) {
-	return formatted(editOnce(envConfigFile(d.UmbrellaDir, "test"), ":payments_gateway", `(import Config\n)`,
-		func(m string) string {
+	return formatted(editsOnce(envConfigFile(d.UmbrellaDir, "test"), "add_payments_test_config",
+		edit{":payments_gateway", `(import Config\n)`, func(m string) string {
 			return m + "\n# Payments run on the Fake gateway in tests: no keys, no network\nconfig :" + d.BillingApp + ", :payments_gateway, " + d.Web +
 				".Payments.Gateway.Fake\nconfig :mishka_pay, req_options: [plug: {Req.Test, MishkaPay.Client}]\n"
-		}, "add_payments_test_config"))
+		}},
+		edit{":member_billing", `\nconfig :\w+, :payments_gateway, .*\n`,
+			func(m string) string { return m + "config :" + d.BillingApp + ", :member_billing, false\n" }},
+		edit{":member_limit", `\nconfig :\w+, :member_billing, .*\n`,
+			func(m string) string { return m + "config " + d.AuthAppAtom + ", :member_limit, nil\n" }}))
 }
 
 // --- generators/init_configs/gen_keys.ts (keysFile) ---

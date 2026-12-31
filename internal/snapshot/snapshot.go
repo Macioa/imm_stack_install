@@ -8,6 +8,7 @@ import (
 	"bytes"
 	crand "crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -256,6 +257,10 @@ func Fresh(secret string) string {
 func GenFiles(database, name string) (string, []string, error) {
 	root := filepath.Join(home.Snapshot(), "gens", database, name, "files")
 	out := []string{}
+	// Projects made with -init -sqlite before it was removed
+	if database != "postgres" {
+		return root, nil, fmt.Errorf("-%s supports Postgres projects only, and this one uses %s", name, database)
+	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err

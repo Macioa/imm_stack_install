@@ -2,7 +2,8 @@
 /**
  * Makes a sample project with the imm_stack_install commands, runs it, and checks it in a browser.
  * Results go to test/output: report.html, screenshots and logs. Nothing outside test/ changes.
- * Needs Node 22 or newer, Go, git and an internet connection; the bundle brings Elixir and Erlang.
+ * Needs Node 22 or newer, Go, git, Postgres and an internet connection; the bundle brings Elixir
+ * and Erlang.
  *
  * Usage: node test/run.mjs [--reuse]
  * --reuse checks the sample made by the last run instead of making a new one; the report then
@@ -39,7 +40,10 @@ const findPorts = async () => {
 };
 
 const loadModules = async () => {
-  const names = ["bundle", "tool", "commands", "project", "oauth", "browser", "checks", "report"],
+  const names = [
+      ...["bundle", "tool", "commands", "postgres", "project"],
+      ...["oauth", "browser", "checks", "report"],
+    ],
     loaded = await Promise.all(names.map((name) => import(`./lib/${name}.mjs`)));
   return Object.fromEntries(names.map((name, index) => [name, loaded[index]]));
 };
@@ -78,9 +82,9 @@ const runCommands = (stage, name, { modules, step, commands }) =>
 
 /** First stage: the project has no sign-in yet, so the entity without auth is open to anyone */
 const makeSample = async (context) => {
-  const { modules, step, commands, checks, ports } = context,
+  const { modules, step, commands, checks, ports, database } = context,
     { bundle, tool, project } = modules,
-    env = { PORT: ports.web };
+    env = { PORT: ports.web, ...database };
   await step("Build imm_stack_install", tool.buildTool);
   await step("Install the dependency bundle", bundle.installBundle);
   await runCommands("public", "Make the project and the entity without auth", context);
@@ -94,9 +98,9 @@ const makeSample = async (context) => {
 
 /** Second stage: accounts, OAuth, access and queues */
 const checkSample = async (context) => {
-  const { modules, step, ports } = context,
+  const { modules, step, ports, database } = context,
     { commands, project, oauth } = modules,
-    env = { PORT: ports.web, AUTH_PORT: ports.auth, ...oauth.oauthKeys() },
+    env = { PORT: ports.web, AUTH_PORT: ports.auth, ...database, ...oauth.oauthKeys() },
     providers = await oauth.startOAuth(ports.oauth);
   await commands.discardEdits();
   project.prepareProject({ oauthPort: ports.oauth });
@@ -104,11 +108,21 @@ const checkSample = async (context) => {
   return checkStage("auth", { ...context, env }).finally(providers.close);
 };
 
+/** Runs an action beside a Postgres of its own, which is stopped again whatever happens */
+const withDatabase = async ({ startPostgres }, step, action) => {
+  const { port, stop } = await step("Start Postgres", startPostgres);
+  return action({ DATABASE_PORT: String(port) }).finally(stop);
+};
+
 const runAll = async (context) => {
-  await context.step("Install the test browser", context.modules.browser.installBrowser);
-  if (!REUSE) await makeSample(context);
-  await checkSample(context);
-  return true;
+  const { step, modules } = context,
+    { browser, postgres } = modules;
+  await step("Install the test browser", browser.installBrowser);
+  return withDatabase(postgres, step, async (database) => {
+    if (!REUSE) await makeSample({ ...context, database });
+    await checkSample({ ...context, database });
+    return true;
+  });
 };
 
 const main = async () => {

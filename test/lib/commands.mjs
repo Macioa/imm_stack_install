@@ -31,7 +31,7 @@ const entityCommands = (entity) => [
 const [PUBLIC_ENTITY, ...AUTH_ENTITIES] = ENTITIES;
 
 const PUBLIC_COMMANDS = [
-  { command: "init", args: [APP, "-sqlite", "-cache", "-quick"], cwd: WORK_DIR },
+  { command: "init", args: [APP, "-quick"], cwd: WORK_DIR },
   ...entityCommands(PUBLIC_ENTITY),
 ];
 
@@ -62,7 +62,7 @@ const commit = async (message) => {
   return git(["commit", "--quiet", "--allow-empty", "-m", message]);
 };
 
-const INIT_DEPENDENCIES = /\[time\] deps \(link \+ offline install\)\s+([\d.]+)s/;
+const INIT_DEPENDENCIES = /\[time\] deps \(copy \+ offline install\)\s+([\d.]+)s/;
 
 /** The part of a command's time that init spent on dependencies, from its own [time] line */
 const dependencySeconds = (file) =>

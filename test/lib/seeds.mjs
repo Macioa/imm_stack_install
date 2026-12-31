@@ -14,6 +14,9 @@ import { REPORT_TAG } from "./entities.mjs";
 
 const PASSWORD = "e2e sample password 1";
 
+/** Started before the seeds, which run without the project's own servers */
+const APPS = ["sample", "sample_auth_db", "sample_db", "pbkdf2_elixir", "ithibati"];
+
 const PEOPLE = {
   appAdmin: "app.admin@example.com",
   secondAppAdmin: "second.app.admin@example.com",
@@ -23,11 +26,16 @@ const PEOPLE = {
   outsider: "outsider@example.com",
 };
 
-/** The first sign-up becomes an app admin, the way a new project starts; the second is granted it */
-const seedsFile = () => `# Sample data for the end-to-end test: mix run --no-start <this file>
+/**
+ * The first sign-up becomes an app admin, the way a new project starts; the second is granted it.
+ * With payments, adding a member reads the plan, so apps names the billing database to start.
+ */
+const seedsFile = ({
+  apps = [],
+} = {}) => `# Sample data for the end-to-end test: mix run --no-start <this file>
 import Ecto.Query
 
-Enum.each([:sample, :sample_auth_db, :sample_db, :pbkdf2_elixir, :ithibati], fn app -> {:ok, _} = Application.ensure_all_started(app) end)
+Enum.each([${[...APPS, ...apps].map((name) => `:${name}`).join(", ")}], fn app -> {:ok, _} = Application.ensure_all_started(app) end)
 
 alias AuthWeb.Accounts
 alias AuthWeb.Accounts.{AccessTag, Offers, User}
@@ -59,9 +67,9 @@ AuthRepo.update_all(from(u in User), set: [confirmed_at: now])
 {:ok, globex} = Accounts.create_account(outsider, %{name: "Globex"})
 
 # Account admins: whoever creates an account is one, and they can make another
-{:ok, _} = Accounts.add_account_member(acme, second_account_admin)
+{:ok, _} = Accounts.add_account_member(acme, second_account_admin, by: account_admin, reason: "Joined the team")
 {:ok, _} = Offers.make_admin(acme, second_account_admin)
-{:ok, _} = Accounts.add_account_member(acme, member)
+{:ok, _} = Accounts.add_account_member(acme, member, by: account_admin, reason: "Joined the team")
 
 # The access tag the report entity needs
 %AccessTag{}

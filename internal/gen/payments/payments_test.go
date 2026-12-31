@@ -21,7 +21,7 @@ func TestTemplatesRender(t *testing.T) {
 	d := data(t)
 	entries, _ := templates.ReadDir("templates")
 	full := tmpl.Merge(vars(d), tmpl.Vars{"setup": "", "header": "", "PLAN_COLUMNS": "", "table": "", "fields": "",
-		"cast": "", "validate": "", "name": "", "doc": "", "SUBSCRIPTION_STATUSES": "", "PURCHASE_STATUSES": "", "PAYMENT_STATUSES": ""})
+		"cast": "", "validate": "", "attributes": "", "helpers": "", "name": "", "doc": "", "SUBSCRIPTION_STATUSES": "", "PURCHASE_STATUSES": "", "PAYMENT_STATUSES": ""})
 	for _, e := range entries {
 		if _, err := tmpl.Render(mustRead(t, e.Name()), full); err != nil {
 			t.Errorf("%s: %v", e.Name(), err)
@@ -54,7 +54,7 @@ func TestSchemas(t *testing.T) {
 		t.Fatal(len(files))
 	}
 	sub := files[1].content
-	for _, want := range []string{"defmodule BillingWeb.Payments.SubscriptionPlan do", `schema "subscription_plans"`, "field :trial_days, :integer, default: 0\n", ", :interval, :interval_count, :trial_days"} {
+	for _, want := range []string{"defmodule BillingWeb.Payments.SubscriptionPlan do", `schema "subscription_plans"`, "field :trial_days, :integer, default: 0\n", ", :interval, :interval_count, :trial_days, :pricing", "see `BillingWeb.Payments.Limits`. A saved plan's", "  @billing_terms ~w(price currency interval interval_count pricing)a\n\n  schema", "defp keep_billing_term(field, changeset)"} {
 		if !strings.Contains(sub, want) {
 			t.Errorf("subscription_plan missing %q", want)
 		}
@@ -81,11 +81,16 @@ func TestTypescriptPort(t *testing.T) {
 
 func TestMigrationFilenameKeepsFirstVersion(t *testing.T) {
 	dir := t.TempDir()
-	if n := migrationFilename(dir); len(n) != 14+1+len(baseName) {
+	if n := migrationFilename(dir, baseName); len(n) != 14+1+len(baseName) {
 		t.Fatal(n)
 	}
 	_ = os.WriteFile(filepath.Join(dir, "20200101000000_"+baseName), nil, 0o644)
-	if n := migrationFilename(dir); n != "20200101000000_"+baseName {
+	if n := migrationFilename(dir, baseName); n != "20200101000000_"+baseName {
+		t.Fatal(n)
+	}
+	// Plan changes are a second migration, numbered after the first even in the same second
+	_ = os.WriteFile(filepath.Join(dir, "29990101000000_other.exs"), nil, 0o644)
+	if n := migrationFilename(dir, planChangesName); n != "29990101000001_"+planChangesName {
 		t.Fatal(n)
 	}
 }

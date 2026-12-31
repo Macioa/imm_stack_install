@@ -1,0 +1,61 @@
+/**
+ * The plans of accounts that were disabled. Such an account is in no list of accounts, while its
+ * plan goes on being billed until it is canceled here.
+ *
+ * @module components/billing/DisabledPlans
+ * @example
+ * \`\`\`tsx
+ * import { DisabledPlans } from "./DisabledPlans";
+ * <DisabledPlans />;
+ * \`\`\`
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, message } from "antd";
+import {
+  cancelSubscription,
+  getDisabledAccounts,
+  type DisabledAccount,
+} from "../../requests/Payments";
+import { attempt } from "../auth/account/panel";
+import { CancelPlan } from "./CancelPlan";
+import { nextDate, priceOf } from "./planText";
+
+/** attempt has shown it already */
+const ignoreShownError = () => null;
+
+export const DisabledPlans: React.FC = () => {
+  const [held, setHeld] = useState<DisabledAccount[]>([]),
+    load = useCallback(
+      () =>
+        attempt(getDisabledAccounts())
+          .then(({ data }) => setHeld(data))
+          .catch(ignoreShownError),
+      [],
+    ),
+    cancel = (id: string) =>
+      attempt(cancelSubscription(id))
+        .then(() => void message.success("The plan is canceled"))
+        .then(load)
+        .catch(ignoreShownError);
+
+  useEffect(() => void load(), [load]);
+
+  return held.map(({ account_name, subscription }) => (
+    <Alert
+      key={subscription.id}
+      className="billing-open"
+      type="warning"
+      showIcon
+      message={\`\${account_name} is disabled\`}
+      description={\`\${subscription.plan.name}, \${priceOf(subscription.plan)}. \${nextDate(subscription)}\`}
+      action={
+        !subscription.cancel_at_period_end && (
+          <CancelPlan
+            subscription={subscription}
+            onCancel={() => cancel(subscription.account_id)}
+          />
+        )
+      }
+    />
+  ));
+};

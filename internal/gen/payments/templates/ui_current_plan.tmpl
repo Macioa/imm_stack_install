@@ -1,0 +1,82 @@
+/**
+ * The plan an account goes by: its price, when it renews or ends, the way to pay an overdue bill,
+ * and canceling it or taking the cancel back. A plan held by an account above can only be changed there.
+ *
+ * @module components/billing/CurrentPlan
+ * @example
+ * \`\`\`tsx
+ * import { CurrentPlan } from "@components/billing/CurrentPlan";
+ * <CurrentPlan subscription={subscription} own onCancel={cancel} onResume={resume} />;
+ * \`\`\`
+ */
+import React from "react";
+import { Alert, Button, Tag } from "antd";
+import type { Subscription } from "../../requests/Payments";
+import { CancelPlan } from "./CancelPlan";
+import { limitsOf, nextDate, priceOf } from "./planText";
+
+interface CurrentPlanProps {
+  subscription: Subscription | null;
+  own: boolean;
+  /** The provider's page for the overdue bill, where it has one */
+  billUrl?: string | null;
+  onCancel: () => void;
+  onResume: () => void;
+}
+
+const overdue = ["past_due", "unpaid", "paused"];
+
+/** PayPal has no page for one bill: it charges again once the buyer can pay */
+const howToPay = ({ provider }: Subscription, own: boolean) =>
+  own && provider === "paypal" ? "Update how you pay at PayPal, and it is charged again." : null;
+
+export const CurrentPlan: React.FC<CurrentPlanProps> = ({
+  subscription,
+  own,
+  billUrl,
+  onCancel,
+  onResume,
+}) => {
+  if (!subscription) return <p data-testid="current-plan">No plan yet. Pick one below.</p>;
+
+  const { plan, quantity, status, cancel_at_period_end: canceling } = subscription,
+    canResume = canceling && status !== "canceled";
+
+  return (
+    <div className="billing-current" data-testid="current-plan">
+      <div className="row-between">
+        <strong>{plan.name}</strong>
+        <span>{priceOf(plan)}</span>
+      </div>
+      {plan.pricing === "per_member" && <div>Billed for {quantity} members.</div>}
+      <div>{nextDate(subscription)}</div>
+      <div>
+        {limitsOf(plan).map((limit) => (
+          <Tag key={limit}>{limit}</Tag>
+        ))}
+      </div>
+      {overdue.includes(status) && (
+        <Alert
+          type="warning"
+          showIcon
+          message="The last bill is not paid yet."
+          description={billUrl ? null : howToPay(subscription, own)}
+          action={
+            billUrl && (
+              <Button size="small" href={billUrl} target="_blank" rel="noopener">
+                Pay the bill
+              </Button>
+            )
+          }
+        />
+      )}
+      {!own && <div>Paid for by an account above this one.</div>}
+      {own && (
+        <div className="account-actions">
+          {canResume && <Button onClick={onResume}>Keep my plan</Button>}
+          {!canceling && <CancelPlan subscription={subscription} onCancel={onCancel} />}
+        </div>
+      )}
+    </div>
+  );
+};

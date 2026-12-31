@@ -19,6 +19,8 @@ const containerOf = (name) => new RegExp(`ecs-.*-${name}$`);
 const WEB = containerOf("web");
 const EMULATOR = /imm_cloud_aws$/;
 const DOMAIN = "cloud.test";
+/** New tasks take about 3 minutes to count as healthy, and the old ones 5 more to leave */
+const RESTART_SECONDS = 900;
 const SERVICES = "ec2 ecr ecs elbv2 iam lambda logs rds secretsmanager sqs sts".split(" ");
 const LOGIN = { AWS_ACCESS_KEY_ID: "test", AWS_SECRET_ACCESS_KEY: "test", AWS_PAGER: "" };
 
@@ -79,7 +81,7 @@ const restart = async ({ env }) => {
       const running = await docker(["ps", "-q", "--no-trunc"]);
       return !running.includes(old) && findContainer(WEB);
     },
-    480,
+    RESTART_SECONDS,
   );
 };
 

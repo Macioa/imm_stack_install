@@ -1,6 +1,6 @@
 ${header}
   @coverages ~w(self subtree)
-
+${attributes}
   schema "${table}" do
     field :name, :string
     field :description, :string
@@ -27,4 +27,4 @@ ${fields}    field :coverage, :string, default: "self"
 ${validate}    |> assoc_constraint(:billing_account)
     |> unique_constraint([:billing_account_id, :name])
   end
-end
+${helpers}end

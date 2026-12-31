@@ -23,7 +23,7 @@ const CLOUDS = ["gcp", "aws", "azure"];
 const RELEASED = "web,ui,db,auth,auth_db";
 
 const LOCAL_COMMANDS = [
-  { command: "init", args: [APP, "-cache", "-quick"], cwd: WORK_DIR },
+  { command: "init", args: [APP, "-quick"], cwd: WORK_DIR },
   { command: "add_auth", args: ["-quick"] },
   { command: "add_ui", args: ["store", "-quick"] },
   ...ENTITIES.flatMap(entityCommands),

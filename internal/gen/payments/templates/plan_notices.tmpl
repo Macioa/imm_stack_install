@@ -1,0 +1,37 @@
+defmodule ${Web}.Payments.PlanNotices do
+  @moduledoc """
+  Logs what someone changed about an account's plan, and has everyone in the account told, next to
+  the other changes admins make (\`${AuthWeb}.Accounts.AdminLog\`). It names the plan and nothing about
+  its price.
+
+  The plan changed at the provider already, so a log that fails is only reported.
+
+  ## Examples
+
+      ${Web}.Payments.PlanNotices.tell(:plan_switched, user, account_id, "Pro")
+  """
+  require Logger
+
+  alias ${AuthWeb}.Accounts
+  alias ${AuthWeb}.Accounts.{Account, AdminLog, User}
+
+  @doc "Logs the change by the user, or by the user with this id, to the plan of this name."
+  def tell(action, %User{} = user, account_id, plan) do
+    opts = [
+      by: user,
+      account: %Account{id: account_id},
+      affected: fn _rows ->
+        Accounts.people([account_id | Accounts.descendant_ids(account_id)])
+      end,
+      reason_needed: :never
+    ]
+
+    AdminLog.record(action, opts, fn _rows -> {:ok, account_id, %{plan: plan}} end)
+  rescue
+    error -> Logger.error("A plan change was not logged: #{Exception.message(error)}")
+  end
+
+  def tell(action, user_id, account_id, plan) do
+    with %User{} = user <- Accounts.find_user(user_id), do: tell(action, user, account_id, plan)
+  end
+end

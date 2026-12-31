@@ -1,0 +1,330 @@
+import React, { useEffect } from "react";
+import { useDispatch } from "react-redux";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { fakeAuthServer, renderWithStore, security, stubBrowser } from "@test/fakeAuthServer";
+import { setUserdata } from "../../state/User";
+import { AccountModal } from "../auth/account/AccountModal";
+
+const plan = (id: string, price: string, overrides = {}) => ({
+    id,
+    name: id,
+    description: null,
+    price,
+    currency: "USD",
+    interval: "month",
+    interval_count: 1,
+    trial_days: 0,
+    pricing: "flat",
+    audience: "both",
+    tier: Number(price),
+    limits: {},
+    ...overrides,
+  }),
+  basic = plan("Basic", "30.00"),
+  pro = plan("Pro", "50.00", { limits: { members: 5 } }),
+  held = (overrides = {}) => ({
+    id: "s1",
+    account_id: "Acme",
+    status: "active",
+    quantity: 1,
+    current_period_end: "2030-01-31T12:00:00Z",
+    cancel_at_period_end: false,
+    plan: basic,
+    ...overrides,
+  }),
+  payment = (overrides = {}) => ({
+    id: "p1",
+    kind: "charge",
+    status: "paid",
+    amount: "30.00",
+    refunded_amount: "0",
+    currency: "USD",
+    checkout_id: "cs1",
+    paid_at: "2030-01-01T12:00:00Z",
+    ...overrides,
+  }),
+  billing = (subscription: object | null, overrides = {}) => ({
+    "GET /users/security": () => security(),
+    "GET /payments/providers": () => ({ data: ["stripe", "paypal"] }),
+    "GET /payments/plans": () => ({
+      data: { subscription_plans: [pro, basic], purchase_plans: [] },
+    }),
+    "GET /payments/subscription": () => ({ data: subscription }),
+    "GET /payments/disabled_accounts": () => ({ data: [] }),
+    "GET /payments": () => ({ data: [payment()] }),
+    ...overrides,
+  }),
+  returnUrls = {
+    success_url: "http://localhost:3000/?payment=success",
+    cancel_url: "http://localhost:3000/?payment=cancel",
+  },
+  SignedIn = ({ admin, children }: React.PropsWithChildren<{ admin: boolean }>) => {
+    const dispatch = useDispatch();
+    useEffect(() => {
+      dispatch(
+        setUserdata({
+          id: "u1",
+          email: "me@example.com",
+          accounts: [{ id: "Acme", name: "Acme", role: admin ? "owner" : "member", admin }],
+          current_account_id: "Acme",
+        } as any),
+      );
+    }, [dispatch, admin]);
+    return children;
+  },
+  open = (admin = true) =>
+    renderWithStore(
+      <SignedIn admin={admin}>
+        <AccountModal visible onCancel={() => null} />
+      </SignedIn>,
+    ),
+  openBilling = async () => {
+    open();
+    await userEvent.click(await screen.findByRole("menuitem", { name: /Billing/ }));
+    return screen.findByTestId("current-plan");
+  },
+  click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+
+beforeEach(() => {
+  sessionStorage.clear();
+  window.history.replaceState({}, "", "/");
+  stubBrowser();
+});
+
+test("a plain member has no billing panel", async () => {
+  fakeAuthServer(billing(null));
+  open(false);
+  expect(await screen.findByRole("menuitem", { name: /Team/ })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: /Billing/ })).toBeNull();
+});
+
+test("an account without a plan subscribes with the provider it picks", async () => {
+  const server = fakeAuthServer(
+    billing(null, {
+      "POST /payments/checkout": () => [201, { data: payment({ checkout_url: null }) }],
+    }),
+  );
+  expect(await openBilling()).toHaveTextContent("No plan yet");
+  await userEvent.click(screen.getByText("PayPal"));
+  await click("Subscribe to Pro");
+  await waitFor(() =>
+    expect(server.called("POST /payments/checkout")[0]?.body).toEqual({
+      account_id: "Acme",
+      plan_kind: "subscription",
+      plan_id: "Pro",
+      provider: "paypal",
+      ...returnUrls,
+    }),
+  );
+});
+
+test("switching shows the credit and today's charge first", async () => {
+  const server = fakeAuthServer(
+    billing(held(), {
+      "POST /payments/subscription/preview": () => ({
+        data: {
+          credit: "10.00",
+          credit_as: "first_bill",
+          charge_today: "40.00",
+          next_bill: "50.00",
+          next_bill_at: "2030-02-28T12:00:00Z",
+          currency: "USD",
+          quantity: 1,
+        },
+      }),
+      "PUT /payments/subscription": () => ({
+        data: { subscription: held({ plan: pro }), payment: null },
+      }),
+    }),
+  );
+  await openBilling();
+  await click("Switch to Pro");
+  expect(await screen.findByText("$40.00")).toBeInTheDocument();
+  expect(screen.getByText("$10.00")).toBeInTheDocument();
+  expect(server.called("PUT /payments/subscription")).toHaveLength(0);
+
+  await click("Switch plan");
+  await waitFor(() =>
+    expect(server.called("PUT /payments/subscription")[0]?.body).toEqual({
+      account_id: "Acme",
+      plan_id: "Pro",
+      ...returnUrls,
+    }),
+  );
+  await waitFor(() => expect(sessionStorage.getItem("immutable_profile_section")).toBeNull());
+});
+
+test("a plan is canceled, and the cancel taken back", async () => {
+  const canceled = { current: false },
+    server = fakeAuthServer(
+      billing(null, {
+        "GET /payments/subscription": () => ({
+          data: held({ cancel_at_period_end: canceled.current }),
+        }),
+        "DELETE /payments/subscription": () => {
+          canceled.current = true;
+          return { data: held({ cancel_at_period_end: true }) };
+        },
+        "POST /payments/subscription/resume": () => {
+          canceled.current = false;
+          return { data: held() };
+        },
+      }),
+    );
+  expect(await openBilling()).toHaveTextContent("Renews on");
+  await click("Cancel plan");
+  await click("Yes, cancel");
+  expect(await screen.findByText(/Yours until/)).toBeInTheDocument();
+
+  await click("Keep my plan");
+  expect(await screen.findByText(/Renews on/)).toBeInTheDocument();
+  expect(server.called("POST /payments/subscription/resume")).toHaveLength(1);
+});
+
+test("a plan held above is shown and cannot be changed here", async () => {
+  fakeAuthServer(billing(held({ account_id: "Parent" })));
+  expect(await openBilling()).toHaveTextContent("Paid for by an account above this one");
+  expect(screen.queryByRole("button", { name: "Cancel plan" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Subscribe to Pro" })).toBeNull();
+});
+
+test("a plan held above that ends leaves room for an own one", async () => {
+  fakeAuthServer(billing(held({ account_id: "Parent", cancel_at_period_end: true })));
+  await openBilling();
+  expect(screen.getByRole("button", { name: "Subscribe to Pro" })).toBeInTheDocument();
+});
+
+test("a PayPal page left unpaid says how long it stays", async () => {
+  fakeAuthServer(
+    billing(null, {
+      "GET /payments": () => ({
+        data: [
+          payment({
+            status: "pending",
+            provider: "paypal",
+            subscription_id: "s1",
+            checkout_url: "#pay",
+          }),
+        ],
+      }),
+    }),
+  );
+  await openBilling();
+  expect(screen.getByText(/about 3 hours/)).toBeInTheDocument();
+});
+
+test("a payment page left unpaid can be gone back to", async () => {
+  const server = fakeAuthServer(
+    billing(null, {
+      "GET /payments": () => ({
+        data: [payment({ status: "pending", subscription_id: "s1", checkout_url: "#pay" })],
+      }),
+      "GET /payments/p1": () => ({ data: payment({ status: "canceled" }) }),
+    }),
+  );
+  await openBilling();
+  expect(screen.getByText("Your payment of $30.00 is not finished.")).toBeInTheDocument();
+  await click("Continue your payment");
+  await waitFor(() => expect(server.called("GET /payments/p1")).toHaveLength(1));
+  await waitFor(() => expect(sessionStorage.getItem("immutable_profile_section")).toBeNull());
+});
+
+test("an overdue bill can be paid on the provider's page", async () => {
+  const bill = payment({
+    status: "pending",
+    checkout_id: null,
+    checkout_url: "https://pay.example/bill",
+    subscription_id: "s1",
+  });
+  fakeAuthServer(
+    billing(held({ status: "past_due" }), { "GET /payments": () => ({ data: [bill] }) }),
+  );
+  await openBilling();
+  expect(await screen.findByRole("link", { name: "Pay the bill" })).toHaveAttribute(
+    "href",
+    "https://pay.example/bill",
+  );
+  expect(screen.queryByText(/is not finished/)).toBeNull();
+});
+
+test("the plan of a disabled account is canceled from another one, or from none", async () => {
+  const off = held({ account_id: "Old" }),
+    server = fakeAuthServer(
+      billing(null, {
+        "GET /payments/disabled_accounts": () => ({
+          data: [
+            {
+              account_name: "Old team",
+              subscription: {
+                ...off,
+                cancel_at_period_end: server.called("DELETE /payments/subscription").length > 0,
+              },
+            },
+          ],
+        }),
+        "DELETE /payments/subscription": () => ({ data: off }),
+      }),
+    );
+  await openBilling();
+  expect(await screen.findByText("Old team is disabled")).toBeInTheDocument();
+  await click("Cancel plan");
+  await click("Yes, cancel");
+  expect(await screen.findByText(/Canceled\\. Yours until/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel plan" })).toBeNull();
+});
+
+test("billing that cannot be loaded says so, and can be tried again", async () => {
+  const answers = { ready: false };
+  fakeAuthServer(
+    billing(held(), {
+      "GET /payments/plans": () =>
+        answers.ready
+          ? { data: { subscription_plans: [basic], purchase_plans: [] } }
+          : [502, { error: "down" }],
+    }),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("menuitem", { name: /Billing/ }));
+  expect(await screen.findByText("Billing could not be loaded.")).toBeInTheDocument();
+
+  answers.ready = true;
+  await click("Try again");
+  expect(await screen.findByTestId("current-plan")).toHaveTextContent("Basic");
+});
+
+test("billing still shows when the payment cannot be read again", async () => {
+  fakeAuthServer(
+    billing(null, {
+      "GET /payments": () => ({ data: [payment({ status: "pending" })] }),
+      "GET /payments/p1": () => [502, { error: "the provider did not answer" }],
+    }),
+  );
+  sessionStorage.setItem("immutable_profile_section", "billing");
+  window.history.replaceState({}, "", "/?payment=success&checkout_id=cs1");
+  open();
+  expect(await screen.findByTestId("current-plan")).toHaveTextContent("No plan yet");
+  expect(await screen.findByText("the provider did not answer")).toBeInTheDocument();
+});
+
+test("back from the provider's page, the pending payment is read again", async () => {
+  const paid = { current: false },
+    server = fakeAuthServer(
+      billing(null, {
+        "GET /payments/subscription": () => ({ data: paid.current ? held() : null }),
+        "GET /payments": () => ({
+          data: [payment({ status: paid.current ? "paid" : "pending" })],
+        }),
+        "GET /payments/p1": () => {
+          paid.current = true;
+          return { data: payment() };
+        },
+      }),
+    );
+  sessionStorage.setItem("immutable_profile_section", "billing");
+  window.history.replaceState({}, "", "/?payment=success&checkout_id=cs1");
+  open();
+  expect(await screen.findByText(/Renews on/)).toBeInTheDocument();
+  expect(server.called("GET /payments/p1")).toHaveLength(1);
+  expect(window.location.search).toBe("");
+});

@@ -10,8 +10,13 @@ defmodule ${Web}.Payments.Gateway.Fake do
 
       {:ok, checkout} = ${Web}.Payments.Gateway.Fake.checkout(%{provider: "fake"})
       ${Web}.Payments.Gateway.Fake.complete(checkout.id)
+
+  As with the real providers, "stripe" switches plans in place and "paypal" does not. Periods are
+  30 days; \`pass_days/2\` and \`renew/1\` move time on, and \`decline/1\` refuses charges.
   """
   @behaviour ${Web}.Payments.Gateway
+
+  alias MishkaPay.Errors.Declined
 
   @table __MODULE__
 
@@ -41,6 +46,21 @@ defmodule ${Web}.Payments.Gateway.Fake do
   end
 
   @impl true
+  def expire_checkout("paypal", id, _tenant) do
+    case get(id) do
+      %{request: %{mode: :payment}} -> :given_up
+      _subscription -> {:error, :unsupported}
+    end
+  end
+
+  def expire_checkout(_provider, id, _tenant) do
+    case get(id) do
+      %{status: "pending"} = checkout -> put(id, %{checkout | status: "canceled"}) && :ok
+      _paid_or_ended -> {:error, :not_open}
+    end
+  end
+
+  @impl true
   def fetch_subscription(_provider, id, _tenant) do
     case get(id) do
       nil -> {:error, :not_found}
@@ -49,47 +69,232 @@ defmodule ${Web}.Payments.Gateway.Fake do
   end
 
   @impl true
-  def cancel_subscription(provider, id, tenant) do
-    with {:ok, subscription} <- fetch_subscription(provider, id, tenant) do
-      canceled = %{subscription | status: "canceled", canceled_at: now()}
-      put(id, canceled)
-      {:ok, canceled}
+  def cancel_subscription("paypal", id, _tenant) do
+    canceled = %{status: "canceled", current_period_end: nil, cancel_at_period_end: true}
+    update(id, &Map.merge(&1, canceled))
+  end
+
+  def cancel_subscription(_provider, id, _tenant),
+    do: update(id, &%{&1 | cancel_at_period_end: true, canceled_at: now()})
+
+  @impl true
+  def end_subscription(_provider, id, _tenant),
+    do: update(id, &%{&1 | status: "canceled", canceled_at: now()})
+
+  @impl true
+  def resume_subscription(_provider, id, _tenant),
+    do: update(id, &%{&1 | cancel_at_period_end: false, canceled_at: nil})
+
+  @impl true
+  def changes_in_place?(provider), do: provider != "paypal"
+
+  @impl true
+  def ensure_price("paypal", _plan, _tenant), do: {:ok, nil}
+
+  def ensure_price(_provider, plan, _tenant) do
+    id = "fake_price_" <> plan.id
+    put(id, plan.price)
+    {:ok, id}
+  end
+
+  @impl true
+  def preview_change(%{subscription_id: id, bill: bill} = change) do
+    credit = if bill == :now, do: unused(get(id)), else: change.credit
+    total = change |> new_period_price() |> Decimal.sub(credit)
+    left_over = total |> Decimal.negate() |> Decimal.max(0)
+    {:ok, %{total: total, charge_today: Decimal.max(total, 0), left_over: left_over}}
+  end
+
+  defp new_period_price(%{bill: bill, price_id: price_id, quantity: quantity})
+       when bill in [:now, :full],
+       do: Decimal.mult(get(price_id), quantity)
+
+  defp new_period_price(_change), do: Decimal.new(0)
+
+  defp unused(%{current_period_start: start, current_period_end: ends} = subscription) do
+    subscription.amount
+    |> Decimal.mult(subscription.quantity)
+    |> Decimal.mult(DateTime.diff(ends, now()))
+    |> Decimal.div(DateTime.diff(ends, start))
+    |> Decimal.round(2)
+  end
+
+  @impl true
+  def change_subscription(%{subscription_id: id, quantity: quantity} = change) do
+    with {:ok, preview} <- preview_change(change),
+         :ok <- pay(preview.charge_today) do
+      start_period(change, preview)
+      update(id, &(&1 |> Map.put(:quantity, quantity) |> Map.merge(sold(change.price_id))))
     end
   end
+
+  defp sold(nil), do: %{}
+
+  defp sold(price_id),
+    do: %{
+      price_id: price_id,
+      amount: get(price_id),
+      cancel_at_period_end: false,
+      canceled_at: nil
+    }
+
+  defp pay(amount) do
+    if get(:declines) && Decimal.positive?(amount),
+      do: {:error, Declined.exception(provider: "stripe", reason: "card_declined")},
+      else: :ok
+  end
+
+  defp start_period(%{bill: bill, subscription_id: id} = change, %{total: total})
+       when bill in [:now, :full] do
+    update(id, &Map.merge(&1, period(now())))
+    add_bill(id, total, change |> new_period_price() |> Decimal.sub(total))
+  end
+
+  defp start_period(_change, _preview), do: :ok
+
+  @impl true
+  def list_bills(_provider, id, _tenant), do: {:ok, get({:bills, id}) || []}
 
   @impl true
   def refund(_provider, _payment_id, _tenant), do: :ok
 
-  @doc "Marks a fake checkout paid, as the provider would once the buyer pays; a subscription starts active"
-  def complete(id) do
-    %{request: request} = checkout = get(id)
-    subscription = if request.mode == :subscription, do: start_subscription("fake_sub_" <> id, request)
-    put(id, %{checkout | status: "paid", payment_id: "fake_pi_" <> id, subscription_id: subscription})
+  @impl true
+  def refunded_amount(_provider, payment_id, _tenant) do
+    by_app = for {_reference, {^payment_id, amount}} <- refunds(), do: amount
+    {:ok, Enum.reduce(by_app, get({:refunded, payment_id}) || Decimal.new(0), &Decimal.add/2)}
   end
 
+  @impl true
+  def recent_refunds(provider, tenant) do
+    by_hand = for {{:refunded, id}, _amount} <- :ets.tab2list(table()), do: id
+    by_app = for {_reference, {id, _amount}} <- refunds(), do: id
+
+    {:ok,
+     for id <- Enum.uniq(by_hand ++ by_app) do
+       {:ok, amount} = refunded_amount(provider, id, tenant)
+       %{payment_id: id, amount: amount}
+     end}
+  end
+
+  @doc "Gives part of a payment back outside the app, as in the provider's dashboard"
+  def refund_in_dashboard(payment_id, amount), do: put({:refunded, payment_id}, amount)
+
+  @impl true
+  def refund_bill(_provider, payment_id, _tenant, part) do
+    put(:refunds, Map.put(refunds(), part.reference, {payment_id, part.amount}))
+    :ok
+  end
+
+  @doc """
+  Marks a fake checkout paid, as the provider would once the buyer pays; a subscription starts
+  active. An ended checkout cannot be paid.
+  """
+  def complete(id) do
+    case get(id) do
+      %{status: "canceled"} ->
+        {:error, :ended}
+
+      %{request: request} = checkout ->
+        put(id, checkout |> Map.put(:status, "paid") |> Map.merge(sold(request.mode, id, request)))
+    end
+  end
+
+  defp sold(:payment, id, _request), do: %{payment_id: "fake_pi_" <> id}
+
+  defp sold(:subscription, id, request),
+    do: %{subscription_id: start_subscription("fake_sub_" <> id, request)}
+
   @doc "Sets a fake subscription's status, as a provider's webhook would report it"
-  def set_subscription_status(id, status), do: put(id, %{get(id) | status: status})
+  def set_subscription_status(id, status), do: update(id, &%{&1 | status: status})
+
+  @doc "Lets days of a fake subscription's period go by"
+  def pass_days(id, days) do
+    update(id, fn %{current_period_start: start, current_period_end: ends} = subscription ->
+      %{
+        subscription
+        | current_period_start: DateTime.add(start, -days, :day),
+          current_period_end: DateTime.add(ends, -days, :day)
+      }
+    end)
+  end
+
+  @doc "Starts a fake subscription's next period and bills it, as a provider does by itself"
+  def renew(id) do
+    {:ok, %{amount: amount, quantity: quantity}} = update(id, &Map.merge(&1, period(now())))
+    add_bill(id, Decimal.mult(amount, quantity))
+  end
+
+  @doc "Declines every charge from now on, or stops declining them"
+  def decline(declines?), do: put(:declines, declines?)
 
   @doc "The last checkout request sent, for assertions"
   def last_request, do: get(:last_request)
 
+  @doc "What was given back, as reference => {payment id, amount}"
+  def refunds, do: get(:refunds) || %{}
+
   defp start_subscription(id, request) do
-    start = now()
     trial = request.trial_days || 0
+    start = now()
 
-    put(id, %{
-      status: if(trial > 0, do: "trialing", else: "active"),
-      current_period_start: start,
-      current_period_end: DateTime.add(start, 30, :day),
-      cancel_at_period_end: false,
-      canceled_at: nil,
-      trial_end: if(trial > 0, do: DateTime.add(start, trial, :day))
-    })
+    put(
+      id,
+      Map.merge(period(start), %{
+        status: if(trial > 0, do: "trialing", else: "active"),
+        trial_end: if(trial > 0, do: DateTime.add(start, trial, :day)),
+        customer_id: "fake_cus_" <> id,
+        price_id: request.price_id,
+        amount: request.amount,
+        quantity: request.quantity
+      })
+    )
 
+    billed = if trial > 0, do: 0, else: request.quantity
+    add_bill(id, Decimal.mult(request.amount, billed))
     id
   end
 
+  defp period(start) do
+    %{
+      current_period_start: start,
+      current_period_end: DateTime.add(start, 30, :day),
+      cancel_at_period_end: false,
+      canceled_at: nil
+    }
+  end
+
+  defp add_bill(id, total, credit_used \\\\ Decimal.new(0)) do
+    bills = get({:bills, id}) || []
+    number = "#{id}_#{length(bills) + 1}"
+
+    bill = %{
+      id: "fake_in_" <> number,
+      status: "paid",
+      total: total,
+      amount_paid: Decimal.max(total, 0),
+      credit_used: credit_used,
+      currency: "USD",
+      payment_id: if(Decimal.positive?(total), do: "fake_pi_" <> number),
+      billed_at: DateTime.add(now(), length(bills)),
+      url: nil
+    }
+
+    put({:bills, id}, [bill | bills])
+  end
+
   defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+
+  defp update(id, change) do
+    case get(id) do
+      nil ->
+        {:error, :not_found}
+
+      subscription ->
+        changed = change.(subscription)
+        put(id, changed)
+        {:ok, changed}
+    end
+  end
 
   defp put(id, value), do: :ets.insert(table(), {id, value})
 
