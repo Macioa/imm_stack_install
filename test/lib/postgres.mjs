@@ -37,10 +37,13 @@ const postgresBin = () =>
 const pgCtl = (bin, args) =>
   spawnSync(join(bin, exe("pg_ctl")), ["-D", DATA_DIR, ...args], { stdio: "ignore" }).status;
 
+/** Linux packages put the socket in a folder only their own user can write; the port is enough */
+const NO_SOCKET = isWindows ? "" : " -c unix_socket_directories=''";
+
 const startServer = (bin, port) =>
   pgCtl(bin, [
     ...["-w", "-l", join(LOGS_DIR, "postgres.log"), "-o"],
-    `-p ${port} -c listen_addresses=localhost -c max_connections=300`,
+    `-p ${port} -c listen_addresses=localhost -c max_connections=300${NO_SOCKET}`,
     "start",
   ]);
 
